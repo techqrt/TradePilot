@@ -71,16 +71,29 @@ TEMPLATES = [
 WSGI_APPLICATION = "tradepilot.wsgi.application"
 ASGI_APPLICATION = "tradepilot.asgi.application"
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": configurations.db_name,
-        "USER": configurations.db_user,
-        "PASSWORD": configurations.db_password.reveal(),
-        "HOST": configurations.db_host,
-        "PORT": configurations.db_port,
+# SQLite for development, PostgreSQL on the server: switch with DB_ENGINE, no code change.
+# The models avoid anything database-specific (see docs/tables.md, "Portability rules").
+if configurations.db_engine == "POSTGRESQL":
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": configurations.db_name,
+            "USER": configurations.db_user,
+            "PASSWORD": configurations.db_password.reveal(),
+            "HOST": configurations.db_host,
+            "PORT": configurations.db_port,
+        }
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": configurations.db_name,
+            # IMMEDIATE takes the write lock up front, which avoids "database is locked" errors
+            # when a transaction starts as a read and later writes.
+            "OPTIONS": {"transaction_mode": "IMMEDIATE", "timeout": 20},
+        }
+    }
 
 # Argon2 first; PBKDF2 stays so any hash made by Django's default can still be checked.
 PASSWORD_HASHERS = [

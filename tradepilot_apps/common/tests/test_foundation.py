@@ -64,9 +64,22 @@ class AbstractBaseTests(SimpleTestCase):
         [constraint] = EvidenceBackedModel._meta.constraints
         self.assertEqual(constraint.name, "%(app_label)s_%(class)s_confidence_range")
 
-    def test_no_concrete_models_exist_yet(self) -> None:
-        project_models = [m for m in apps.get_models() if m.__module__.startswith("tradepilot_apps")]
-        self.assertEqual(project_models, [])
+    def test_timestamped_model_adds_both_date_columns(self) -> None:
+        names = {field.name for field in TimestampedModel._meta.get_fields()}
+        self.assertEqual(names, {"created_at", "updated_at"})
+        self.assertTrue(TimestampedModel._meta.get_field("created_at").auto_now_add)
+        self.assertTrue(TimestampedModel._meta.get_field("updated_at").auto_now)
+
+    def test_every_project_table_has_created_at_and_updated_at(self) -> None:
+        # Vacuous until the first model exists (S2); from then on it fails for any table without them.
+        missing = []
+        for model in apps.get_models():
+            if model._meta.auto_created or not model.__module__.startswith("tradepilot_apps"):
+                continue
+            columns = {field.name for field in model._meta.concrete_fields}
+            if not {"created_at", "updated_at"} <= columns:
+                missing.append(model._meta.label)
+        self.assertEqual(missing, [], "every table must have created_at and updated_at")
 
 
 class RequestIdTests(SimpleTestCase):

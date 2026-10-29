@@ -1,7 +1,9 @@
+from pathlib import Path
+
 from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
 
-from tradepilot.config import Configurations, Secret
+from tradepilot.config import BASE_DIR, Configurations, Secret
 
 # Obviously synthetic values for tests only.
 LONG_KEY = "k" * 40
@@ -33,15 +35,41 @@ class ConfigurationsTests(SimpleTestCase):
         self.assertEqual(values.log_level, "INFO")
         self.assertEqual(values.gleif_base_url, "")
 
-    def test_missing_required_values_are_all_reported_by_name(self) -> None:
+    def test_sqlite_is_the_default_and_needs_no_connection_details(self) -> None:
+        values = Configurations.from_reader({"SECRET_KEY": LONG_KEY}.get)
+        self.assertEqual(values.db_engine, "SQLITE3")
+        self.assertTrue(values.db_name.endswith("db.sqlite3"))
+        self.assertEqual((values.db_user, values.db_host, values.db_port), ("", "", ""))
+        self.assertFalse(values.db_password)
+
+    def test_sqlite_file_name_is_placed_in_the_project_folder(self) -> None:
+        values = build(DB_ENGINE="sqlite3", DB_NAME="local.sqlite3")
+        self.assertTrue(values.db_name.endswith("/local.sqlite3"))
+        self.assertEqual(Path(values.db_name).parent, BASE_DIR)
+
+    def test_postgresql_requires_every_connection_value_by_name(self) -> None:
         with self.assertRaises(ImproperlyConfigured) as raised:
-            Configurations.from_reader({}.get)
+            Configurations.from_reader({"SECRET_KEY": LONG_KEY, "DB_ENGINE": "postgresql"}.get)
         message = str(raised.exception)
-        for name in ("SECRET_KEY", "DB_NAME", "DB_USER", "DB_PASSWORD", "DB_HOST", "DB_PORT"):
+        for name in ("DB_NAME", "DB_USER", "DB_PASSWORD", "DB_HOST", "DB_PORT"):
             self.assertIn(f"{name} is required", message)
+        self.assertNotIn("SECRET_KEY is required", message)
+
+    def test_postgresql_is_selected_by_the_engine_value_alone(self) -> None:
+        values = build(DB_ENGINE="PostgreSQL")
+        self.assertEqual(values.db_engine, "POSTGRESQL")
+        self.assertEqual((values.db_name, values.db_host, values.db_port), ("example_db", "localhost", "5432"))
+
+    def test_unknown_engine_is_rejected(self) -> None:
+        with self.assertRaisesMessage(ImproperlyConfigured, "DB_ENGINE must be one of SQLITE3, POSTGRESQL"):
+            build(DB_ENGINE="mysql")
+
+    def test_missing_secret_key_is_reported(self) -> None:
+        with self.assertRaisesMessage(ImproperlyConfigured, "SECRET_KEY is required"):
+            Configurations.from_reader({}.get)
 
     def test_empty_db_password_is_allowed_but_empty_secret_key_is_not(self) -> None:
-        self.assertEqual(build(DB_PASSWORD="").db_password.reveal(), "")
+        self.assertEqual(build(DB_ENGINE="postgresql", DB_PASSWORD="").db_password.reveal(), "")
         with self.assertRaises(ImproperlyConfigured):
             build(SECRET_KEY="")
 
@@ -78,7 +106,7 @@ class ConfigurationsTests(SimpleTestCase):
 
     def test_secrets_never_appear_in_repr_or_str(self) -> None:
         values = build(LLM_API_KEY="llm-example-value", APOLLO_API_KEY="apollo-example-value")
-        text = repr(values) + str(values.secret_key) + str(values.db_password)
+        text = repr(build(DB_ENGINE="postgresql")) + repr(values) + str(values.secret_key) + str(values.db_password)
         for hidden in (LONG_KEY, "example-password-value", "llm-example-value", "apollo-example-value"):
             self.assertNotIn(hidden, text)
         self.assertEqual(values.llm_api_key.reveal(), "llm-example-value")

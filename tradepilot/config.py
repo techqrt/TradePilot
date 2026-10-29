@@ -8,6 +8,7 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+DB_ENGINES = ("SQLITE3", "POSTGRESQL")
 MINIMUM_SECRET_KEY_LENGTH = 32
 
 EnvironmentReader = Callable[[str], str | None]
@@ -42,6 +43,7 @@ class Configurations:
     allowed_hosts: list[str]
     cors_allowed_origins: list[str]
     csrf_trusted_origins: list[str]
+    db_engine: str
     db_name: str
     db_user: str
     db_password: Secret
@@ -76,11 +78,7 @@ class Configurations:
             allowed_hosts=loader.text_list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"]),
             cors_allowed_origins=loader.text_list("CORS_ALLOWED_ORIGINS", default=[]),
             csrf_trusted_origins=loader.text_list("CSRF_TRUSTED_ORIGINS", default=[]),
-            db_name=loader.required("DB_NAME"),
-            db_user=loader.required("DB_USER"),
-            db_password=Secret(loader.required("DB_PASSWORD", allow_empty=True)),
-            db_host=loader.required("DB_HOST"),
-            db_port=loader.required("DB_PORT"),
+            **loader.database(),
             jwt_access_minutes=loader.integer("JWT_ACCESS_MINUTES", default=30, minimum=15, maximum=60),
             jwt_refresh_days=loader.integer("JWT_REFRESH_DAYS", default=7, minimum=1, maximum=30),
             llm_provider=loader.optional("LLM_PROVIDER", default=""),
@@ -124,6 +122,25 @@ class _Loader:
     def optional(self, name: str, default: str) -> str:
         value = self._value(name)
         return default if value is None or value == "" else value
+
+    def database(self) -> dict:
+        """SQLite needs nothing. PostgreSQL needs the connection details, and DB_ENGINE=postgresql
+        is the only change required to move to a server."""
+        engine = self.choice("DB_ENGINE", default="SQLITE3", choices=DB_ENGINES)
+        if engine == "SQLITE3":
+            name = self.optional("DB_NAME", default="db.sqlite3")
+            return {
+                "db_engine": engine, "db_name": str(BASE_DIR / name),
+                "db_user": "", "db_password": Secret(""), "db_host": "", "db_port": "",
+            }
+        return {
+            "db_engine": engine,
+            "db_name": self.required("DB_NAME"),
+            "db_user": self.required("DB_USER"),
+            "db_password": Secret(self.required("DB_PASSWORD", allow_empty=True)),
+            "db_host": self.required("DB_HOST"),
+            "db_port": self.required("DB_PORT"),
+        }
 
     def secret_key(self, debug: bool) -> Secret:
         value = self.required("SECRET_KEY")

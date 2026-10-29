@@ -18,7 +18,10 @@ media/
 static/
 logs/
 *.log
-db.sqlite3
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
 
 # Read-only reference projects and source documents (kept locally, not published)
 PMS_extracted/
