@@ -1,0 +1,137 @@
+# Data dictionary, design locks and sign-offs
+
+Design lock (slice S1). Status: **proposed, not built, nothing approved.** Companion files: [erd.md](erd.md), [tables.md](tables.md), [traceability.md](traceability.md), and the draft at `tradepilot_apps/dictionary/data/field_dictionary_draft.csv`.
+
+## 1. How the profile fields live
+
+The profile fields are rows, never columns.
+
+| Layer | Table | Role |
+|---|---|---|
+| Dictionary | `field_definition` | What a field is: key, label, module, type, cardinality, owner, thresholds. Adding, renaming or regrouping a field is a data change, not a migration. |
+| Observations | `evidence_claim` | Every value ever seen, with source, evidence, confidence and status. Append-only. |
+| Current view | `profile_field` | One row per company and field, rebuildable from claims. An absent row means not researched. |
+
+**Ownership** (`owner_type`) decides who may write:
+
+| Owner | Who writes | Stored in `profile_field`? |
+|---|---|---|
+| `RESEARCH` | the system (evidence intake) or a person; a person's write becomes a `USER_PROVIDED` claim | yes |
+| `SALES` | people only; any system or AI writer is rejected | yes |
+| `DERIVED` | nobody; computed on read from actions, notes, scores or runs | no |
+| `SYSTEM` | the system only (identifiers) | no |
+
+**Cardinality rule (lock L10).** `ONE`: if non-superseded claims hold different normalised values, they share an `OPEN` `conflict_set`, the profile field is `CONFLICTING`, and a human resolves it. `MANY`: each claim carries one element and the profile value is the union of non-superseded claims; there is no conflict, and a wrong element is removed by superseding its claim.
+
+**Field keys.** `<namespace>.<snake_case_label>`, for example `identity.website_domain`. The namespace is a naming prefix chosen at draft time from the proposed module. It is **not** updated when a field is later moved to another module, so keys stay stable (otherwise regrouping would rename keys, which would break the "data change only" promise).
+
+## 2. The draft dictionary
+
+`tradepilot_apps/dictionary/data/field_dictionary_draft.csv` has **144 rows**, one per field of the UI schema screen (`reference-html/js/app.js`, the `groups` object: 10 groups). Every row is `dictionary_status = DRAFT`. Nothing is approved and nothing here is a business decision.
+
+Columns: `field_key`, `label`, `module`, `ui_group`, `data_type`, `cardinality`, `enum_values`, `owner_type`, `allow_user_entry`, `dictionary_status`, `notes`. The prompt's Section 8.4 lists the same columns without `enum_values`; it is added because an `ENUM` row is meaningless without its values, and the loader would otherwise have to guess.
+
+`notes` tags: `typed:` the value also lives in a typed column; `backed by Contact` the value overlaps the `contact` table; `derived:` how it is computed; `recommendation` system-written and shown as a suggestion; `rule:` an evidence rule applies; `flag:` the UI label or value list is unclear and needs a business answer (19 rows).
+
+### Ownership by UI group
+
+| UI group | Fields | RESEARCH | SALES | DERIVED | SYSTEM |
+|---|---|---|---|---|---|
+| Basic Company Details | 14 | 13 | 0 | 0 | 1 |
+| Contact & Decision Makers | 24 | 23 | 0 | 1 | 0 |
+| Market, Products & Commercial Profile | 20 | 20 | 0 | 0 | 0 |
+| Research & Intelligence | 13 | 8 | 0 | 5 | 0 |
+| Opportunity & Product Fit | 14 | 14 | 0 | 0 | 0 |
+| Sales Strategy & Recommendations | 20 | 13 | 0 | 7 | 0 |
+| Outreach & Engagement | 15 | 6 | 0 | 9 | 0 |
+| Meetings, Samples & Quotation | 12 | 0 | 1 | 11 | 0 |
+| Opportunity Pipeline & Order | 9 | 0 | 9 | 0 | 0 |
+| Overall Account & Buying Scores | 3 | 0 | 0 | 3 | 0 |
+| **Total** | **144** | **97** | **10** | **36** | **1** |
+
+How this follows the prompt (Section 8.4 and 14.2):
+
+- The ten `SALES` fields are the pipeline group (Sales Owner, Opportunity Stage, Opportunity Value, Opportunity Probability, Expected Order Date, PO Status, First Order Value, Repeat Order Potential, Customer Status) and Negotiation Status.
+- The engagement values that can be computed from actions and notes (first and last contact, attempts, channel statuses, response, meeting, requirement, samples, quotation, objection, next follow-up and next action) are `DERIVED`. This is what makes "sales-owned follow-up fields stay manual" hold: a person logs an action, the profile never stores a second copy.
+- Best email and WhatsApp day and time and the outreach templates are `RESEARCH` recommendations (not `SALES`, although the UI labels them "Team / CRM" through a keyword regex), and surface as `ActionSuggestion` rows.
+- The three overall scores are `DERIVED`.
+- **Beyond the prompt's rule** (the agent's proposal, needs sign-off S-2): the six score fields in "Sales Strategy", Lead Score, Prospect Potential, Sales Priority, Research Confidence, Last Researched Date and Research Status are also `DERIVED`, because they are computed from scores or runs rather than researched; Decision-Maker Verification is `DERIVED` because it duplicates the five verification statuses; Client ID is `SYSTEM`.
+- 76 fields allow user entry. Recommendation and estimate fields do not, because those are system output that a person would rather write as a note or action.
+
+### Modules (proposal)
+
+Counts per proposed module: Identity 2, Company profile 9, Geographic footprint 1, Product category 4, **Product assortment (deep) 0**, Sourcing 4, Import and trade 1, Sales channels 7, Brand and marketing 5, People 25, Digital presence 3, Events and triggers 4, Competition 2, Internal relationship 31, Opportunity and recommendation 46.
+
+The 144 fields barely cover Product assortment (none), Import and trade, Geographic footprint, Competition and Digital presence. That is expected: the scope calls for 180 to 200 fields, and the missing 36 to 56 are not in any source document we have. They are **not invented here.** Module 14 (Internal relationship) holds 31 mostly derived fields; Module 15 (Opportunity and recommendation) holds 46 mostly recommendations and scores.
+
+## 3. Design locks (decisions found while specifying the tables)
+
+L16 and L17 are decisions the owner made after the first draft; the others are findings.
+
+These change or complete Section 8 of the master prompt. Each has a recommendation; "needs OK" means the slice that builds it waits for the owner.
+
+| # | Finding | Recommendation | Slice | Needs OK |
+|---|---|---|---|---|
+| L1 | `evidence_claim.source_type` must equal `source.source_type`, but a CHECK cannot look at another table. | Enforce in `EvidenceIntake.add_claim` and `EvidenceClaim.save`, with a test. A database trigger is optional later. | S4 | yes |
+| L2 | Several "constraints" in Section 8.5 span rows or tables and cannot be CHECKs (list in section 4). | Enforce in named services and model `clean`, one test each. Everything that can be a CHECK or partial unique is one. | S3 to S7 | no |
+| L3 | `field_key` is "unique", yet "an approved row is not edited; a change creates a new version". Both cannot hold. | Unique `(field_key, version)` plus a partial unique so only one `DRAFT` or `APPROVED` version per key is live. New version: old row becomes `DEPRECATED`, that company's `profile_field` rows are re-pointed, claims stay pinned to the version they were written under. | S4 | yes |
+| L4 | A partial unique that includes a nullable column does not stop duplicates when it is NULL (PostgreSQL treats NULLs as distinct). This hits `research_gap` (`field_definition` null) and `product_opportunity` (`research_run` null). | Two partial uniques for each, as written in tables.md. Avoids needing PostgreSQL 15 `nulls_distinct`. | S5, S6 | no |
+| L5 | `action.assigned_to` is shown as required, but `suggestion/accept` creates a `DRAFT` when no assignee is given, and `DRAFT`→`CANCELLED` needs none. | `assigned_to` nullable, with checks: required unless `DRAFT` or `CANCELLED`; `OPEN` needs `due_at`. | S7 | yes |
+| L6 | `contact` unique `(company, email)` would let a soft-deleted contact block re-adding the same address; emails differ by case. | Partial unique on `(company, Lower(email))` where email is set and the contact is active. | S3 | no |
+| L7 | Section 8.5 names an access path "company by normalized name", but `company` has no such column (only `company_alias.normalized_value`). | Add `company.normalized_name`, indexed, system-set. This relaxes "only these typed columns live on Company" by one derived column. | S3 | yes |
+| L8 | Claims are "append-only" yet must gain `superseded_by` and `conflict_set` after insertion. A claim with no source cannot be `CONFLICTING` (status cap). | Only those two columns may change after insert (enforced in `save`). A claim never carries status `CONFLICTING`; conflict lives on the set and on `profile_field`. | S4 | yes |
+| L9 | Section 5.2 says `VERIFIED` needs "supporting evidence **or** a source URL plus a verified date"; Section 8.3 needs evidence **and** date **and** a source (or `INTERNAL_CRM`). | Use the stricter 8.3 rule. It is a CHECK and implies the 5.2 rule. | S4 | no |
+| L10 | Competing values for a `MANY` field (a list) are not conflicts. | Rule in section 1 above. | S4 | yes |
+| L11 | Section 5.9 and the test list say users "without access to the company" are blocked; Section 9.5 says any authenticated user reads all active companies. No per-company access model exists. | Treat "no access" as unauthenticated, inactive user, or inactive company until the owner defines per-company access (for example by `Company.owner`). See sign-off S-13. | S9, S11 | yes |
+| L12 | Small gaps: five tables have no named primary key; `action_suggestion` needs `override_reason` (Section 9.2 says it "is stored" but gives no column); three shared enums are missing; `activity_log` needs the request id. | Names in tables.md: `company_legal_entity_id`, `legal_entity_relationship_id`, `opportunity_score_component_id`, `provider_config_id`; `action_suggestion.override_reason`; enums `ProviderCode`, `QueryOutcome`, `Priority`; `activity_log.request_id`. | S3 to S7 | no |
+| L13 | Django admin needs `is_staff`; a full `PermissionsMixin` adds group and permission tables that roles replace. | `AbstractBaseUser` only; `is_staff` is a property for `ADMIN`. | S2 | no |
+| L14 | PMS's activity log writes full old and new values on update (it only applies `include_fields` to create and delete snapshots). That would put note bodies and contact emails in `details`, against Section 5.9. Also `model` is 20 characters and `log_id` 32-bit. | Log field names and ids only, never values for the sensitive columns listed in tables.md; widen the columns; add `request_id`. Needs a proper allow-list per model, not PMS's snapshot code. | S7 | no |
+| L15 | `Sales Owner` appears both as a `SALES` dictionary field (Section 8.4 item 4) and as `Company.owner` (Section 8.3). Two stores would drift. | The dictionary row exists for UI parity, owner `SALES`, and is served from `Company.owner`; no `profile_field` row is ever written for it. | S4, S10 | yes |
+| L16 | Owner request: every table must track its dates. The prompt put timestamps on only some tables (`ProfileField` had `updated_at` only, claims and logs had `created_at` only). | `created_at` and `updated_at` on **every** table via `TimestampedModel`; a guard test fails when a model lacks them. `evidence_claim.updated_at` moves only when `superseded_by` or `conflict_set` is set; immutable tables keep both equal. `activity_log.created_on` is renamed `created_at`. Bulk `update()` must set `updated_at`. | S2 to S7 | decided by owner |
+| L17 | Owner request: develop on SQLite 3, run PostgreSQL on the server, switch by environment. This reverses the S0 note "never SQLite". | `DB_ENGINE` (default `sqlite3`) selects the engine; the five `DB_*` values are required only for `postgresql`. Portability rules are in tables.md. The constructs in this design were run on SQLite 3.45 (31 cases pass); PostgreSQL is untested until a server exists, so the first deploy must run `migrate` and the full suite on an empty PostgreSQL database. | S0 done; every slice | decided by owner |
+
+## 4. Rules a CHECK cannot express (service-enforced, each needs a test)
+
+| Rule | Where it is enforced |
+|---|---|
+| `evidence_claim.source_type` equals `source.source_type` (L1) | `EvidenceIntake.add_claim`, `EvidenceClaim.save` |
+| Only `superseded_by` and `conflict_set` change after a claim is inserted (L8) | `EvidenceClaim.save` |
+| `ProfileField` status is `CONFLICTING` while an `OPEN` conflict exists; `VERIFIED` needs the field's `min_source_categories` distinct source categories | `ProfileService.set_value` |
+| `SALES` definitions reject non-human writers; `DERIVED` definitions reject all writes | `ProfileService.set_value` |
+| A `PHYSICAL_STORE` or `BOTH` company relationship is `VERIFIED` only with a linked `PHYSICAL_STORE` claim | `CompanyRelationship.clean` and the S3 services |
+| A note is `VERIFIED` only with a linked `VERIFIED` claim; replies go one level deep | `NoteService` (S11) |
+| A contact belongs to the same company as the note, action or suggestion that uses it | note, action and suggestion services |
+| An action's status transitions, reopen reason, `completed_at` handling | `ActionService.update_status` (S12) |
+| Identity gate and the stored `override_reason` | `SuggestionIntake` (S13) |
+| `ScoringConfig.weights` has one entry per dimension and sums to 100 before `ACTIVE` | `ScoringConfig.clean` |
+| An overall score has at least one component row | `OpportunityScore` creation service |
+| `OpportunityScore` is immutable; research question parent is in the same run | `save()` guards |
+| A research run cannot start without a configured budget | orchestrator (later phase), `max_source_queries` has no default |
+| `updated_at` is refreshed on every write, including bulk updates | model `save()`, static `update` methods; guard test on every model |
+
+## 5. Sign-offs the business must give
+
+Nothing below has an answer in the documents. The build does not guess; each has a safe default of "unset, so the feature refuses to act".
+
+| # | Sign-off | Why it matters | Blocks |
+|---|---|---|---|
+| S-1 | **Dictionary approval**: the module mapping of all 144 fields, the open 144 vs 180 to 200 question, and any new fields (Product assortment has none). | `APPROVED` is set by a person only. | profile reads in production |
+| S-2 | **Ownership per field**, especially the 36 `DERIVED` rows, the 10 `SALES` rows, and the beyond-the-prompt proposals in section 2. | A wrong `SALES` or `DERIVED` mark changes who may write. | S4 loader review |
+| S-3 | **`required_confidence` and `is_required_for_stop` per field.** Only identity at 95 is defined. | Research stop rules. | orchestrator |
+| S-4 | **`min_source_categories`**: business model is 3 "where available"; every other field is undefined. | `VERIFIED` is refused below it. | S4 values |
+| S-5 | **Scoring**: weights, formula, minimum data per component, priority-tier thresholds; and the dimension mismatch (the UI's six scores and three overall scores are not the 11 mandated dimensions). | No `ScoringConfig` is ever seeded `ACTIVE`; no score exists until this is agreed. | scoring engine |
+| S-6 | **People fields**: 16 dictionary fields (executive, buying roles, seniority, influence, other decision makers and similar) overlap the `contact` table. Keep both, or make them `DERIVED` from `contact`? | Two stores for the same fact drift. | S4, S10 |
+| S-7 | Phone 1 to 3 and Email 1 to 3: keep six fields or one `MANY` field each? | Shape of the contact points. | S4 |
+| S-8 | Buying Trigger overlaps Evidence of Buying Trigger and `business_event.is_buying_trigger`. Which is the source? | Duplicate facts. | S4 |
+| S-9 | Sales Owner: confirm it is served from `Company.owner` only (L15). | | S4, S9 |
+| S-10 | **Value lists** for the 19 `flag:` rows (business type, distribution model, e-commerce presence, opportunity stage, PO status, customer status, negotiation status and others), and the banding for company size and revenue. | `ENUM` rows need their values. | S4 |
+| S-11 | **Provider access, quotas and capabilities** for the LLM with web search, Apollo and GLEIF. | `provider_config` ships all disabled and unverified. | connectors |
+| S-12 | **Performance targets, coverage targets, deployment, SLOs, `MAX_SOURCE_QUERIES_PER_RUN`, the target PostgreSQL version and the date the server arrives.** | Undefined in the brief; none assumed. | orchestrator, deployment |
+| S-13 | **Access model** (L11): all authenticated users see all companies (Section 9.5), or per-company access, for example only a company's owner and managers? | Decides what "a user without access" means in tests. | S9 |
+| S-14 | **Draft ambiguities**: what "Status" and "Existing Prospect LinkedIn" mean; whether Prospect Potential is a score or a rating. | Labels are unclear in the UI. | S4 |
+
+## 6. Not decided here
+
+- The 36 to 56 fields beyond the UI's 144.
+- Any score, weight, threshold or enum value list that is not stated in a source document.
+- Whether any field is `APPROVED`. The loader (S4) refuses to mark rows `APPROVED` and refuses to alter an `APPROVED` row without `--new-version`.

@@ -7,18 +7,23 @@ Scope, design and slice order live in `MASTER_PROMPT_notes_action_tracker.md`. P
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env        # then fill in the required values
+cp .env.example .env        # set SECRET_KEY; nothing else is needed for SQLite
 python manage.py check
 python manage.py test tradepilot_apps
 ```
 
-`.env` is ignored by git. Required variables are listed in `.env.example`; startup fails with the names of any that are missing or invalid.
+`.env` is ignored by git. Startup fails with the names of any required variable that is missing or invalid.
+Development uses SQLite (`DB_ENGINE=sqlite3`, the default; the file is `db.sqlite3`, ignored by git). To use PostgreSQL on a server, set `DB_ENGINE=postgresql` and `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`; no code change. See "Portability rules" in [tables.md](tables.md).
 Do not run `migrate` yet: the custom user model arrives in slice S2 and must exist before the first migration.
 
-## Documents to come
+## Documents
 
-| File | Slice |
-|---|---|
-| `erd.md` | S1, checked in S8 |
-| `data-dictionary.md` | S1, checked in S8 |
-| `api-contract.md` | S16 |
+| File | What it holds | Status |
+|---|---|---|
+| [erd.md](erd.md) | Mermaid ERD of every table and relation | S1 design lock, checked again in S8 |
+| [tables.md](tables.md) | Every column, constraint, index and `on_delete` | S1 design lock |
+| [data-dictionary.md](data-dictionary.md) | How the profile fields work, the draft dictionary, design locks L1 to L15, sign-offs S-1 to S-14 | S1 design lock, checked again in S8 |
+| [traceability.md](traceability.md) | Requirement to table to build slice, with status | S1, updated every slice |
+| `api-contract.md` | Every endpoint, field, enum, filter and error shape | S16 |
+
+The draft field dictionary is `tradepilot_apps/dictionary/data/field_dictionary_draft.csv`. Every row is `DRAFT`; nothing is approved.

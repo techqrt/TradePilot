@@ -1,0 +1,145 @@
+field_key,label,module,ui_group,data_type,cardinality,enum_values,owner_type,allow_user_entry,dictionary_status,notes
+internal.client_id,Client ID,INTERNAL_RELATIONSHIP,Basic Company Details,TEXT,ONE,,SYSTEM,false,DRAFT,"typed: Company.company_id / external_ref; internal identifier, not researched"
+identity.company_name,Company Name,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,typed: Company.display_name; row kept for UI parity
+people.contact_person,Contact Person,PEOPLE_DECISION_MAKERS,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,typed: Contact.full_name; see sign-off S-6 (Contact table vs dictionary rows)
+company.status,Status,COMPANY_PROFILE,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,flag: label ambiguous (company operating status vs account status); needs business definition
+identity.website_domain,Website Domain,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,URL,ONE,,RESEARCH,true,DRAFT,"typed: Company.primary_domain (normalized: lowercase, no scheme or path)"
+company.corporate_office_address,Corporate Office Address,COMPANY_PROFILE,Basic Company Details,LONG_TEXT,ONE,,RESEARCH,true,DRAFT,
+company.business_type,Business Type,COMPANY_PROFILE,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,flag: value list not defined in sources
+company.business_model,Business Model,COMPANY_PROFILE,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,proposal: min_source_categories 3 where available (handover); not a conclusion from a listing alone
+channels.distribution_model,Distribution Model,SALES_CHANNELS_DISTRIBUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,flag: value list not defined in sources
+company.city,City,COMPANY_PROFILE,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,
+company.state_province,State / Province,COMPANY_PROFILE,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,
+company.country,Country,COMPANY_PROFILE,Basic Company Details,COUNTRY,ONE,,RESEARCH,true,DRAFT,typed: Company.country_code (ISO 3166-1 alpha-2)
+digital.company_linkedin_page,Company LinkedIn Page,DIGITAL_PRESENCE,Basic Company Details,URL,ONE,,RESEARCH,true,DRAFT,
+digital.existing_prospect_linkedin,Existing Prospect LinkedIn,DIGITAL_PRESENCE,Basic Company Details,URL,ONE,,RESEARCH,true,DRAFT,flag: label ambiguous (company page vs person); needs business definition
+people.phone_1,Phone 1,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,PHONE,ONE,,RESEARCH,true,DRAFT,personal-data rules apply; sign-off S-7: collapse Phone 1-3 into one MANY field?
+people.phone_2,Phone 2,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,PHONE,ONE,,RESEARCH,true,DRAFT,see Phone 1
+people.phone_3,Phone 3,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,PHONE,ONE,,RESEARCH,true,DRAFT,see Phone 1
+people.email_1,Email 1,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,EMAIL,ONE,,RESEARCH,true,DRAFT,personal-data rules apply; sign-off S-7: collapse Email 1-3 into one MANY field?
+people.email_2,Email 2,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,EMAIL,ONE,,RESEARCH,true,DRAFT,see Email 1
+people.email_3,Email 3,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,EMAIL,ONE,,RESEARCH,true,DRAFT,see Email 1
+people.executive_decision_maker,Executive Decision Maker,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,TEXT,ONE,,RESEARCH,true,DRAFT,backed by Contact (department EXECUTIVE); see sign-off S-6
+people.executive_role,Executive Role,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,TEXT,ONE,,RESEARCH,true,DRAFT,backed by Contact.job_title; see sign-off S-6
+people.executive_linkedin,Executive LinkedIn,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,URL,ONE,,RESEARCH,true,DRAFT,backed by Contact.linkedin_url; see sign-off S-6
+people.buying_sourcing_decision_maker,Buying / Sourcing Decision Maker,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,TEXT,ONE,,RESEARCH,true,DRAFT,"backed by Contact (departments PROCUREMENT, SOURCING); see sign-off S-6"
+people.buying_sourcing_role,Buying / Sourcing Role,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,TEXT,ONE,,RESEARCH,true,DRAFT,backed by Contact.job_title; see sign-off S-6
+people.decision_maker_public_email,Decision Maker Public Email,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,EMAIL,ONE,,RESEARCH,true,DRAFT,backed by Contact.email; public sources only; see sign-off S-6
+people.decision_maker_public_phone,Decision Maker Public Phone,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,PHONE,ONE,,RESEARCH,true,DRAFT,backed by Contact.phone; public sources only; see sign-off S-6
+people.economic_buyer,Economic Buyer,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,TEXT,ONE,,RESEARCH,true,DRAFT,backed by Contact.buying_role ECONOMIC_BUYER; see sign-off S-6
+people.procurement_buyer,Procurement Buyer,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,TEXT,ONE,,RESEARCH,true,DRAFT,backed by Contact.buying_role PROCUREMENT_BUYER; see sign-off S-6
+people.category_buyer,Category Buyer,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,TEXT,ONE,,RESEARCH,true,DRAFT,backed by Contact.buying_role CATEGORY_BUYER; see sign-off S-6
+people.technical_quality_influencer,Technical / Quality Influencer,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,TEXT,ONE,,RESEARCH,true,DRAFT,backed by Contact.buying_role TECHNICAL_INFLUENCER; see sign-off S-6
+people.final_approver,Final Approver,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,TEXT,ONE,,RESEARCH,true,DRAFT,backed by Contact.buying_role FINAL_APPROVER; see sign-off S-6
+people.decision_maker_seniority,Decision-Maker Seniority,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,ENUM,ONE,C_LEVEL|VP|DIRECTOR|MANAGER|OTHER,RESEARCH,true,DRAFT,backed by Contact.seniority; see sign-off S-6
+people.decision_maker_influence,Decision-Maker Influence,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,ENUM,ONE,LOW|MEDIUM|HIGH,RESEARCH,true,DRAFT,backed by Contact.influence_level; see sign-off S-6
+people.procurement_team_size,Procurement Team Size,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,NUMBER,ONE,,RESEARCH,true,DRAFT,
+people.other_relevant_decision_makers,Other Relevant Decision Makers,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,LIST,MANY,,RESEARCH,true,DRAFT,backed by Contact rows; see sign-off S-6
+people.decision_maker_verification,Decision-Maker Verification,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,ENUM,ONE,VERIFIED|USER_PROVIDED|INFERRED|UNVERIFIED|CONFLICTING,DERIVED,false,DRAFT,"derived from the contact's claims; flag: overlaps VerificationStatus, may be redundant"
+people.preferred_contact_channel,Preferred Contact Channel,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,ENUM,ONE,EMAIL|CALL|LINKEDIN|WHATSAPP|MEETING,RESEARCH,true,DRAFT,backed by Contact.preferred_channel
+product.product_categories,Product Categories,PRODUCT_CATEGORY_INTELLIGENCE,"Market, Products & Commercial Profile",LIST,MANY,,RESEARCH,true,DRAFT,
+channels.retail_store_presence,Retail / Store Presence,SALES_CHANNELS_DISTRIBUTION,"Market, Products & Commercial Profile",TEXT,ONE,,RESEARCH,true,DRAFT,rule: physical-store claims need evidence_scope PHYSICAL_STORE; an online listing never proves it
+channels.e_commerce_presence,E-commerce Presence,SALES_CHANNELS_DISTRIBUTION,"Market, Products & Commercial Profile",TEXT,ONE,,RESEARCH,true,DRAFT,flag: value list not defined in sources
+channels.marketplaces,Marketplaces,SALES_CHANNELS_DISTRIBUTION,"Market, Products & Commercial Profile",LIST,MANY,,RESEARCH,true,DRAFT,
+channels.key_retail_customers,Key Retail Customers,SALES_CHANNELS_DISTRIBUTION,"Market, Products & Commercial Profile",LIST,MANY,,RESEARCH,true,DRAFT,also CompanyRelationship RETAIL_PARTNER; never concluded from a listing alone
+geo.countries_served,Countries Served,GEOGRAPHIC_MARKET_FOOTPRINT,"Market, Products & Commercial Profile",LIST,MANY,,RESEARCH,true,DRAFT,list of ISO 3166-1 alpha-2 codes
+sourcing.sourcing_countries,Sourcing Countries,SOURCING_PROCUREMENT,"Market, Products & Commercial Profile",LIST,MANY,,RESEARCH,true,DRAFT,list of ISO 3166-1 alpha-2 codes
+brand.private_label_own_brand,Private Label / Own Brand,BRAND_MARKETING_INTELLIGENCE,"Market, Products & Commercial Profile",TEXT,ONE,,RESEARCH,true,DRAFT,
+product.primary_product_category,Primary Product Category,PRODUCT_CATEGORY_INTELLIGENCE,"Market, Products & Commercial Profile",TEXT,ONE,,RESEARCH,true,DRAFT,
+product.secondary_product_categories,Secondary Product Categories,PRODUCT_CATEGORY_INTELLIGENCE,"Market, Products & Commercial Profile",LIST,MANY,,RESEARCH,true,DRAFT,
+company.estimated_company_size,Estimated Company Size,COMPANY_PROFILE,"Market, Products & Commercial Profile",TEXT,ONE,,RESEARCH,true,DRAFT,estimate; range text until a banding is agreed
+company.estimated_annual_revenue,Estimated Annual Revenue,COMPANY_PROFILE,"Market, Products & Commercial Profile",TEXT,ONE,,RESEARCH,true,DRAFT,estimate; range text with currency until a banding is agreed
+channels.number_of_stores,Number of Stores,SALES_CHANNELS_DISTRIBUTION,"Market, Products & Commercial Profile",NUMBER,ONE,,RESEARCH,true,DRAFT,rule: physical-store claims need evidence_scope PHYSICAL_STORE
+digital.online_store_url,Online Store URL,DIGITAL_PRESENCE,"Market, Products & Commercial Profile",URL,ONE,,RESEARCH,true,DRAFT,
+channels.major_sales_channels,Major Sales Channels,SALES_CHANNELS_DISTRIBUTION,"Market, Products & Commercial Profile",LIST,MANY,,RESEARCH,true,DRAFT,
+brand.target_customer_segment,Target Customer Segment,BRAND_MARKETING_INTELLIGENCE,"Market, Products & Commercial Profile",TEXT,ONE,,RESEARCH,true,DRAFT,
+brand.price_positioning,Price Positioning,BRAND_MARKETING_INTELLIGENCE,"Market, Products & Commercial Profile",TEXT,ONE,,RESEARCH,true,DRAFT,
+brand.product_positioning,Product Positioning,BRAND_MARKETING_INTELLIGENCE,"Market, Products & Commercial Profile",TEXT,ONE,,RESEARCH,true,DRAFT,
+sourcing.current_supplier_type,Current Supplier Type,SOURCING_PROCUREMENT,"Market, Products & Commercial Profile",TEXT,ONE,,RESEARCH,true,DRAFT,rule: manufacturer/importer/distributor conclusions need min_source_categories 3 where available; never from a listing alone
+competition.main_competitor_brands,Main Competitor Brands,COMPETITION_INTELLIGENCE,"Market, Products & Commercial Profile",LIST,MANY,,RESEARCH,true,DRAFT,also CompanyRelationship COMPETITOR_OF
+opportunity.prospect_potential,Prospect Potential,OPPORTUNITY_SALES_RECOMMENDATION,Research & Intelligence,TEXT,ONE,,DERIVED,false,DRAFT,flag: label ambiguous; proposed as a derived view of OpportunityScore (no score exists until a ScoringConfig is approved)
+opportunity.lead_score,Lead Score,OPPORTUNITY_SALES_RECOMMENDATION,Research & Intelligence,NUMBER,ONE,,DERIVED,false,DRAFT,derived from OpportunityScore; flag: not one of the 11 mandated dimensions
+opportunity.research_confidence,Research Confidence,OPPORTUNITY_SALES_RECOMMENDATION,Research & Intelligence,NUMBER,ONE,,DERIVED,false,DRAFT,derived from claim confidence / DATA_EVIDENCE_CONFIDENCE component
+opportunity.last_researched_date,Last Researched Date,OPPORTUNITY_SALES_RECOMMENDATION,Research & Intelligence,DATETIME,ONE,,DERIVED,false,DRAFT,derived from latest ResearchRun
+events.recent_product_launches,Recent Product Launches,BUSINESS_EVENTS_TRIGGERS,Research & Intelligence,LIST,MANY,,RESEARCH,true,DRAFT,also BusinessEvent PRODUCT_LAUNCH
+events.recent_expansion,Recent Expansion,BUSINESS_EVENTS_TRIGGERS,Research & Intelligence,LIST,MANY,,RESEARCH,true,DRAFT,also BusinessEvent EXPANSION / NEW_STORES
+trade.recent_sourcing_signals,Recent Sourcing Signals,IMPORT_TRADE_INTELLIGENCE,Research & Intelligence,LONG_TEXT,ONE,,RESEARCH,true,DRAFT,trade-data sources need licence review; also BusinessEvent SOURCING_CHANGE
+brand.sustainability_positioning,Sustainability Positioning,BRAND_MARKETING_INTELLIGENCE,Research & Intelligence,TEXT,ONE,,RESEARCH,true,DRAFT,
+sourcing.certifications_compliance_requirements,Certifications / Compliance Requirements,SOURCING_PROCUREMENT,Research & Intelligence,LIST,MANY,,RESEARCH,true,DRAFT,
+opportunity.likely_buying_need,Likely Buying Need,OPPORTUNITY_SALES_RECOMMENDATION,Research & Intelligence,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED); never presented as buyer intent
+events.evidence_of_buying_trigger,Evidence of Buying Trigger,BUSINESS_EVENTS_TRIGGERS,Research & Intelligence,LONG_TEXT,ONE,,RESEARCH,true,DRAFT,also BusinessEvent is_buying_trigger
+competition.competitive_situation,Competitive Situation,COMPETITION_INTELLIGENCE,Research & Intelligence,LONG_TEXT,ONE,,RESEARCH,true,DRAFT,
+opportunity.research_status,Research Status,OPPORTUNITY_SALES_RECOMMENDATION,Research & Intelligence,TEXT,ONE,,DERIVED,false,DRAFT,derived from ResearchRun status and open ResearchGap rows
+opportunity.products_we_can_supply,Products We Can Supply,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,LIST,MANY,,RESEARCH,false,DRAFT,recommendation from TanshuCapability match; also ProductOpportunity
+opportunity.product_customer_fit,Product–Customer Fit,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED)
+opportunity.likely_annual_purchase_potential,Likely Annual Purchase Potential,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,estimate (INFERRED); range text until banding agreed
+opportunity.estimated_order_size,Estimated Order Size,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,estimate (INFERRED)
+opportunity.expected_moq,Expected MOQ,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,NUMBER,ONE,,RESEARCH,false,DRAFT,estimate (INFERRED)
+opportunity.expected_buying_frequency,Expected Buying Frequency,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,estimate (INFERRED)
+product.seasonality,Seasonality,PRODUCT_CATEGORY_INTELLIGENCE,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,true,DRAFT,
+opportunity.potential_india_sourcing_opportunity,Potential India Sourcing Opportunity,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED); flag: value list not defined
+sourcing.supplier_switching_signal,Supplier Switching Signal,SOURCING_PROCUREMENT,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,true,DRAFT,
+opportunity.new_category_opportunity,New Category Opportunity,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; also ProductOpportunity WHITE_SPACE
+opportunity.private_label_opportunity,Private Label Opportunity,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED)
+opportunity.oem_opportunity,OEM Opportunity,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED)
+opportunity.urgency_buying_timing,Urgency / Buying Timing,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED); also ActionSuggestion TIMING
+events.buying_trigger,Buying Trigger,BUSINESS_EVENTS_TRIGGERS,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,true,DRAFT,overlaps 'Evidence of Buying Trigger' and BusinessEvent.is_buying_trigger; sign-off S-8
+opportunity.ideal_customer_fit_score,Ideal Customer Fit Score,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,NUMBER,ONE,,DERIVED,false,DRAFT,derived from OpportunityScore; flag: UI dimension set differs from the 11 mandated (conflict 14.4 #2)
+opportunity.product_fit_score,Product Fit Score,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,NUMBER,ONE,,DERIVED,false,DRAFT,derived; maps to PRODUCT_FIT component
+opportunity.volume_potential_score,Volume Potential Score,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,NUMBER,ONE,,DERIVED,false,DRAFT,derived; flag: no matching mandated dimension
+opportunity.buying_signal_score,Buying Signal Score,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,NUMBER,ONE,,DERIVED,false,DRAFT,derived; flag: closest mandated dimension GROWTH_TRIGGER
+opportunity.decision_maker_accessibility_score,Decision-Maker Accessibility Score,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,NUMBER,ONE,,DERIVED,false,DRAFT,derived; maps to DECISION_MAKER_ACCESS component
+opportunity.strategic_value_score,Strategic Value Score,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,NUMBER,ONE,,DERIVED,false,DRAFT,derived; flag: no matching mandated dimension
+opportunity.sales_priority,Sales Priority,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,TEXT,ONE,,DERIVED,false,DRAFT,derived from OpportunityScore.priority_tier; thresholds undefined
+opportunity.sales_thesis,Sales Thesis,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED)
+opportunity.why_us,Why Us,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED); compares against TanshuCapability
+opportunity.recommended_product_selection,Recommended Product Selection,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LIST,MANY,,RESEARCH,false,DRAFT,recommendation; also ProductOpportunity
+opportunity.recommended_sales_angle,Recommended Sales Angle,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; also ActionSuggestion APPROACH
+opportunity.key_customer_pain_point,Key Customer Pain Point,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED)
+opportunity.likely_objections,Likely Objections,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LIST,MANY,,RESEARCH,false,DRAFT,predicted objections (INFERRED); distinct from the logged 'Objection' note field
+opportunity.recommended_offer,Recommended Offer,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED)
+opportunity.recommended_moq,Recommended MOQ,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,NUMBER,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED)
+opportunity.recommended_price_position,Recommended Price Position,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED)
+opportunity.recommended_sample_strategy,Recommended Sample Strategy,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED)
+opportunity.recommended_outreach_channel,Recommended Outreach Channel,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LIST,MANY,,RESEARCH,false,DRAFT,recommendation; values from Channel enum; also ActionSuggestion APPROACH
+opportunity.recommended_outreach_sequence,Recommended Outreach Sequence,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,"recommendation (INFERRED); a draft for a human, never sent by the system"
+opportunity.next_best_action,Next Best Action,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; also ActionSuggestion NEXT_ACTION; distinct from the derived 'Next Action'
+opportunity.best_email_day_range,Best Email Day Range,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; ActionSuggestion TIMING (suggested_window); UI mislabels as Team / CRM
+opportunity.suggested_email_time_utc,Suggested Email Time UTC,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; ActionSuggestion TIMING; UI mislabels as Team / CRM
+opportunity.best_whatsapp_day_range,Best WhatsApp Day Range,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; ActionSuggestion TIMING; UI mislabels as Team / CRM
+opportunity.suggested_whatsapp_time_utc,Suggested WhatsApp Time UTC,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; ActionSuggestion TIMING; UI mislabels as Team / CRM
+opportunity.email_outreach_template,Email Outreach Template,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; ActionSuggestion OPENING_MESSAGE; a draft only
+opportunity.whatsapp_outreach_template,WhatsApp Outreach Template,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; ActionSuggestion OPENING_MESSAGE; a draft only
+internal.first_outreach_date,First Outreach Date,INTERNAL_RELATIONSHIP,Outreach & Engagement,DATETIME,ONE,,DERIVED,false,DRAFT,derived: earliest DONE Action.completed_at with a channel
+internal.last_contact_date,Last Contact Date,INTERNAL_RELATIONSHIP,Outreach & Engagement,DATETIME,ONE,,DERIVED,false,DRAFT,derived: latest DONE Action.completed_at
+internal.last_contact_channel,Last Contact Channel,INTERNAL_RELATIONSHIP,Outreach & Engagement,ENUM,ONE,EMAIL|CALL|LINKEDIN|WHATSAPP|MEETING,DERIVED,false,DRAFT,derived from latest DONE Action.channel
+internal.outreach_attempts,Outreach Attempts,INTERNAL_RELATIONSHIP,Outreach & Engagement,NUMBER,ONE,,DERIVED,false,DRAFT,derived: count of DONE actions with a channel
+internal.email_status,Email Status,INTERNAL_RELATIONSHIP,Outreach & Engagement,TEXT,ONE,,DERIVED,false,DRAFT,derived: latest Action.outcome on channel EMAIL
+internal.linkedin_status,LinkedIn Status,INTERNAL_RELATIONSHIP,Outreach & Engagement,TEXT,ONE,,DERIVED,false,DRAFT,derived: latest Action.outcome on channel LINKEDIN
+internal.whatsapp_status,WhatsApp Status,INTERNAL_RELATIONSHIP,Outreach & Engagement,TEXT,ONE,,DERIVED,false,DRAFT,derived: latest Action.outcome on channel WHATSAPP
+internal.response_status,Response Status,INTERNAL_RELATIONSHIP,Outreach & Engagement,TEXT,ONE,,DERIVED,false,DRAFT,derived: latest DONE Action.outcome
+internal.response_sentiment,Response Sentiment,INTERNAL_RELATIONSHIP,Outreach & Engagement,ENUM,ONE,POSITIVE|NEUTRAL|NEGATIVE,DERIVED,false,DRAFT,derived from latest DONE Action.response_sentiment
+internal.meeting_status,Meeting Status,INTERNAL_RELATIONSHIP,"Meetings, Samples & Quotation",TEXT,ONE,,DERIVED,false,DRAFT,derived: latest MEETING Action status/outcome
+internal.meeting_date,Meeting Date,INTERNAL_RELATIONSHIP,"Meetings, Samples & Quotation",DATETIME,ONE,,DERIVED,false,DRAFT,derived: latest MEETING Action due_at / completed_at
+internal.requirement_received,Requirement Received,INTERNAL_RELATIONSHIP,"Meetings, Samples & Quotation",LONG_TEXT,ONE,,DERIVED,false,DRAFT,derived: latest REQUIREMENT Note
+internal.sample_requested,Sample Requested,INTERNAL_RELATIONSHIP,"Meetings, Samples & Quotation",BOOLEAN,ONE,,DERIVED,false,DRAFT,derived: any Action outcome REQUESTED_SAMPLE
+internal.sample_sent,Sample Sent,INTERNAL_RELATIONSHIP,"Meetings, Samples & Quotation",BOOLEAN,ONE,,DERIVED,false,DRAFT,derived: any DONE SEND_SAMPLE Action
+internal.sample_feedback,Sample Feedback,INTERNAL_RELATIONSHIP,"Meetings, Samples & Quotation",LONG_TEXT,ONE,,DERIVED,false,DRAFT,derived: latest SAMPLE_FEEDBACK Note
+internal.quotation_sent,Quotation Sent,INTERNAL_RELATIONSHIP,"Meetings, Samples & Quotation",BOOLEAN,ONE,,DERIVED,false,DRAFT,derived: any DONE SEND_QUOTATION Action
+internal.quotation_value,Quotation Value,INTERNAL_RELATIONSHIP,"Meetings, Samples & Quotation",DECIMAL,ONE,,DERIVED,false,DRAFT,derived: latest DONE SEND_QUOTATION quotation_value + currency
+internal.negotiation_status,Negotiation Status,INTERNAL_RELATIONSHIP,"Meetings, Samples & Quotation",TEXT,ONE,,SALES,true,DRAFT,manual only; flag: value list not defined
+internal.objection,Objection,INTERNAL_RELATIONSHIP,"Meetings, Samples & Quotation",LONG_TEXT,ONE,,DERIVED,false,DRAFT,derived: latest OBJECTION Note
+internal.next_follow_up_date,Next Follow-Up Date,INTERNAL_RELATIONSHIP,"Meetings, Samples & Quotation",DATETIME,ONE,,DERIVED,false,DRAFT,derived: earliest open Action due_at
+internal.next_action,Next Action,INTERNAL_RELATIONSHIP,"Meetings, Samples & Quotation",TEXT,ONE,,DERIVED,false,DRAFT,derived: earliest open Action title
+internal.sales_owner,Sales Owner,INTERNAL_RELATIONSHIP,Opportunity Pipeline & Order,TEXT,ONE,,SALES,true,DRAFT,typed: Company.owner (FK to User); no ProfileField row; sign-off S-9
+internal.opportunity_stage,Opportunity Stage,INTERNAL_RELATIONSHIP,Opportunity Pipeline & Order,TEXT,ONE,,SALES,true,DRAFT,manual only; flag: stage list not defined (UI shows demo pills only)
+internal.opportunity_value,Opportunity Value,INTERNAL_RELATIONSHIP,Opportunity Pipeline & Order,DECIMAL,ONE,,SALES,true,DRAFT,manual only; currency to be recorded with the value
+internal.opportunity_probability,Opportunity Probability,INTERNAL_RELATIONSHIP,Opportunity Pipeline & Order,NUMBER,ONE,,SALES,true,DRAFT,manual only; 0 to 100
+internal.expected_order_date,Expected Order Date,INTERNAL_RELATIONSHIP,Opportunity Pipeline & Order,DATE,ONE,,SALES,true,DRAFT,manual only
+internal.po_status,PO Status,INTERNAL_RELATIONSHIP,Opportunity Pipeline & Order,TEXT,ONE,,SALES,true,DRAFT,manual only; flag: value list not defined
+internal.first_order_value,First Order Value,INTERNAL_RELATIONSHIP,Opportunity Pipeline & Order,DECIMAL,ONE,,SALES,true,DRAFT,manual only
+internal.repeat_order_potential,Repeat Order Potential,INTERNAL_RELATIONSHIP,Opportunity Pipeline & Order,TEXT,ONE,,SALES,true,DRAFT,manual only
+internal.customer_status,Customer Status,INTERNAL_RELATIONSHIP,Opportunity Pipeline & Order,TEXT,ONE,,SALES,true,DRAFT,manual only; flag: value list not defined
+opportunity.account_fit_score,Account Fit Score,OPPORTUNITY_SALES_RECOMMENDATION,Overall Account & Buying Scores,NUMBER,ONE,,DERIVED,false,DRAFT,derived from OpportunityScore; flag: UI dimension set differs from the 11 mandated
+opportunity.buying_intent_score,Buying Intent Score,OPPORTUNITY_SALES_RECOMMENDATION,Overall Account & Buying Scores,NUMBER,ONE,,DERIVED,false,DRAFT,derived; flag: 'intent' must never be inferred from a listing or a recommendation
+opportunity.opportunity_score,Opportunity Score,OPPORTUNITY_SALES_RECOMMENDATION,Overall Account & Buying Scores,NUMBER,ONE,,DERIVED,false,DRAFT,derived: OpportunityScore.overall_score; absent until a ScoringConfig is approved

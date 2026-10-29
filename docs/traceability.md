@@ -1,0 +1,86 @@
+# Traceability: requirement to design to build slice
+
+Design lock (slice S1). Sources compared: the scope brief (SCOPE), the handover document (HANDOVER), the one-page workflow (PDF) and the React reference UI (UI).
+
+**Status vocabulary.** *Designed* = specified in [tables.md](tables.md) and [erd.md](erd.md), not built. *Built* = exists in code (only the S0 foundation so far). *Open* = needs a business decision, see sign-offs S-1 to S-14 in [data-dictionary.md](data-dictionary.md). "Later" = a phase after the current prompt; its tables are designed now.
+
+## 1. Requirements
+
+| Requirement | Source | Where | Build slice | Status after S1 |
+|---|---|---|---|---|
+| Sales-owned follow-up fields stay manual | PDF, SCOPE | `field_definition.owner_type`; engagement fields `DERIVED`; guard in `ProfileService`; manual-only `note` and `action` | S4, S11, S12 | Designed (10 `SALES`, 36 `DERIVED`) |
+| Five verification statuses | HANDOVER 7, PDF, SCOPE | `VerificationStatus` | S0 | **Built** (enum); columns Designed |
+| Evidence object (field, value, source, type, date, claim, confidence, last verified, status) | HANDOVER 7 | `evidence_claim` + `source` | S4 | Designed |
+| Retrieved date; flag conflicting or uncertain matches | PDF | `source.retrieved_at`, `conflict_set` | S4 | Designed |
+| Compliance, licensing, restricted data | UI, SCOPE | `ComplianceStatus` (Built), `source.compliance_status`, `RESTRICTED` hidden by default | S4, S10 | Designed |
+| User-provided stays USER PROVIDED until verified | SCOPE | claim and note defaults; no auto-promotion | S4, S11 | Designed |
+| Never silently choose between conflicts | HANDOVER 3F, SCOPE | `conflict_set` resolution checks (human, note) | S4 | Designed |
+| Every important field keeps value and provenance | SCOPE, HANDOVER 8 | dictionary + `evidence_claim` + `profile_field` | S4 | Designed |
+| 180 to 200 fields, 15 modules; do not assume all are populated | SCOPE, HANDOVER 8 | `field_definition`; draft of 144 rows | S4 | Designed; dictionary **Open** (S-1) |
+| Flexible input; user data distinct from discovered | HANDOVER 3A, 2 | `intake_record`, `import_batch` | S5 | Designed; extraction Later |
+| Legal entity, trading names, brands, domains, parents, subsidiaries, duplicates | HANDOVER 3B | `company`, `company_alias`, `legal_entity`, `company_legal_entity`, `legal_entity_relationship`, `company_relationship`, `merged_into` | S3 | Designed; resolution logic Later |
+| GLEIF for LEI and parent-child; Apollo for organisation and contact enrichment; neither overrides official evidence | SCOPE, PDF | `legal_entity.lei`, `ENRICHMENT_APOLLO`, `REGISTRY_GLEIF`, unsourced-claim status cap | S3, S4 | Designed; connectors Later; access **Open** (S-11) |
+| Question-aware planning; sources chosen per question | HANDOVER 3C, 5 | `research_question` tree, `source_query.selection_reason` | S5 | Designed; orchestrator Later |
+| 12 source categories | HANDOVER 4 | `SourceType` | S0 | **Built** |
+| 15 specialist agents, shared evidence model | HANDOVER 6 | `AgentType` (Built); claims carry `extracted_by` | S0, S4 | Built (enum); agents Later |
+| Identity confidence of at least 95 before deep results | HANDOVER 12 | `company.identity_confidence`, `IDENTITY_CONFIDENCE_THRESHOLD` (Built), suggestion identity gate | S3, S13 | Designed |
+| At least 3 independent source categories for business-model conclusions where available | HANDOVER 12 | `field_definition.min_source_categories`, `profile_field` rule, `evidenceSourceCategoryCount` | S4, S13 | Designed; values **Open** (S-4) |
+| Stop rules; no indefinite search | HANDOVER 12 | `research_run` budget checks, `is_required_for_stop`, `required_confidence` | S5 | Designed; enforcement Later; thresholds **Open** (S-3, S-12) |
+| Research gap list | HANDOVER 13 | `research_gap`, `RESEARCH_GAP` suggestion and action type | S5, S10 | Designed |
+| Unavailable, ambiguous, rate-limited, restricted results become gaps, not facts | SCOPE | `source_query.outcome`, `provider_call_log` | S5 | Designed; connectors Later |
+| Provider access, quotas, capabilities unconfirmed | SCOPE | `provider_config` (all off, unverified) | S5 | Designed; **Open** (S-11) |
+| Providers and models replaceable | SCOPE | `provider` as data, interfaces `SuggestionSource` and later `ResearchProvider`, no keys in the database | S5, S13 | Designed |
+| Online listing is not physical-store evidence | SCOPE, HANDOVER 8 | `evidence_scope`, `company_relationship.channel_scope`, service rule | S3, S4 | Designed (rule in service, lock L2) |
+| No conclusion of manufacturer, importer, distributor or brand owner from a listing alone | SCOPE | no typed column for it; `min_source_categories`; unsourced status cap | S4 | Designed |
+| 11 transparent scoring dimensions, overall score with components and explanation, data confidence shown | HANDOVER 10, SCOPE | `ScoreDimension` (Built), `opportunity_score`, `opportunity_score_component` | S6 | Designed; calculation Later |
+| Weights, formula, minimum data, thresholds undefined | SCOPE | `scoring_config`, nothing seeded `ACTIVE` | S6 | Designed; **Open** (S-5) |
+| Top 3 product opportunities and white spaces, as recommendations | HANDOVER 9, 14 | `product_opportunity` | S6 | Designed |
+| Compare against Tanshu products and capabilities | SCOPE, UI | `tanshu_capability` (starts empty) | S6 | Designed; Tanshu Setup UI Later |
+| Who, what, why, whom, when, how, next action, opening message | HANDOVER 9, 14 | `action_suggestion` types; `business_event` for timing | S6, S13 | Designed |
+| Business events and buying triggers | HANDOVER 8 module 12 | `business_event` | S6 | Designed |
+| Internal history distinct from public research | HANDOVER 8 module 14 | `notes_actions` never writes claims; `engagement/get` | S7, S11 to S14 | Designed |
+| Follow-up list, log activity, draft vs schedule, outcome, owner, priority, channel, timeline | UI | `action`, `timeline/get_all` | S7, S12, S14 | Designed |
+| Buying role, influence, LinkedIn, preferred channel | UI | `contact` | S3, S9 | Designed |
+| Team-owned engagement and pipeline fields | UI | CSV: 36 `DERIVED`, 10 `SALES` | S4, S14 | Designed |
+| Structured, CRM-ready output with evidence, confidence, status, conflicts, gaps | SCOPE | `profile/get` | S10 | Designed |
+| Dashboard fields | HANDOVER 14, SCOPE | section 2 below | Later | Designed; aggregation Later |
+| Respect API terms, licensing, privacy, access | SCOPE | `source.compliance_status`, `provider_config`, `contact.do_not_contact`, activity-log value redaction (L14) | S3, S7, S15 | Designed; access model **Open** (S-13) |
+| Do not invent facts; fixtures synthetic | SCOPE | tests use `Example Co`, `example.com` | all | In force |
+| No CRM write-back, no automated outreach | SCOPE | not built; actions are drafts | none | Out of scope |
+| Park Life Designs acceptance scenario | SCOPE QA | S16 | S16 | Planned |
+| Performance targets, coverage targets, deployment, SLOs | SCOPE QA | none assumed | none | **Open** (S-12) |
+| Engineering checklist (design, API, validation, errors, passwords, secrets, env, folders, names, logging, git, libraries) | brief | S0 foundation, then each slice | S0 to S15 | Partly **Built** (S0) |
+
+## 2. Handover dashboard output to source
+
+| Dashboard item | Source |
+|---|---|
+| Customer or brand name, country | `company.display_name`, `entity_kind`, `country_code` |
+| Business model | `profile_field` for `company.business_model` (3-category rule) |
+| Opportunity score, component scores, explanation | `opportunity_score` and components |
+| Identity confidence | `company.identity_confidence` |
+| Data confidence | `DATA_EVIDENCE_CONFIDENCE` component |
+| Why target this customer | score explanation and suggestions |
+| Top 3 product opportunities, white spaces | `product_opportunity` |
+| Retail and distribution channels | `company_relationship` (`RETAIL_PARTNER`, `channel_scope`) and profile fields |
+| Sourcing and import signals | `profile_field` in the sourcing and trade modules |
+| Buying triggers | `business_event.is_buying_trigger` |
+| Recommended decision maker | `contact` and a `CONTACT_TO_APPROACH` suggestion |
+| Recommended approach, timing, opening message, next action | `action_suggestion` (`APPROACH`, `TIMING`, `OPENING_MESSAGE`, `NEXT_ACTION`) |
+| Evidence and view sources | `evidence_claim` to `source` |
+| Research gaps | `research_gap` |
+
+## 3. Conflicts and quirks in the sources (flagged, not silently resolved)
+
+1. **Field count:** the UI has 144 fields in 10 groups (counted); SCOPE and HANDOVER say about 180 to 200 in 15 modules. Unresolved (S-1).
+2. **Scoring dimensions:** the UI scoring detail screen uses the 11 mandated dimensions, but the schema screen lists a different set (Ideal Customer Fit, Volume Potential, Buying Signal, Strategic Value, Account Fit, Buying Intent). Six draft rows carry a `flag:` for this (S-5).
+3. **Status vocabulary:** the UI shows confidence labels and stage pills, never the five statuses.
+4. **Demo data as fact:** the UI shows invented samples (shipment counts, named contacts, "Verified" tags). None is used as data or in fixtures.
+5. **Duplicate screens:** `followup-new` and `start-followup`, `add-contact` and `contact-new`, `add-company` and `company-new`, `add-prospect` and `prospect-new`, `add-deal` and `opportunity-new`. One endpoint each; "prospect" screens map to `company`.
+6. **Ownership by regex:** the UI labels "Team / CRM" or "Research" by keyword, so recommendations look manual. Ownership here follows `owner_type`.
+7. **Auth:** the UI login is a client-side demo, email based; PMS uses phone and OTP. This project uses email login.
+8. **UI state is client-only:** `localStorage` and static fragments. No frontend work is planned.
+9. **Date formats:** PMS list endpoints parse `DD-MM-YY`; the UI uses ISO dates. New range filters use ISO 8601.
+10. **PMS leftovers and defects:** see the S0 notes in CLAUDE.md (constants from another project, a broken app generator, 7-day tokens, committed secrets, blanket 400s, an activity log that records values).
+11. **UI README:** ImportGenius and ImportYeti are intentionally excluded; registry, trade, GLEIF, Apollo, LinkedIn, OCR and LLM sources need backend adapters, credentials, permitted access, provenance, rate limiting and compliance review.
+12. **Found in S1 (new):** the prompt's own tension between "unique `field_key`" and "versioned approved rows" (L3), between "users without access" and "any authenticated user" (L11), and between Section 5.2 and 8.3 on `VERIFIED` claims (L9). See [data-dictionary.md](data-dictionary.md).
