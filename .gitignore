@@ -1,0 +1,39 @@
+# Secrets and local configuration (only .env.example is tracked)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Django runtime output
+media/
+static/
+logs/
+*.log
+db.sqlite3
+
+# Read-only reference projects and source documents (kept locally, not published)
+PMS_extracted/
+tanshu-react-conversion/
+Integrated_Customer_Profiling_AI_Developer_Handover_v1.docx
+TradePilot_Updated_One_Page_Workflow*.pdf
+
+# Local project memory and the master prompt (kept locally, not published)
+CLAUDE.md
+MASTER_PROMPT_notes_action_tracker.md
+
+node_modules/
+dist/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
