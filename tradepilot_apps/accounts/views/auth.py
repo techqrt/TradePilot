@@ -6,7 +6,6 @@ from rest_framework import status
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.response import Response
 from rest_framework_simplejwt.exceptions import TokenError
-from rest_framework_simplejwt.settings import api_settings as jwt_settings
 
 from tradepilot.constants import Constants
 from tradepilot_apps.accounts.dataclasses.request.create.login import Login
@@ -17,7 +16,7 @@ from tradepilot_apps.accounts.serializers.response.get.login import LoginRespons
 from tradepilot_apps.accounts.serializers.response.get.logout import LogoutResponseSerializer
 from tradepilot_apps.accounts.serializers.response.get.me import MeResponseSerializer
 from tradepilot_apps.accounts.serializers.response.get.refresh import RefreshResponseSerializer
-from tradepilot_apps.accounts.tokens import TrackedRefreshToken
+from tradepilot_apps.accounts.tokens import TrackedRefreshToken, token_pair_data
 from tradepilot_apps.accounts.utils import AccountUtils
 from tradepilot_apps.common.common import Common
 from tradepilot_apps.common.dataclasses.get import Get
@@ -45,7 +44,7 @@ class AuthView:
             user.record_login()
             token = TrackedRefreshToken.for_user(user)
         logger.info("Login succeeded for user_id=%s", user.user_id)
-        data = {**self._token_data(token), "user": self._user_data(user.user_id)}
+        data = {**token_pair_data(token), "user": self._user_data(user.user_id)}
         return Response(status=status.HTTP_200_OK, data=Utils.success_response_data(message=self.data_login, data=data))
 
     @Common(response_handler=RefreshResponseSerializer).exception_handler
@@ -60,7 +59,7 @@ class AuthView:
             new_token = TrackedRefreshToken.for_user(user)
         return Response(
             status=status.HTTP_200_OK,
-            data=Utils.success_response_data(message=self.data_refresh, data=self._token_data(new_token)),
+            data=Utils.success_response_data(message=self.data_refresh, data=token_pair_data(new_token)),
         )
 
     @Common(response_handler=LogoutResponseSerializer).exception_handler
@@ -91,15 +90,6 @@ class AuthView:
         except TokenError as error:
             logger.warning("Refresh token rejected: %s", type(error).__name__)
             raise AuthenticationFailed(Constants.invalid_refresh_token) from error
-
-    @staticmethod
-    def _token_data(token: TrackedRefreshToken) -> dict:
-        return {
-            "tokenType": jwt_settings.AUTH_HEADER_TYPES[0],
-            "accessToken": str(token.access_token),
-            "refreshToken": str(token),
-            "expiresIn": int(jwt_settings.ACCESS_TOKEN_LIFETIME.total_seconds()),
-        }
 
     @staticmethod
     def _user_data(user_id: int) -> dict:

@@ -27,3 +27,24 @@ class LoginEmailThrottle(SimpleRateThrottle):
             return None
         digest = hashlib.sha256(email.encode("utf-8")).hexdigest()
         return self.cache_format % {"scope": self.scope, "ident": digest}
+
+
+class PasswordChangeThrottle(SimpleRateThrottle):
+    """Limits password change attempts per signed-in user, so a stolen access token cannot be used
+    to guess the current password."""
+
+    scope = "password_change"
+
+    def get_cache_key(self, request: Request, view) -> str | None:
+        if not request.user or not request.user.is_authenticated:
+            return None
+        return self.cache_format % {"scope": self.scope, "ident": request.user.pk}
+
+
+class RegisterThrottle(SimpleRateThrottle):
+    """Limits registrations from one address, so the pending-approval list cannot be flooded."""
+
+    scope = "register_ip"
+
+    def get_cache_key(self, request: Request, view) -> str:
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}

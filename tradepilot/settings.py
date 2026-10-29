@@ -128,7 +128,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "EXCEPTION_HANDLER": "tradepilot_apps.common.exception_handler.api_exception_handler",
     # ASSUMPTION (rates are not in the brief): 10 attempts a minute per address, 5 per account.
-    "DEFAULT_THROTTLE_RATES": {"login_ip": "10/min", "login_email": "5/min"},
+    "DEFAULT_THROTTLE_RATES": {"login_ip": "10/min", "login_email": "5/min", "password_change": "5/min", "register_ip": "5/hour"},
     # 0 = use the connecting address only, so a client cannot dodge the per-address throttle by sending an
     # X-Forwarded-For header. Behind a reverse proxy, set this to the number of proxies at deployment.
     "NUM_PROXIES": 0,
@@ -142,6 +142,9 @@ SIMPLE_JWT = {
     "USER_ID_CLAIM": "user_id",
     # Login records last_login itself (and updated_at); refresh tokens are tracked in accounts.tokens.
     "UPDATE_LAST_LOGIN": False,
+    # Adds a hash of the stored password hash to each token, so changing the password stops every access
+    # token issued before the change (refresh tokens are revoked separately).
+    "CHECK_REVOKE_TOKEN": True,
 }
 
 SPECTACULAR_SETTINGS = {

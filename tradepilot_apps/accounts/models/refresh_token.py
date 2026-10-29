@@ -44,6 +44,14 @@ class IssuedRefreshToken(TimestampedModel):
         ).exists()
 
     @staticmethod
+    def revoke_all_for_user(user_id: int) -> int:
+        """Signs the user out everywhere (used after a password change). Returns how many were revoked."""
+        now = timezone.now()
+        return IssuedRefreshToken.objects.filter(user_id=user_id, revoked_at__isnull=True).update(
+            revoked_at=now, updated_at=now
+        )
+
+    @staticmethod
     def revoke(jti: str) -> bool:
         """Revokes a token. Returns False when it was unknown or already revoked, so two requests
         racing to use the same refresh token cannot both succeed."""

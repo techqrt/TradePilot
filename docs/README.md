@@ -22,7 +22,7 @@ python manage.py createsuperuser     # asks for email, name and password; the pa
 python manage.py runserver
 ```
 
-Sign in at `POST /api/v1/auth/login/`; the interactive API docs are at `/api/schema/swagger-ui/` (open when `DEBUG=true`, login required otherwise).
+Sign in at `POST /api/v1/auth/login/`. Anyone can register with `POST /api/v1/auth/register/` (the account stays inactive until an ADMIN activates it in the admin site, action "Activate selected users"). An ADMIN creates other users with `POST /api/v1/auth/user/create/` (or in the admin site) and each user changes their own password with `PUT /api/v1/auth/user/update_password/`.  the interactive API docs are at `/api/schema/swagger-ui/` (open when `DEBUG=true`, login required otherwise).
 
 ## Documents
 

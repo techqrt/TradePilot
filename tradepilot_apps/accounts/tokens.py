@@ -34,3 +34,13 @@ class TrackedRefreshToken(RefreshToken):
     @property
     def user_id(self) -> int:
         return int(self[api_settings.USER_ID_CLAIM])
+
+
+def token_pair_data(token: TrackedRefreshToken) -> dict:
+    """The token part of a login, refresh or password-change response."""
+    return {
+        "tokenType": api_settings.AUTH_HEADER_TYPES[0],
+        "accessToken": str(token.access_token),
+        "refreshToken": str(token),
+        "expiresIn": int(api_settings.ACCESS_TOKEN_LIFETIME.total_seconds()),
+    }

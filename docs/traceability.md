@@ -51,6 +51,8 @@ Design lock (slice S1). Sources compared: the scope brief (SCOPE), the handover 
 | Performance targets, coverage targets, deployment, SLOs | SCOPE QA | none assumed | none | **Open** (S-12) |
 | Engineering checklist (design, API, validation, errors, passwords, secrets, env, folders, names, logging, git, libraries) | brief | S0 foundation, then each slice | S0 to S15 | Partly **Built** (S0 foundation; S2 passwords, tokens, login throttling) |
 | Secure password handling: Argon2, validators, generic login failure, throttling, short-lived access token, rotated and revocable refresh token, no token stored | brief | `accounts`: `User`, `refresh_token`, `auth/{login,refresh,logout,me}/` | S2 | **Built** (lock L18, L19) |
+| Create users and change password through the API (owner request) | brief addition | `auth/user/create/` (ADMIN), `auth/user/update_password/` | S2 | **Built** (lock L20) |
+| Public registration with a chosen role, activated by an ADMIN (owner request) | brief addition | `auth/register/`, admin action "Activate selected users" | S2 | **Built** (lock L22) |
 
 ## 2. Handover dashboard output to source
 

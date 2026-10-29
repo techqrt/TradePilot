@@ -1,6 +1,7 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm
+from django.utils import timezone
 
 from tradepilot_apps.accounts.models import IssuedRefreshToken, User
 
@@ -29,6 +30,7 @@ class UserAdmin(BaseUserAdmin):
     search_fields = ("email", "name")
     readonly_fields = ("last_login", "created_at", "updated_at")
     filter_horizontal = ()
+    actions = ["activate_users"]
     fieldsets = (
         (None, {"fields": ("email", "password")}),
         ("Profile", {"fields": ("name", "role", "is_active")}),
@@ -37,6 +39,12 @@ class UserAdmin(BaseUserAdmin):
     add_fieldsets = (
         (None, {"classes": ("wide",), "fields": ("email", "name", "role", "usable_password", "password1", "password2")}),
     )
+
+    @admin.action(description="Activate selected users (approve registrations)")
+    def activate_users(self, request, queryset) -> None:
+        # update() skips updated_at, so it is set here (design lock L16).
+        count = queryset.filter(is_active=False).update(is_active=True, updated_at=timezone.now())
+        self.message_user(request, f"{count} user(s) activated.", messages.SUCCESS)
 
 
 @admin.register(IssuedRefreshToken)
