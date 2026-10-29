@@ -50,6 +50,12 @@ Indexes: unique `jti`; `(user, revoked_at)`; `expires_at`. Revoking is a conditi
 
 ## companies
 
+**Built in S3** (models, migration `companies/0001_initial`, admin, static data-access methods, constraint tests; no controllers yet). Differences from the first draft of this file, all decided with the owner or found while building:
+- `evidence_claims` is **not** on these tables yet (lock L21); S4 adds it with `AddField` migrations. Until then the generic guard (lock L23) refuses `VERIFIED` on every evidence-backed table.
+- Shared normalizers live in `common/normalizers.py`: domain (lowercase, no scheme, credentials, port, path, query or leading `www.`), name (accents removed, lowercase, punctuation collapsed, legal suffixes kept), email, handle, country code.
+- Data-access methods (`create`, `update`, `remove`, `get`, `get_all`) exist for `Company` and `Contact`. `update` takes a dict of only the provided columns, so a key set to `None` clears a nullable column; unknown or protected columns are rejected. `get_all` accepts only column names (`values`, `ordering`, `filter_key` are whitelisted) and lists active rows only; a blank search is no search.
+- `Company.record_identity` is the only writer of `identity_confidence`; `merged_into` has no writer yet (merging is entity resolution, a later phase).
+
 ### `company` , Company (S)
 | Column | Type | Notes |
 |---|---|---|

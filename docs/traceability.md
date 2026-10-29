@@ -18,7 +18,7 @@ Design lock (slice S1). Sources compared: the scope brief (SCOPE), the handover 
 | Every important field keeps value and provenance | SCOPE, HANDOVER 8 | dictionary + `evidence_claim` + `profile_field` | S4 | Designed |
 | 180 to 200 fields, 15 modules; do not assume all are populated | SCOPE, HANDOVER 8 | `field_definition`; draft of 144 rows | S4 | Designed; dictionary **Open** (S-1) |
 | Flexible input; user data distinct from discovered | HANDOVER 3A, 2 | `intake_record`, `import_batch` | S5 | Designed; extraction Later |
-| Legal entity, trading names, brands, domains, parents, subsidiaries, duplicates | HANDOVER 3B | `company`, `company_alias`, `legal_entity`, `company_legal_entity`, `legal_entity_relationship`, `company_relationship`, `merged_into` | S3 | Designed; resolution logic Later |
+| Legal entity, trading names, brands, domains, parents, subsidiaries, duplicates | HANDOVER 3B | `company`, `company_alias`, `legal_entity`, `company_legal_entity`, `legal_entity_relationship`, `company_relationship`, `merged_into` | S3 | **Built (models)**; resolution logic Later; API in S9 |
 | GLEIF for LEI and parent-child; Apollo for organisation and contact enrichment; neither overrides official evidence | SCOPE, PDF | `legal_entity.lei`, `ENRICHMENT_APOLLO`, `REGISTRY_GLEIF`, unsourced-claim status cap | S3, S4 | Designed; connectors Later; access **Open** (S-11) |
 | Question-aware planning; sources chosen per question | HANDOVER 3C, 5 | `research_question` tree, `source_query.selection_reason` | S5 | Designed; orchestrator Later |
 | 12 source categories | HANDOVER 4 | `SourceType` | S0 | **Built** |
@@ -30,7 +30,7 @@ Design lock (slice S1). Sources compared: the scope brief (SCOPE), the handover 
 | Unavailable, ambiguous, rate-limited, restricted results become gaps, not facts | SCOPE | `source_query.outcome`, `provider_call_log` | S5 | Designed; connectors Later |
 | Provider access, quotas, capabilities unconfirmed | SCOPE | `provider_config` (all off, unverified) | S5 | Designed; **Open** (S-11) |
 | Providers and models replaceable | SCOPE | `provider` as data, interfaces `SuggestionSource` and later `ResearchProvider`, no keys in the database | S5, S13 | Designed |
-| Online listing is not physical-store evidence | SCOPE, HANDOVER 8 | `evidence_scope`, `company_relationship.channel_scope`, service rule | S3, S4 | Designed (rule in service, lock L2) |
+| Online listing is not physical-store evidence | SCOPE, HANDOVER 8 | `evidence_scope`, `company_relationship.channel_scope`, `CompanyRelationship.check_verified_has_evidence` | S3, S4 | **Rule built and tested in S3** (stand-in claims); live with real claims in S4 |
 | No conclusion of manufacturer, importer, distributor or brand owner from a listing alone | SCOPE | no typed column for it; `min_source_categories`; unsourced status cap | S4 | Designed |
 | 11 transparent scoring dimensions, overall score with components and explanation, data confidence shown | HANDOVER 10, SCOPE | `ScoreDimension` (Built), `opportunity_score`, `opportunity_score_component` | S6 | Designed; calculation Later |
 | Weights, formula, minimum data, thresholds undefined | SCOPE | `scoring_config`, nothing seeded `ACTIVE` | S6 | Designed; **Open** (S-5) |
@@ -40,7 +40,7 @@ Design lock (slice S1). Sources compared: the scope brief (SCOPE), the handover 
 | Business events and buying triggers | HANDOVER 8 module 12 | `business_event` | S6 | Designed |
 | Internal history distinct from public research | HANDOVER 8 module 14 | `notes_actions` never writes claims; `engagement/get` | S7, S11 to S14 | Designed |
 | Follow-up list, log activity, draft vs schedule, outcome, owner, priority, channel, timeline | UI | `action`, `timeline/get_all` | S7, S12, S14 | Designed |
-| Buying role, influence, LinkedIn, preferred channel | UI | `contact` | S3, S9 | Designed |
+| Buying role, influence, LinkedIn, preferred channel | UI | `contact` | S3, S9 | **Built (model)**; API in S9 |
 | Team-owned engagement and pipeline fields | UI | CSV: 36 `DERIVED`, 10 `SALES` | S4, S14 | Designed |
 | Structured, CRM-ready output with evidence, confidence, status, conflicts, gaps | SCOPE | `profile/get` | S10 | Designed |
 | Dashboard fields | HANDOVER 14, SCOPE | section 2 below | Later | Designed; aggregation Later |

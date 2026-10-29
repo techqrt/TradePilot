@@ -4,17 +4,13 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 
 from tradepilot_apps.common.models import TimestampedModel
+from tradepilot_apps.common.normalizers import normalize_email
 
 
 class UserRole(models.TextChoices):
     ADMIN = "ADMIN"
     MANAGER = "MANAGER"
     SALES = "SALES"
-
-
-def normalize_email(email: str) -> str:
-    """Emails are stored lowercase and trimmed, so one address is one account."""
-    return (email or "").strip().lower()
 
 
 class UserManager(BaseUserManager):

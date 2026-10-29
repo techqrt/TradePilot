@@ -1,0 +1,175 @@
+from datetime import datetime
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+from django.db.models.functions import Lower
+
+from tradepilot_apps.common.model_helpers import apply_fields, validated_filter, validated_ordering
+from tradepilot_apps.common.exceptions import NotFoundError
+from tradepilot_apps.common.models import Channel, EvidenceBackedModel, SoftDeleteModel, TimestampedModel, VerificationStatus
+from tradepilot_apps.common.normalizers import blank_to_none, normalize_email
+
+
+class Seniority(models.TextChoices):
+    C_LEVEL = "C_LEVEL"
+    VP = "VP"
+    DIRECTOR = "DIRECTOR"
+    MANAGER = "MANAGER"
+    OTHER = "OTHER"
+
+
+class Department(models.TextChoices):
+    EXECUTIVE = "EXECUTIVE"
+    PROCUREMENT = "PROCUREMENT"
+    SOURCING = "SOURCING"
+    PRODUCT = "PRODUCT"
+    CATEGORY = "CATEGORY"
+    QUALITY = "QUALITY"
+    OTHER = "OTHER"
+
+
+class BuyingRole(models.TextChoices):
+    ECONOMIC_BUYER = "ECONOMIC_BUYER"
+    PROCUREMENT_BUYER = "PROCUREMENT_BUYER"
+    CATEGORY_BUYER = "CATEGORY_BUYER"
+    TECHNICAL_INFLUENCER = "TECHNICAL_INFLUENCER"
+    FINAL_APPROVER = "FINAL_APPROVER"
+    EXECUTIVE = "EXECUTIVE"
+    OTHER = "OTHER"
+
+
+class InfluenceLevel(models.TextChoices):
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+
+
+class DataOrigin(models.TextChoices):
+    USER_ENTERED = "USER_ENTERED"
+    APOLLO = "APOLLO"
+    PUBLIC_WEB = "PUBLIC_WEB"
+
+
+class Contact(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
+    """A person at a company. Personal data: name, email and phone never go into logs or activity-log details."""
+
+    contact_id = models.BigAutoField(primary_key=True)
+    company = models.ForeignKey("companies.Company", on_delete=models.PROTECT, related_name="contacts", verbose_name="Company")
+    full_name = models.CharField(max_length=255, verbose_name="Full name")
+    job_title = models.CharField(max_length=255, null=True, blank=True, verbose_name="Job title")
+    seniority = models.CharField(max_length=10, choices=Seniority.choices, null=True, blank=True, verbose_name="Seniority")
+    department = models.CharField(max_length=15, choices=Department.choices, null=True, blank=True, verbose_name="Department")
+    buying_role = models.CharField(max_length=25, choices=BuyingRole.choices, null=True, blank=True, verbose_name="Buying role")
+    influence_level = models.CharField(max_length=10, choices=InfluenceLevel.choices, null=True, blank=True, verbose_name="Influence level")
+    email = models.EmailField(max_length=254, null=True, blank=True, verbose_name="Email")
+    phone = models.CharField(max_length=50, null=True, blank=True, verbose_name="Phone")
+    linkedin_url = models.URLField(max_length=500, null=True, blank=True, verbose_name="LinkedIn URL")
+    preferred_channel = models.CharField(max_length=10, choices=Channel.choices, null=True, blank=True, verbose_name="Preferred channel")
+    data_origin = models.CharField(
+        max_length=15, choices=DataOrigin.choices, default=DataOrigin.USER_ENTERED, verbose_name="Data origin"
+    )
+    external_ref = models.CharField(max_length=255, null=True, blank=True, verbose_name="External reference")
+    do_not_contact = models.BooleanField(default=False, verbose_name="Do not contact")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_contacts",
+        editable=False, verbose_name="Created by",
+    )
+
+    UPDATABLE = {
+        "full_name", "job_title", "seniority", "department", "buying_role", "influence_level", "email", "phone",
+        "linkedin_url", "preferred_channel", "do_not_contact", "external_ref",
+    }
+    FILTERABLE = {"company_id", "seniority", "department", "buying_role", "influence_level", "preferred_channel",
+                  "data_origin", "do_not_contact", "is_active"}
+
+    class Meta(EvidenceBackedModel.Meta):
+        db_table = "contact"
+        ordering = ["full_name", "contact_id"]
+        indexes = [
+            models.Index(fields=["company", "is_active"], name="contact_company_active"),
+            models.Index(fields=["external_ref"], name="contact_external_ref"),
+        ]
+        constraints = [
+            *EvidenceBackedModel.Meta.constraints,
+            # A deactivated contact must not block adding the same address again; addresses differ only by case.
+            models.UniqueConstraint(
+                Lower("email"), "company", name="contact_company_email_unique",
+                condition=Q(email__isnull=False, is_active=True),
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.full_name
+
+    def save(self, *args, **kwargs) -> None:
+        self.full_name = (self.full_name or "").strip()
+        self.email = blank_to_none(normalize_email(self.email))
+        for name in ("job_title", "phone", "linkedin_url", "external_ref"):
+            setattr(self, name, blank_to_none(getattr(self, name)))
+        # A person typing a contact in is a user-provided fact; imported and scraped rows start unverified.
+        if (
+            self._state.adding
+            and self.data_origin == DataOrigin.USER_ENTERED
+            and self.verification_status == VerificationStatus.UNVERIFIED
+        ):
+            self.verification_status = VerificationStatus.USER_PROVIDED
+        super().save(*args, **kwargs)
+
+    # ---- data access ----
+
+    @staticmethod
+    def create(company_id: int, full_name: str, created_by_id: int, data_origin: str = DataOrigin.USER_ENTERED, **optional) -> "Contact":
+        contact = Contact(company_id=company_id, full_name=full_name, created_by_id=created_by_id, data_origin=data_origin)
+        apply_fields(contact, optional, Contact.UPDATABLE)
+        contact.save()
+        return contact
+
+    @staticmethod
+    def update(contact_id: int, fields: dict) -> "Contact":
+        """Changes only the given columns; a key set to None clears that column."""
+        contact = Contact._get_active(contact_id)
+        apply_fields(contact, fields, Contact.UPDATABLE)
+        contact.save()
+        return contact
+
+    @staticmethod
+    def remove(contact_id: int) -> None:
+        contact = Contact._get_active(contact_id)
+        contact.is_active = False
+        contact.save()
+
+    @staticmethod
+    def get(contact_id: int, values: list[str]) -> dict | None:
+        return Contact.objects.filter(contact_id=contact_id, is_active=True).values(*values).first()
+
+    @staticmethod
+    def get_all(
+        values: list[str],
+        company_id: int | None = None,
+        ordering: str | None = None,
+        filter_key: str = "",
+        filter_value: str = "",
+        search_key: str = "",
+        from_date: datetime | None = None,
+        to_date: datetime | None = None,
+    ) -> list[dict]:
+        filters = validated_filter(filter_key, filter_value, Contact.FILTERABLE)
+        filters.setdefault("is_active", True)
+        if company_id is not None:
+            filters["company_id"] = company_id
+        contacts = Contact.objects.filter(**filters)
+        if from_date:
+            contacts = contacts.filter(created_at__gte=from_date)
+        if to_date:
+            contacts = contacts.filter(created_at__lte=to_date)
+        if search_key:
+            contacts = contacts.filter(full_name__icontains=search_key.strip())
+        return list(contacts.order_by(*validated_ordering(Contact, ordering)).values(*values))
+
+    @staticmethod
+    def _get_active(contact_id: int) -> "Contact":
+        contact = Contact.objects.filter(contact_id=contact_id, is_active=True).first()
+        if contact is None:
+            raise NotFoundError("Contact not found")
+        return contact
