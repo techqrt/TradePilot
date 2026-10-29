@@ -31,7 +31,20 @@ Custom email-login user (`AbstractBaseUser`, no `PermissionsMixin`; **lock L13**
 | is_active | bool | default true |
 | last_login | datetime null | |
 
-Constraints: unique `users_email_unique` on `Lower(email)`. Index: none beyond the unique. `is_staff` is a property (`role == ADMIN`). No raw token is stored anywhere.
+Constraints: unique `email` and unique `users_email_lower_unique` on `Lower(email)` (built in S2). The plain unique satisfies Django's requirement that the login field is unique; the `Lower` one stops a case-variant duplicate even from a write that skips `save()` (`bulk_create`). `save()` trims and lowercases the email. Ordering: `email`. `is_staff` is a property (active and `role == ADMIN`); `has_perm` and `has_module_perms` follow it. No raw token is stored anywhere.
+
+### `refresh_token` , IssuedRefreshToken (S2, added; lock L18)
+Bookkeeping for refresh tokens so they can be rotated and revoked without storing them.
+
+| Column | Type | Notes |
+|---|---|---|
+| refresh_token_id | pk | |
+| user | FK users | `PROTECT` |
+| jti | char(64) | the token's random id (unique); **the token itself is never stored** |
+| expires_at | datetime | |
+| revoked_at | datetime null | set once, on use or logout |
+
+Indexes: unique `jti`; `(user, revoked_at)`; `expires_at`. Revoking is a conditional update (`WHERE jti = ? AND revoked_at IS NULL`) whose row count says whether this caller won, so two requests racing to use one refresh token cannot both succeed. Expired rows are not purged yet (a later maintenance task).
 
 ---
 

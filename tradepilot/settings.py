@@ -36,7 +36,7 @@ INSTALLED_APPS = [
     "tradepilot_apps.activity_log",
 ]
 
-# AUTH_USER_MODEL is switched to accounts.User in slice S2, before the first migration is made.
+AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [
     "tradepilot_apps.common.middleware.RequestIdMiddleware",
@@ -127,6 +127,11 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ("rest_framework_simplejwt.authentication.JWTAuthentication",),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "EXCEPTION_HANDLER": "tradepilot_apps.common.exception_handler.api_exception_handler",
+    # ASSUMPTION (rates are not in the brief): 10 attempts a minute per address, 5 per account.
+    "DEFAULT_THROTTLE_RATES": {"login_ip": "10/min", "login_email": "5/min"},
+    # 0 = use the connecting address only, so a client cannot dodge the per-address throttle by sending an
+    # X-Forwarded-For header. Behind a reverse proxy, set this to the number of proxies at deployment.
+    "NUM_PROXIES": 0,
 }
 
 SIMPLE_JWT = {
@@ -135,6 +140,8 @@ SIMPLE_JWT = {
     "AUTH_HEADER_TYPES": ("Bearer",),
     "USER_ID_FIELD": "user_id",
     "USER_ID_CLAIM": "user_id",
+    # Login records last_login itself (and updated_at); refresh tokens are tracked in accounts.tokens.
+    "UPDATE_LAST_LOGIN": False,
 }
 
 SPECTACULAR_SETTINGS = {

@@ -14,7 +14,15 @@ python manage.py test tradepilot_apps
 
 `.env` is ignored by git. Startup fails with the names of any required variable that is missing or invalid.
 Development uses SQLite (`DB_ENGINE=sqlite3`, the default; the file is `db.sqlite3`, ignored by git). To use PostgreSQL on a server, set `DB_ENGINE=postgresql` and `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`; no code change. See "Portability rules" in [tables.md](tables.md).
-Do not run `migrate` yet: the custom user model arrives in slice S2 and must exist before the first migration.
+Create the database and the first administrator (who then creates the other users in the admin site at `/admin/`):
+
+```bash
+python manage.py migrate
+python manage.py createsuperuser     # asks for email, name and password; the password is checked by the four validators
+python manage.py runserver
+```
+
+Sign in at `POST /api/v1/auth/login/`; the interactive API docs are at `/api/schema/swagger-ui/` (open when `DEBUG=true`, login required otherwise).
 
 ## Documents
 

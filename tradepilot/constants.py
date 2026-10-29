@@ -3,6 +3,7 @@ class Constants:
     auth_error = "Authentication Error"
     server_error = "Server Error"
     invalid_credentials = "Invalid credentials"
+    invalid_refresh_token = "Invalid or expired refresh token"
     forbidden_access = "Forbidden access"
     not_found = "The requested record was not found"
     method_not_allowed = "Method not allowed"

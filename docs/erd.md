@@ -15,6 +15,14 @@ erDiagram
         bool is_active
     }
 
+    REFRESH_TOKEN {
+        bigint refresh_token_id PK
+        bigint user_id FK
+        string jti UK "token id only, never the token"
+        datetime expires_at
+        datetime revoked_at
+    }
+
     COMPANY {
         bigint company_id PK
         string display_name
@@ -256,6 +264,7 @@ erDiagram
     }
 
     %% ---------- users ----------
+    USERS ||--o{ REFRESH_TOKEN : "issued"
     USERS |o--o{ COMPANY : "owner"
     USERS ||--o{ CONTACT : "created_by"
     USERS |o--o{ ACTIVITY_LOG : "acted"

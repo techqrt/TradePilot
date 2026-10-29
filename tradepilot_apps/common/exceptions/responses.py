@@ -61,6 +61,8 @@ def _respond_api_exception(error: APIException) -> Response:
     details = [detail] if isinstance(detail, dict) else list(detail) if isinstance(detail, list) else [detail]
     response = _respond(error, error.status_code, message, details)
     auth_header = getattr(error, "auth_header", None)
+    if not auth_header and error.status_code == status.HTTP_401_UNAUTHORIZED:
+        auth_header = 'Bearer realm="api"'
     if auth_header:
         response["WWW-Authenticate"] = auth_header
     if isinstance(error, Throttled) and error.wait is not None:
