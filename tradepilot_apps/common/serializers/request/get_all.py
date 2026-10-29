@@ -1,0 +1,40 @@
+from datetime import datetime, time
+
+from django.utils import timezone
+from rest_framework import serializers
+
+from tradepilot.config import configurations
+from tradepilot_apps.common.dataclasses.get_all import GetAll
+from tradepilot_apps.common.serializers.request.get import VALUES_PATTERN
+
+DATE_INPUT_FORMAT = "%d-%m-%y"
+
+
+class GetAllSerializer(serializers.Serializer):
+    values = serializers.RegexField(
+        VALUES_PATTERN, max_length=500, required=False, allow_blank=True, default=""
+    )
+    page_num = serializers.IntegerField(min_value=1, default=1)
+    limit = serializers.IntegerField(
+        min_value=1, max_value=configurations.pagination_max_limit, default=configurations.pagination_count
+    )
+    sort_by = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    sort_order = serializers.ChoiceField(choices=["asc", "desc"], required=False, default="asc")
+    filter_key = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    filter_value = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    search_key = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    from_date = serializers.DateField(input_formats=[DATE_INPUT_FORMAT], required=False, default=None)
+    to_date = serializers.DateField(input_formats=[DATE_INPUT_FORMAT], required=False, default=None)
+
+    def validate(self, attrs: dict) -> dict:
+        from_date, to_date = attrs.get("from_date"), attrs.get("to_date")
+        if from_date and to_date and from_date > to_date:
+            raise serializers.ValidationError({"from_date": "from_date must not be after to_date"})
+        return attrs
+
+    def create(self, validated_data: dict) -> GetAll:
+        if validated_data.get("from_date"):
+            validated_data["from_date"] = timezone.make_aware(datetime.combine(validated_data["from_date"], time.min))
+        if validated_data.get("to_date"):
+            validated_data["to_date"] = timezone.make_aware(datetime.combine(validated_data["to_date"], time.max))
+        return GetAll(**validated_data)
