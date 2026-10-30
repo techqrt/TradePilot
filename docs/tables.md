@@ -209,6 +209,8 @@ Checks: `duration_ms >= 0`. Indexes: `(provider_code, created_at)`; `research_qu
 
 ## events
 
+**Built in S6.**
+
 ### `business_event` , BusinessEvent (EB)
 Columns: `event_id`, `company` FK, `event_type` enum (`PRODUCT_LAUNCH`, `EXPANSION`, `NEW_STORES`, `ACQUISITION`, `PARTNERSHIP`, `HIRING`, `TRADE_FAIR`, `FUNDING`, `LEADERSHIP_CHANGE`, `SOURCING_CHANGE`, `OTHER`), `title` text, `description` long, `event_date` date null, `is_buying_trigger` bool default false.
 Indexes: `(company, event_date)`.
@@ -221,29 +223,36 @@ Indexes: `(company, event_date)`.
 Columns: `capability_id`, `category` text, `product_name` text, `description` long, `materials` json (list), `moq_min` int null, `moq_max` int null, `price_min` decimal(14,4) null, `price_max` decimal(14,4) null, `price_currency` char(3) null, `target_markets` json (list), `certifications` json (list), `differentiators` long, `lead_time_days` int null, `created_by` FK users.
 Checks: `moq_min <= moq_max` when both set; `price_min <= price_max` when both set; price set implies `price_currency` set; `lead_time_days >= 0`. Index: `category`.
 Starts empty. Nothing is invented.
+**Built in S6.** Beyond the spec: price bounds must not be negative, the currency must be exactly three letters (upper-cased on save), and the three JSON lists are trimmed, de-duplicated and must be lists of text (service rule in `save`).
 
 ---
 
 ## scoring (structure only)
 
+**Built in S6.** Additions to the spec are listed under each table.
+
 ### `scoring_config` , ScoringConfig
 Columns: `config_id`, `version` int, `status` enum (`DRAFT`, `ACTIVE`, `RETIRED`), `weights` json, `formula_description` long, `priority_thresholds` json null, `minimum_data_rules` json null, `approved_by` FK users null, `approved_at` null.
 Constraints: unique `version`; partial unique on `status` where `status = 'ACTIVE'` (at most one active row); `scoring_config_active_is_approved` (`status <> 'ACTIVE' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL)`).
 Service: `weights` has exactly one entry per `ScoreDimension` and sums to 100 before a config can become `ACTIVE`. **Nothing is seeded `ACTIVE`.**
+**Built in S6**, with these choices of mine (owner to confirm): `ScoringConfig.activate` is ADMIN-only and retires the previous ACTIVE config; an ACTIVE config also needs a non-empty `formula_description`; once a config leaves DRAFT its content is frozen (it can only go ACTIVE to RETIRED); `priority_thresholds` and `minimum_data_rules` only have to be an object or empty because their shape is undecided. The admin shows `status` read-only and activates through an action.
 
 ### `opportunity_score` , OpportunityScore (immutable)
 Columns: `score_id`, `company` FK, `config` FK, `research_run` FK null, `overall_score` smallint null, `priority_tier` enum null (`HIGH`, `MEDIUM`, `LOW`), `explanation` long (blank allowed), `scored_by_type` enum (`SYSTEM`, `MANUAL`), `scored_by` FK users null, `computed_at` datetime.
 Checks: `overall_score` 0..100 or null; `opportunity_score_has_explanation` (`overall_score IS NULL OR explanation <> ''`); `opportunity_score_tier_needs_score` (`priority_tier IS NULL OR overall_score IS NOT NULL`); `opportunity_score_manual_has_scorer` (`scored_by_type <> 'MANUAL' OR scored_by IS NOT NULL`).
 Index: `(company, computed_at)`. `save()` refuses updates. Service: an overall score needs its components (at least one `opportunity_score_component` row) at creation time.
+**Built in S6** as `OpportunityScore.record(...)`: one transaction for the score and its components; the config must be ACTIVE (no score without an approved config); a manual score needs an active person, a system score stores none; dimensions are known and unique; every component claim exists and belongs to the same company; the research run belongs to the same company. Deleting a score is refused too. No calculation exists.
 
 ### `opportunity_score_component` , OpportunityScoreComponent
 Columns: `opportunity_score_component_id`, `score` FK **CASCADE**, `dimension` enum (`ScoreDimension`), `value` smallint null, `insufficient_data_reason` long (blank allowed), `rationale` long (blank allowed), `weight_used` decimal(5,2) null; M2M `evidence_claims`.
 Constraints: unique `(score, dimension)`; `value` 0..100 or null; `weight_used` 0..100 or null; `component_null_needs_reason` (`value IS NOT NULL OR insufficient_data_reason <> ''`); `component_value_needs_rationale` (`value IS NULL OR rationale <> ''`).
+**Built in S6.** Components are never edited after they are stored.
 
 ### `product_opportunity` , ProductOpportunity (EB)
 Columns: `product_opportunity_id`, `company` FK, `capability` FK null, `opportunity_kind` enum (`TOP_OPPORTUNITY`, `WHITE_SPACE`), `rank` smallint null, `title` text, `rationale` long, `gap_description` long null, `generated_by` text, `research_run` FK null. Default `verification_status = INFERRED`.
 Constraints (**lock L4**): `rank` 1..3 or null; `product_opportunity_rank_matches_kind` (`(opportunity_kind = 'TOP_OPPORTUNITY') = (rank IS NOT NULL)`); partial unique `(company, research_run, rank)` where `kind = TOP_OPPORTUNITY AND research_run IS NOT NULL`; partial unique `(company, rank)` where `kind = TOP_OPPORTUNITY AND research_run IS NULL`.
 Always presented as a recommendation, never as buyer intent.
+**Built in S6.** The status default is overridden to `INFERRED` on the model. The index is named `product_opp_company_kind` (Django limits index names to 30 characters).
 
 ---
 

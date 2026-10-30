@@ -32,12 +32,12 @@ Design lock (slice S1). Sources compared: the scope brief (SCOPE), the handover 
 | Providers and models replaceable | SCOPE | `provider` as data, interfaces `SuggestionSource` and later `ResearchProvider`, no keys in the database | S5, S13 | Designed |
 | Online listing is not physical-store evidence | SCOPE, HANDOVER 8 | `evidence_scope`, `company_relationship.channel_scope`, `CompanyRelationship.check_verified_has_evidence` | S3, S4 | **Rule built and tested in S3** (stand-in claims); live with real claims in S4 |
 | No conclusion of manufacturer, importer, distributor or brand owner from a listing alone | SCOPE | no typed column for it; `min_source_categories`; unsourced status cap | S4 | Designed |
-| 11 transparent scoring dimensions, overall score with components and explanation, data confidence shown | HANDOVER 10, SCOPE | `ScoreDimension` (Built), `opportunity_score`, `opportunity_score_component` | S6 | Designed; calculation Later |
-| Weights, formula, minimum data, thresholds undefined | SCOPE | `scoring_config`, nothing seeded `ACTIVE` | S6 | Designed; **Open** (S-5) |
-| Top 3 product opportunities and white spaces, as recommendations | HANDOVER 9, 14 | `product_opportunity` | S6 | Designed |
-| Compare against Tanshu products and capabilities | SCOPE, UI | `tanshu_capability` (starts empty) | S6 | Designed; Tanshu Setup UI Later |
+| 11 transparent scoring dimensions, overall score with components and explanation, data confidence shown | HANDOVER 10, SCOPE | `ScoreDimension` (Built), `opportunity_score`, `opportunity_score_component` | S6 | **Built** (models); calculation Later |
+| Weights, formula, minimum data, thresholds undefined | SCOPE | `scoring_config`, nothing seeded `ACTIVE` | S6 | **Built** (model, activation rules); **Open** (S-5) |
+| Top 3 product opportunities and white spaces, as recommendations | HANDOVER 9, 14 | `product_opportunity` | S6 | **Built** (model); generation Later |
+| Compare against Tanshu products and capabilities | SCOPE, UI | `tanshu_capability` (starts empty) | S6 | **Built** (model); Tanshu Setup UI Later |
 | Who, what, why, whom, when, how, next action, opening message | HANDOVER 9, 14 | `action_suggestion` types; `business_event` for timing | S6, S13 | Designed |
-| Business events and buying triggers | HANDOVER 8 module 12 | `business_event` | S6 | Designed |
+| Business events and buying triggers | HANDOVER 8 module 12 | `business_event` | S6 | **Built** (model) |
 | Internal history distinct from public research | HANDOVER 8 module 14 | `notes_actions` never writes claims; `engagement/get` | S7, S11 to S14 | Designed |
 | Follow-up list, log activity, draft vs schedule, outcome, owner, priority, channel, timeline | UI | `action`, `timeline/get_all` | S7, S12, S14 | Designed |
 | Buying role, influence, LinkedIn, preferred channel | UI | `contact` | S3, S9 | **Built (model)**; API in S9 |

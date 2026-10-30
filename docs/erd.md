@@ -1,6 +1,6 @@
 # Entity relationship diagram
 
-Design lock (slice S1). Status: **proposed, not built**. Column lists, constraints and indexes are in [tables.md](tables.md). Decisions that change the original design are in [data-dictionary.md](data-dictionary.md) under "Design locks".
+Design lock (slice S1). Status: **built through S6** (the S7 tables, `note`, `action`, `action_suggestion` and `activity_log`, are still to come). Column lists, constraints and indexes are in [tables.md](tables.md). Decisions that change the original design are in [data-dictionary.md](data-dictionary.md) under "Design locks".
 
 Conventions: primary keys are `<entity>_id` (BigAutoField). Every foreign key is `PROTECT` except `company_alias.company` and `opportunity_score_component.score` (`CASCADE`, pure child rows) and `activity_log.user` (`SET_NULL`, the audit row outlives the user). Only key columns and status columns are drawn; the full columns are in tables.md. **Every table also has `created_at` and `updated_at`** (lock L16), not drawn.
 
