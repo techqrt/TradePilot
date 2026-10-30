@@ -113,10 +113,10 @@ Privacy: `email`, `phone` and `full_name` never appear in logs or in activity-lo
 ## dictionary
 
 ### `field_definition` , FieldDefinition
-Columns: `field_definition_id`, `field_key` text, `label` text, `module` enum (`FieldModule`), `ui_group` text null, `data_type` enum (`TEXT`, `LONG_TEXT`, `NUMBER`, `DECIMAL`, `BOOLEAN`, `DATE`, `DATETIME`, `ENUM`, `URL`, `EMAIL`, `PHONE`, `COUNTRY`, `CURRENCY`, `LIST`, `JSON`), `cardinality` enum (`ONE`, `MANY`), `enum_values` json null (list of strings), `owner_type` enum (`RESEARCH`, `SALES`, `DERIVED`, `SYSTEM`), `allow_user_entry` bool, `is_required_for_stop` bool default false, `required_confidence` smallint null, `min_source_categories` smallint default 1, `description` long, `dictionary_status` enum (`DRAFT`, `APPROVED`, `DEPRECATED`), `version` int default 1, `sort_order` int default 0.
-Constraints (**lock L3**): unique `(field_key, version)`; partial unique on `field_key` where `dictionary_status IN ('DRAFT','APPROVED')` (one live version per key); `required_confidence` 0..100 or null; `min_source_categories >= 1`; `version >= 1`; `field_definition_enum_has_values` (`dictionary_status <> 'APPROVED' OR data_type <> 'ENUM' OR enum_values IS NOT NULL`).
+Columns: `field_definition_id`, `field_key` text, `label` text, `module` enum (`FieldModule`), `ui_group` text null, `data_type` enum (`TEXT`, `LONG_TEXT`, `NUMBER`, `DECIMAL`, `BOOLEAN`, `DATE`, `DATETIME`, `ENUM`, `URL`, `EMAIL`, `PHONE`, `COUNTRY`, `CURRENCY`, `LIST`, `JSON`), `cardinality` enum (`ONE`, `MANY`), `enum_values` json null (list of strings), `owner_type` enum (`RESEARCH`, `SALES`, `DERIVED`, `SYSTEM`), `allow_user_entry` bool, `is_required_for_stop` bool default false, `required_confidence` smallint null, `min_source_categories` smallint default 1, `description` long, `dictionary_status` enum (`DRAFT`, `APPROVED`, `DEPRECATED`), `version` int default 1, `sort_order` int default 0, `approved_by` FK users null, `approved_at` datetime null (**lock L24**, built in S4).
+Constraints (**lock L3**, built in S4): unique `(field_key, version)`; at most one `APPROVED` row and at most one `DRAFT` row per `field_key` (two partial uniques, so an approved field keeps serving while its next version is a draft); `required_confidence` 0..100 or null; `min_source_categories >= 1`; `version >= 1`; `field_definition_enum_has_values` (an `APPROVED` `ENUM` needs `enum_values`); `field_definition_approved_by_a_person` (`APPROVED` needs `approved_by` and `approved_at`); `field_definition_derived_no_user_entry` (`DERIVED` and `SYSTEM` rows have `allow_user_entry = false`).
 Indexes: `(module, sort_order)`; `owner_type`; `dictionary_status`.
-Service: an `APPROVED` row is never edited in place; a change creates `version + 1`, marks the old row `DEPRECATED`, and re-points that company's `profile_field` rows. Claims stay pinned to the version they were written under. Only an `ADMIN` approves, and only a person, never the loader.
+Service (built in S4): an `APPROVED` row is never edited in place (`save()` refuses any content change; it may only move to `DEPRECATED`). `FieldDefinition.new_draft_version` starts `version + 1` as a `DRAFT` beside the approved one. `FieldDefinition.approve` (active `ADMIN` only, `DRAFT` only) deprecates the previous approved version and moves that field's `profile_field` rows and `OPEN` conflicts to the new row; claims stay pinned to the version they were written under. The loader (`manage.py load_field_dictionary`) never approves and never changes an approved row without `--new-version`; the admin action "Approve selected" is the way a person approves.
 
 ---
 
@@ -127,15 +127,19 @@ Columns: `source_id`, `source_type` enum (`SourceType`), `url` text null (URLFie
 Indexes: `url`; `(source_type, compliance_status)`. One source backs many claims. `RESTRICTED` sources are excluded from default evidence responses.
 
 ### `evidence_claim` , EvidenceClaim (the shared evidence object)
-Columns: `claim_id`, `company` FK, `field_definition` FK, `value` json, `source_type` enum, `source` FK null, `intake` FK `intake_record` null, `research_run` FK null, `research_question` FK null, `supporting_evidence` long (blank allowed), `evidence_scope` enum null (`ONLINE_LISTING`, `PHYSICAL_STORE`, `NOT_APPLICABLE`), `confidence` smallint null, `last_verified_at` datetime null, `verification_status` enum, `conflict_set` FK null, `superseded_by` FK self null, `is_ai_generated` bool, `extracted_by` text (blank allowed).
+Columns: `claim_id`, `company` FK, `field_definition` FK, `value` json **null** (NULL = a person cleared a sales-owned field; lock L25), `source_type` enum, `source` FK null, `intake` FK `intake_record` null, `research_run` FK null, `research_question` FK null, `supporting_evidence` long (blank allowed), `evidence_scope` enum null (`ONLINE_LISTING`, `PHYSICAL_STORE`, `NOT_APPLICABLE`), `confidence` smallint null, `last_verified_at` datetime null, `verification_status` enum, `conflict_set` FK null, `superseded_by` FK self null, `is_ai_generated` bool, `extracted_by` text (blank allowed), `entered_by` FK users null (**lock L25**: who typed it in; required for `USER_ENTRY`).
 Checks:
 - `evidence_claim_confidence_range` (0..100 or null).
 - `evidence_claim_verified_needs_proof`: `verification_status <> 'VERIFIED' OR (supporting_evidence <> '' AND last_verified_at IS NOT NULL AND (source IS NOT NULL OR source_type = 'INTERNAL_CRM'))` (**lock L9**).
 - `evidence_claim_unsourced_status_cap`: `source IS NOT NULL OR source_type IN ('USER_ENTRY','INTERNAL_CRM') OR verification_status IN ('INFERRED','UNVERIFIED')`.
 - `evidence_claim_ai_has_extractor`: `NOT is_ai_generated OR extracted_by <> ''`.
+- `evidence_claim_user_entry_has_author`: `source_type <> 'USER_ENTRY' OR entered_by IS NOT NULL`.
+- `evidence_claim_empty_value_is_a_person_clearing`: `value IS NOT NULL OR source_type = 'USER_ENTRY'`.
+- `evidence_claim_never_conflicting`: `verification_status <> 'CONFLICTING'` (lock L8).
+- `evidence_claim_not_own_successor`.
 Indexes: `(company, field_definition)`; `(conflict_set)`; `source`; `research_run`; partial `(company, field_definition)` where `superseded_by IS NULL` (the hot path: current claims).
 Append-only (**lock L8**): never deleted. After insert only `superseded_by` and `conflict_set` may change (both set when a later claim arrives); everything else is read-only in `save()`. A claim never carries status `CONFLICTING`; the conflict lives on the set and on `profile_field`.
-Service (cannot be a CHECK): `source_type` must equal `source.source_type` when a source exists (**lock L1**), enforced in `EvidenceIntake.add_claim` and `EvidenceClaim.save`, with a test. A `USER_ENTRY` claim defaults to `USER_PROVIDED`.
+Built in S4: `EvidenceClaim.save` refuses a source type that differs from its source's (**lock L1**, cannot be a CHECK), refuses to change anything but `superseded_by` and `conflict_set` after insert (a claim can be superseded once, can move to a newer conflict set, can never leave one), and `delete()` is refused. A `USER_ENTRY` claim defaults to `USER_PROVIDED`.
 
 ### `conflict_set` , ConflictSet
 Columns: `conflict_id`, `company` FK, `field_definition` FK, `status` enum (`OPEN`, `RESOLVED`, `ACCEPTED_AS_UNRESOLVED`), `selected_claim` FK null, `resolution_note` long (blank allowed), `resolved_by` FK users null, `resolved_at` datetime null.
@@ -146,11 +150,13 @@ Every competing claim stays visible after resolution.
 Columns: `profile_field_id`, `company` FK, `field_definition` FK, `value` json null, `verification_status` enum, `confidence` smallint null, `last_verified_at` null, `conflict_set` FK null, `updated_by` FK users null; M2M `selected_claims` to `evidence_claim`.
 Constraints: unique `(company, field_definition)`; `profile_field_confidence_range`.
 Indexes: `field_definition`; `(company, verification_status)`.
-Service: only `ProfileService.set_value` writes. It creates a claim first; `SALES` definitions reject non-human writers; `DERIVED` definitions reject all writes; an `OPEN` conflict forces `CONFLICTING`; `VERIFIED` is refused when distinct source categories among selected claims are below `min_source_categories`. An absent row means not researched.
+Built in S4: only `ProfileService` writes (`set_value`, `clear_value`, `refresh`, `rebuild`; see data-dictionary.md section 7 for the exact rules). It creates a claim first; `SALES` definitions reject non-human writers; `DERIVED` definitions reject all writes; an `OPEN` conflict forces `CONFLICTING`; `VERIFIED` is refused when distinct source categories among selected claims are below `min_source_categories`. An absent row means not researched.
 
 ---
 
 ## intake
+
+**Built in S4** (needed because claims point at them): `import_batch`, `intake_record`, and the upload validator (allow-listed extensions `.pdf .png .jpg .jpeg .csv .xlsx .txt`, size cap from `UPLOAD_MAX_MB`; no content-type sniffing yet). No data-access methods or API yet.
 
 ### `import_batch` , ImportBatch
 Columns: `batch_id`, `file_name` text, `row_count` int, `status` enum (`PENDING`, `PROCESSED`, `FAILED`), `created_by` FK users.
@@ -165,6 +171,8 @@ Raw input is preserved untouched. Upload type and size validation happens at the
 ---
 
 ## research
+
+**Partly built in S4**: `research_run` and `research_question` (claims point at them), with all their checks. `source_query`, `research_gap`, `provider_config` and `provider_call_log` are S5.
 
 ### `research_run` , ResearchRun
 Columns: `run_id`, `company` FK, `objective` long, `status` enum (`PLANNED`, `RUNNING`, `STOPPED_THRESHOLDS_MET`, `STOPPED_BUDGET`, `STOPPED_NO_PROGRESS`, `FAILED`, `CANCELLED`), `stop_reason` text null, `identity_confidence_at_start` smallint null, `identity_confidence_at_end` smallint null, `max_source_queries` int, `queries_used` int default 0, `requested_by` FK users, `started_at` null, `finished_at` null.

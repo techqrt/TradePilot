@@ -103,6 +103,14 @@ class ScoreDimension(models.TextChoices):
     DATA_EVIDENCE_CONFIDENCE = "DATA_EVIDENCE_CONFIDENCE"
 
 
+class ProviderCode(models.TextChoices):
+    LLM_WEB_SEARCH = "LLM_WEB_SEARCH"
+    APOLLO = "APOLLO"
+    GLEIF = "GLEIF"
+    WEBSITE_FETCH = "WEBSITE_FETCH"
+    OTHER = "OTHER"
+
+
 class Channel(models.TextChoices):
     EMAIL = "EMAIL"
     CALL = "CALL"

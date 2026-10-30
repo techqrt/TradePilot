@@ -82,6 +82,7 @@ erDiagram
         string module
         string owner_type "RESEARCH SALES DERIVED SYSTEM"
         string dictionary_status "DRAFT APPROVED DEPRECATED"
+        bigint approved_by_id FK
     }
 
     SOURCE {
@@ -101,6 +102,7 @@ erDiagram
         bigint research_question_id FK
         bigint conflict_set_id FK
         bigint superseded_by_id FK
+        bigint entered_by_id FK "who typed it in"
         json value
         string verification_status
         string evidence_scope
@@ -265,6 +267,8 @@ erDiagram
 
     %% ---------- users ----------
     USERS ||--o{ REFRESH_TOKEN : "issued"
+    USERS |o--o{ EVIDENCE_CLAIM : "entered_by"
+    USERS |o--o{ FIELD_DEFINITION : "approved_by"
     USERS |o--o{ COMPANY : "owner"
     USERS ||--o{ CONTACT : "created_by"
     USERS |o--o{ ACTIVITY_LOG : "acted"

@@ -1,11 +1,11 @@
 import time
-from unittest import mock
-
 from django.db import IntegrityError, transaction
 
 from tradepilot_apps.common.exceptions import BusinessRuleError, NotFoundError, ValidationErrors
 from tradepilot_apps.companies.models import Contact, DataOrigin
-from tradepilot_apps.companies.tests.base import VERIFIED_CLAIM, CompaniesTestCase, StubClaims, at
+from tradepilot_apps.companies.tests.base import CompaniesTestCase, at
+from tradepilot_apps.dictionary.models import FieldDefinition
+from tradepilot_apps.evidence.tests.factories import link, make_claim, make_definition, make_verified_claim
 
 
 class ContactModelTests(CompaniesTestCase):
@@ -80,8 +80,12 @@ class ContactModelTests(CompaniesTestCase):
         contact.verification_status = "VERIFIED"
         with self.assertRaises(BusinessRuleError):
             contact.save()
-        with mock.patch.object(Contact, "linked_claims", lambda instance: StubClaims([VERIFIED_CLAIM])):
+        link(contact, make_claim(self.company, FieldDefinition.get_live("people.contact_person") or make_definition("people.contact_person"),
+                                 "x", status="INFERRED", source_type="NEWS_PRESS"))
+        with self.assertRaises(BusinessRuleError):  # an inferred claim is not enough
             contact.save()
+        link(contact, make_verified_claim(self.company))
+        contact.save()
         contact.refresh_from_db()
         self.assertEqual(contact.verification_status, "VERIFIED")
 

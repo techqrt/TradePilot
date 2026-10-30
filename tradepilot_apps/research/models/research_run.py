@@ -1,0 +1,70 @@
+from django.conf import settings
+from django.db import models
+from django.db.models import F, Q
+
+from tradepilot_apps.common.models import TimestampedModel
+
+
+class RunStatus(models.TextChoices):
+    PLANNED = "PLANNED"
+    RUNNING = "RUNNING"
+    STOPPED_THRESHOLDS_MET = "STOPPED_THRESHOLDS_MET"
+    STOPPED_BUDGET = "STOPPED_BUDGET"
+    STOPPED_NO_PROGRESS = "STOPPED_NO_PROGRESS"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+
+
+FINISHED_STATUSES = ("STOPPED_THRESHOLDS_MET", "STOPPED_BUDGET", "STOPPED_NO_PROGRESS", "FAILED", "CANCELLED")
+
+
+class ResearchRun(TimestampedModel):
+    """One research pass on a company. The query budget is stored and checked in the database, so a run cannot
+    search indefinitely. The orchestrator that creates runs is a later phase."""
+
+    run_id = models.BigAutoField(primary_key=True)
+    company = models.ForeignKey("companies.Company", on_delete=models.PROTECT, related_name="research_runs", verbose_name="Company")
+    objective = models.TextField(verbose_name="Objective")
+    status = models.CharField(max_length=30, choices=RunStatus.choices, default=RunStatus.PLANNED, verbose_name="Status")
+    stop_reason = models.CharField(max_length=255, null=True, blank=True, verbose_name="Stop reason")
+    identity_confidence_at_start = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Identity confidence at start")
+    identity_confidence_at_end = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Identity confidence at end")
+    # No default: the budget comes from MAX_SOURCE_QUERIES_PER_RUN, which the brief leaves undefined.
+    max_source_queries = models.PositiveIntegerField(verbose_name="Maximum source queries")
+    queries_used = models.PositiveIntegerField(default=0, verbose_name="Queries used")
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="research_runs", verbose_name="Requested by"
+    )
+    started_at = models.DateTimeField(null=True, blank=True, verbose_name="Started at")
+    finished_at = models.DateTimeField(null=True, blank=True, verbose_name="Finished at")
+
+    class Meta:
+        db_table = "research_run"
+        ordering = ["-created_at", "-run_id"]
+        indexes = [
+            models.Index(fields=["company", "created_at"], name="research_run_company_created"),
+            models.Index(fields=["status"], name="research_run_status"),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=Q(max_source_queries__gte=1), name="research_run_budget_positive"),
+            models.CheckConstraint(condition=Q(queries_used__lte=F("max_source_queries")), name="research_run_within_budget"),
+            models.CheckConstraint(
+                condition=Q(started_at__isnull=True) | Q(finished_at__isnull=True) | Q(finished_at__gte=F("started_at")),
+                name="research_run_finish_after_start",
+            ),
+            models.CheckConstraint(
+                condition=~Q(status__in=list(FINISHED_STATUSES)) | Q(finished_at__isnull=False),
+                name="research_run_stopped_has_finish",
+            ),
+            models.CheckConstraint(
+                condition=Q(identity_confidence_at_start__isnull=True) | Q(identity_confidence_at_start__lte=100),
+                name="research_run_start_confidence_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(identity_confidence_at_end__isnull=True) | Q(identity_confidence_at_end__lte=100),
+                name="research_run_end_confidence_range",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Run {self.pk} ({self.status})"

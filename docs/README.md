@@ -22,6 +22,12 @@ python manage.py createsuperuser     # asks for email, name and password; the pa
 python manage.py runserver
 ```
 
+Load the draft field dictionary (all rows stay DRAFT; an ADMIN approves them in the admin site, action "Approve selected"):
+
+```bash
+python manage.py load_field_dictionary tradepilot_apps/dictionary/data/field_dictionary_draft.csv
+```
+
 Sign in at `POST /api/v1/auth/login/`. Anyone can register with `POST /api/v1/auth/register/` (the account stays inactive until an ADMIN activates it in the admin site, action "Activate selected users"). An ADMIN creates other users with `POST /api/v1/auth/user/create/` (or in the admin site) and each user changes their own password with `PUT /api/v1/auth/user/update_password/`.  the interactive API docs are at `/api/schema/swagger-ui/` (open when `DEBUG=true`, login required otherwise).
 
 ## Documents

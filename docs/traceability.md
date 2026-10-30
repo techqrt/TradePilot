@@ -10,21 +10,21 @@ Design lock (slice S1). Sources compared: the scope brief (SCOPE), the handover 
 |---|---|---|---|---|
 | Sales-owned follow-up fields stay manual | PDF, SCOPE | `field_definition.owner_type`; engagement fields `DERIVED`; guard in `ProfileService`; manual-only `note` and `action` | S4, S11, S12 | Designed (10 `SALES`, 36 `DERIVED`) |
 | Five verification statuses | HANDOVER 7, PDF, SCOPE | `VerificationStatus` | S0 | **Built** (enum); columns Designed |
-| Evidence object (field, value, source, type, date, claim, confidence, last verified, status) | HANDOVER 7 | `evidence_claim` + `source` | S4 | Designed |
-| Retrieved date; flag conflicting or uncertain matches | PDF | `source.retrieved_at`, `conflict_set` | S4 | Designed |
+| Evidence object (field, value, source, type, date, claim, confidence, last verified, status) | HANDOVER 7 | `evidence_claim` + `source` | S4 | **Built (models and intake)** |
+| Retrieved date; flag conflicting or uncertain matches | PDF | `source.retrieved_at`, `conflict_set` | S4 | **Built** |
 | Compliance, licensing, restricted data | UI, SCOPE | `ComplianceStatus` (Built), `source.compliance_status`, `RESTRICTED` hidden by default | S4, S10 | Designed |
-| User-provided stays USER PROVIDED until verified | SCOPE | claim and note defaults; no auto-promotion | S4, S11 | Designed |
-| Never silently choose between conflicts | HANDOVER 3F, SCOPE | `conflict_set` resolution checks (human, note) | S4 | Designed |
-| Every important field keeps value and provenance | SCOPE, HANDOVER 8 | dictionary + `evidence_claim` + `profile_field` | S4 | Designed |
-| 180 to 200 fields, 15 modules; do not assume all are populated | SCOPE, HANDOVER 8 | `field_definition`; draft of 144 rows | S4 | Designed; dictionary **Open** (S-1) |
-| Flexible input; user data distinct from discovered | HANDOVER 3A, 2 | `intake_record`, `import_batch` | S5 | Designed; extraction Later |
+| User-provided stays USER PROVIDED until verified | SCOPE | claim and note defaults; no auto-promotion | S4, S11 | **Built for fields** (S4); notes in S11 |
+| Never silently choose between conflicts | HANDOVER 3F, SCOPE | `conflict_set` resolution checks (human, note) | S4 | **Built** (resolution by a person, with a note; no API yet) |
+| Every important field keeps value and provenance | SCOPE, HANDOVER 8 | dictionary + `evidence_claim` + `profile_field` | S4 | **Built** |
+| 180 to 200 fields, 15 modules; do not assume all are populated | SCOPE, HANDOVER 8 | `field_definition`; draft of 144 rows | S4 | **Built** (table, loader, 144 draft rows loadable); dictionary approval **Open** (S-1) |
+| Flexible input; user data distinct from discovered | HANDOVER 3A, 2 | `intake_record`, `import_batch` | S4, S5 | **Tables built in S4**; extraction Later |
 | Legal entity, trading names, brands, domains, parents, subsidiaries, duplicates | HANDOVER 3B | `company`, `company_alias`, `legal_entity`, `company_legal_entity`, `legal_entity_relationship`, `company_relationship`, `merged_into` | S3 | **Built (models)**; resolution logic Later; API in S9 |
 | GLEIF for LEI and parent-child; Apollo for organisation and contact enrichment; neither overrides official evidence | SCOPE, PDF | `legal_entity.lei`, `ENRICHMENT_APOLLO`, `REGISTRY_GLEIF`, unsourced-claim status cap | S3, S4 | Designed; connectors Later; access **Open** (S-11) |
 | Question-aware planning; sources chosen per question | HANDOVER 3C, 5 | `research_question` tree, `source_query.selection_reason` | S5 | Designed; orchestrator Later |
 | 12 source categories | HANDOVER 4 | `SourceType` | S0 | **Built** |
 | 15 specialist agents, shared evidence model | HANDOVER 6 | `AgentType` (Built); claims carry `extracted_by` | S0, S4 | Built (enum); agents Later |
 | Identity confidence of at least 95 before deep results | HANDOVER 12 | `company.identity_confidence`, `IDENTITY_CONFIDENCE_THRESHOLD` (Built), suggestion identity gate | S3, S13 | Designed |
-| At least 3 independent source categories for business-model conclusions where available | HANDOVER 12 | `field_definition.min_source_categories`, `profile_field` rule, `evidenceSourceCategoryCount` | S4, S13 | Designed; values **Open** (S-4) |
+| At least 3 independent source categories for business-model conclusions where available | HANDOVER 12 | `field_definition.min_source_categories`, `profile_field` rule, `evidenceSourceCategoryCount` | S4, S13 | **Built in S4** (profile rule); values **Open** (S-4) |
 | Stop rules; no indefinite search | HANDOVER 12 | `research_run` budget checks, `is_required_for_stop`, `required_confidence` | S5 | Designed; enforcement Later; thresholds **Open** (S-3, S-12) |
 | Research gap list | HANDOVER 13 | `research_gap`, `RESEARCH_GAP` suggestion and action type | S5, S10 | Designed |
 | Unavailable, ambiguous, rate-limited, restricted results become gaps, not facts | SCOPE | `source_query.outcome`, `provider_call_log` | S5 | Designed; connectors Later |
@@ -87,3 +87,5 @@ Design lock (slice S1). Sources compared: the scope brief (SCOPE), the handover 
 10. **PMS leftovers and defects:** see the S0 notes in CLAUDE.md (constants from another project, a broken app generator, 7-day tokens, committed secrets, blanket 400s, an activity log that records values).
 11. **UI README:** ImportGenius and ImportYeti are intentionally excluded; registry, trade, GLEIF, Apollo, LinkedIn, OCR and LLM sources need backend adapters, credentials, permitted access, provenance, rate limiting and compliance review.
 12. **Found in S1 (new):** the prompt's own tension between "unique `field_key`" and "versioned approved rows" (L3), between "users without access" and "any authenticated user" (L11), and between Section 5.2 and 8.3 on `VERIFIED` claims (L9). See [data-dictionary.md](data-dictionary.md).
+| Sales-owned fields stay manual; derived fields never written | brief | `evidence/services/guards.assert_writable` | S4 | **Built and tested over all 144 draft fields** |
+| Dictionary rows approved only by a person, never edited once approved | brief | `FieldDefinition.approve`, loader refuses to approve | S4 | **Built** (locks L3, L24) |

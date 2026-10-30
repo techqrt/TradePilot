@@ -1,0 +1,100 @@
+from django.conf import settings
+from django.db import models, transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError
+from tradepilot_apps.common.models import TimestampedModel
+
+
+class ConflictStatus(models.TextChoices):
+    OPEN = "OPEN"
+    RESOLVED = "RESOLVED"
+    ACCEPTED_AS_UNRESOLVED = "ACCEPTED_AS_UNRESOLVED"
+
+
+class ConflictSet(TimestampedModel):
+    """Competing claims about one field. Nothing is chosen silently: a person resolves it, with a note.
+    Every competing claim stays visible afterwards."""
+
+    conflict_id = models.BigAutoField(primary_key=True)
+    company = models.ForeignKey("companies.Company", on_delete=models.PROTECT, related_name="conflict_sets", verbose_name="Company")
+    field_definition = models.ForeignKey(
+        "dictionary.FieldDefinition", on_delete=models.PROTECT, related_name="conflict_sets", verbose_name="Field"
+    )
+    status = models.CharField(max_length=25, choices=ConflictStatus.choices, default=ConflictStatus.OPEN, verbose_name="Status")
+    selected_claim = models.ForeignKey(
+        "evidence.EvidenceClaim", null=True, blank=True, on_delete=models.PROTECT, related_name="selected_in", verbose_name="Chosen claim"
+    )
+    resolution_note = models.TextField(blank=True, default="", verbose_name="Resolution note")
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="resolved_conflicts",
+        verbose_name="Resolved by",
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True, verbose_name="Resolved at")
+
+    class Meta:
+        db_table = "conflict_set"
+        ordering = ["-created_at", "-conflict_id"]
+        indexes = [models.Index(fields=["company", "status"], name="conflict_set_company_status")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["company", "field_definition"], condition=Q(status="OPEN"), name="conflict_set_one_open_per_field"
+            ),
+            models.CheckConstraint(
+                condition=~Q(status="OPEN") | (Q(selected_claim__isnull=True) & Q(resolved_by__isnull=True) & Q(resolved_at__isnull=True)),
+                name="conflict_set_open_has_no_resolution",
+            ),
+            models.CheckConstraint(
+                condition=~Q(status="RESOLVED") | (
+                    Q(selected_claim__isnull=False) & Q(resolved_by__isnull=False) & Q(resolved_at__isnull=False) & ~Q(resolution_note="")
+                ),
+                name="conflict_set_resolved_needs_human",
+            ),
+            models.CheckConstraint(
+                condition=~Q(status="ACCEPTED_AS_UNRESOLVED") | (
+                    Q(resolved_by__isnull=False) & Q(resolved_at__isnull=False) & ~Q(resolution_note="")
+                ),
+                name="conflict_set_accepted_needs_human",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Conflict {self.pk} ({self.status})"
+
+    # ---- decisions: always a person, always with a note ----
+
+    @staticmethod
+    def resolve(conflict_id: int, selected_claim_id: int, resolved_by, note: str) -> "ConflictSet":
+        return ConflictSet._decide(conflict_id, ConflictStatus.RESOLVED, resolved_by, note, selected_claim_id)
+
+    @staticmethod
+    def accept_as_unresolved(conflict_id: int, resolved_by, note: str) -> "ConflictSet":
+        return ConflictSet._decide(conflict_id, ConflictStatus.ACCEPTED_AS_UNRESOLVED, resolved_by, note, None)
+
+    @staticmethod
+    def _decide(conflict_id: int, status: str, person, note: str, selected_claim_id: int | None) -> "ConflictSet":
+        if not (person and person.is_active):
+            raise ForbiddenError("Only a signed-in person can decide a conflict")
+        if not (note or "").strip():
+            raise BusinessRuleError("A conflict needs a resolution note")
+        with transaction.atomic():
+            conflict = ConflictSet.objects.select_for_update().select_related("company", "field_definition").filter(pk=conflict_id).first()
+            if conflict is None:
+                raise NotFoundError("Conflict not found")
+            if conflict.status != ConflictStatus.OPEN:
+                raise BusinessRuleError("This conflict has already been decided")
+            if selected_claim_id is not None:
+                chosen = conflict.claims.filter(pk=selected_claim_id).first()
+                if chosen is None:
+                    raise BusinessRuleError("The chosen claim must be one of the conflict's own claims")
+                conflict.selected_claim = chosen
+            conflict.status = status
+            conflict.resolution_note = note.strip()
+            conflict.resolved_by = person
+            conflict.resolved_at = timezone.now()
+            conflict.save()
+            from tradepilot_apps.evidence.services.profile_service import ProfileService
+
+            ProfileService.refresh(conflict.company, conflict.field_definition)
+            return conflict

@@ -13,6 +13,7 @@ from tradepilot_apps.companies.models import (
     normalize_alias,
 )
 from tradepilot_apps.companies.tests.base import CompaniesTestCase
+from tradepilot_apps.evidence.tests.factories import link, make_claim, make_definition, make_verified_claim
 
 LEI = "5493001KJTIIGC8Y1R12"  # synthetic: the right shape, not a real entity
 
@@ -123,7 +124,7 @@ class LegalEntityRelationshipTests(CompaniesTestCase):
 
 
 class VerifiedNeedsEvidenceTests(CompaniesTestCase):
-    """Until the claim table exists (S4) nothing can be linked, so nothing can be VERIFIED."""
+    """VERIFIED is never a flag: it needs a linked VERIFIED claim."""
 
     def test_verified_is_refused_on_every_evidence_backed_table(self) -> None:
         company = self.make_company()
@@ -140,6 +141,19 @@ class VerifiedNeedsEvidenceTests(CompaniesTestCase):
                 with self.assertRaises(BusinessRuleError):
                     instance.save()
                 self.assertIsNone(instance.pk)
+
+    def test_a_row_becomes_verified_only_after_a_verified_claim_is_linked(self) -> None:
+        alias = CompanyAlias.objects.create(company=self.make_company(), alias_type=AliasType.BRAND, value="X")
+        alias.verification_status = "VERIFIED"
+        with self.assertRaises(BusinessRuleError):
+            alias.save()
+        link(alias, make_claim(alias.company, make_definition("company.example_field"), "x", status="INFERRED", source_type="NEWS_PRESS"))
+        with self.assertRaises(BusinessRuleError):
+            alias.save()
+        link(alias, make_verified_claim(alias.company))
+        alias.save()
+        alias.refresh_from_db()
+        self.assertEqual(alias.verification_status, "VERIFIED")
 
     def test_the_other_four_statuses_save_normally(self) -> None:
         company = self.make_company()
