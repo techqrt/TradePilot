@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from tradepilot_apps.research.models import ResearchQuestion, ResearchRun
+from tradepilot_apps.research.models import ProviderCallLog, ProviderConfig, ResearchGap, ResearchQuestion, ResearchRun, SourceQuery
 
 
 @admin.register(ResearchRun)
@@ -21,6 +21,59 @@ class ResearchQuestionAdmin(admin.ModelAdmin):
     raw_id_fields = ("run", "parent")
     filter_horizontal = ("target_fields",)
     readonly_fields = ("created_at", "updated_at")
+
+    def has_delete_permission(self, request, obj=None) -> bool:
+        return False
+
+
+class ReadOnlyAdmin(admin.ModelAdmin):
+    """Written only by the research services; a form here would bypass them."""
+
+    def has_add_permission(self, request) -> bool:
+        return False
+
+    def has_change_permission(self, request, obj=None) -> bool:
+        return False
+
+    def has_delete_permission(self, request, obj=None) -> bool:
+        return False
+
+
+@admin.register(SourceQuery)
+class SourceQueryAdmin(ReadOnlyAdmin):
+    list_display = ("source_query_id", "question", "source_type", "provider", "outcome", "result_count", "executed_at")
+    list_filter = ("outcome", "source_type", "provider")
+    raw_id_fields = ("question",)
+
+
+@admin.register(ProviderCallLog)
+class ProviderCallLogAdmin(ReadOnlyAdmin):
+    list_display = ("call_id", "provider_code", "endpoint_name", "outcome", "status_code", "duration_ms", "created_at")
+    list_filter = ("provider_code", "outcome")
+    raw_id_fields = ("research_question",)
+
+
+@admin.register(ResearchGap)
+class ResearchGapAdmin(admin.ModelAdmin):
+    """People can close a gap or mark it as not worth resolving; gaps are never deleted."""
+
+    list_display = ("gap_id", "company", "field_definition", "reason", "status", "created_at")
+    list_filter = ("status", "reason")
+    search_fields = ("company__display_name", "field_definition__field_key", "description")
+    raw_id_fields = ("company", "field_definition", "run", "resolved_by_claim")
+    readonly_fields = ("created_at", "updated_at")
+
+    def has_delete_permission(self, request, obj=None) -> bool:
+        return False
+
+
+@admin.register(ProviderConfig)
+class ProviderConfigAdmin(admin.ModelAdmin):
+    """Flags and notes only. There is no field for a key: keys live in environment variables."""
+
+    list_display = ("provider_code", "is_enabled", "access_verified", "access_verified_at", "rate_limit_per_minute")
+    list_filter = ("is_enabled", "access_verified")
+    readonly_fields = ("access_verified_at", "created_at", "updated_at")
 
     def has_delete_permission(self, request, obj=None) -> bool:
         return False

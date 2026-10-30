@@ -172,7 +172,7 @@ Raw input is preserved untouched. Upload type and size validation happens at the
 
 ## research
 
-**Partly built in S4**: `research_run` and `research_question` (claims point at them), with all their checks. `source_query`, `research_gap`, `provider_config` and `provider_call_log` are S5.
+**Partly built in S4**: `research_run` and `research_question` (claims point at them), with all their checks. `source_query`, `research_gap`, `provider_config` and `provider_call_log` were built in S5 (notes under each table).
 
 ### `research_run` , ResearchRun
 Columns: `run_id`, `company` FK, `objective` long, `status` enum (`PLANNED`, `RUNNING`, `STOPPED_THRESHOLDS_MET`, `STOPPED_BUDGET`, `STOPPED_NO_PROGRESS`, `FAILED`, `CANCELLED`), `stop_reason` text null, `identity_confidence_at_start` smallint null, `identity_confidence_at_end` smallint null, `max_source_queries` int, `queries_used` int default 0, `requested_by` FK users, `started_at` null, `finished_at` null.
@@ -187,19 +187,23 @@ Checks: `answer_confidence` 0..100 or null. Index: `(run, sort_order)`. Service:
 ### `source_query` , SourceQuery
 Columns: `source_query_id`, `question` FK, `source_type` enum (the 12 categories plus provider origins as in `SourceType`), `provider` enum null (`ProviderCode`), `selection_reason` long, `query_text` long, `outcome` enum (`QueryOutcome`) default `PENDING`, `result_count` int default 0, `error_code` text null, `duration_ms` int null, `executed_at` datetime null.
 Checks: `result_count >= 0`; `duration_ms >= 0`; `source_query_executed_has_time` (`outcome = 'PENDING' OR executed_at IS NOT NULL`). Indexes: `question`; `outcome`.
+**Built in S5.** `QueryOutcome` is in `common`. Nothing increments `research_run.queries_used` yet: that is the orchestrator's job (Later).
 
 ### `research_gap` , ResearchGap
 Columns: `gap_id`, `company` FK, `field_definition` FK null, `description` long, `reason` enum (`UNKNOWN`, `AMBIGUOUS`, `RESTRICTED`, `CONFLICTING`, `UNAVAILABLE`, `BELOW_THRESHOLD`, `NEEDS_VERIFICATION`), `recommended_research` long, `status` enum (`OPEN`, `RESOLVED`, `WONT_RESOLVE`), `run` FK null, `resolved_by_claim` FK null.
 Constraints (**lock L4**): because `field_definition` is nullable and PostgreSQL treats NULLs as distinct, "one open gap per (company, field, reason)" is two partial uniques: `(company, field_definition, reason)` where `status = 'OPEN' AND field_definition IS NOT NULL`, and `(company, reason)` where `status = 'OPEN' AND field_definition IS NULL`.
 Indexes: `(company, status)`; `run`.
+**Built in S5**, with two additions to the spec: check `research_gap_claim_only_when_resolved` (a closing claim only on a `RESOLVED` gap) and a service rule in `save`/`clean` (the closing claim is about the same company, and the same field when the gap names one). `GapReason` and `GapStatus` live in the research app.
 
 ### `provider_config` , ProviderConfig
 Columns: `provider_config_id`, `provider_code` enum (`ProviderCode`), `is_enabled` bool default false, `access_verified` bool default false, `access_verified_at` datetime null, `rate_limit_per_minute` int null, `license_notes` long, `terms_url` text null.
 Constraints: unique `provider_code`; `rate_limit_per_minute >= 1` when set; `provider_config_verified_has_time`. **No keys, ever.** Defaults are all "off/unverified" because access is not confirmed by the documents.
+**Built in S5.** `save` stamps `access_verified_at` when access is first marked verified and clears it when unmarked, so the time always means "verified on this date". No rows are seeded. Not enforced: that an enabled provider is verified (decision for the owner).
 
 ### `provider_call_log` , ProviderCallLog
 Columns: `call_id`, `provider_code` enum (`ProviderCode`, not a FK), `research_question` FK null, `endpoint_name` text, `status_code` int null, `outcome` enum (`QueryOutcome`), `duration_ms` int, `request_summary` long (redacted: never keys, never contact data).
 Checks: `duration_ms >= 0`. Indexes: `(provider_code, created_at)`; `research_question`.
+**Built in S5**, with one addition: `provider_call_status_code_range` (HTTP status 100 to 599 or null).
 
 ---
 

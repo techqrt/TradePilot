@@ -2,7 +2,7 @@
 
 Design lock (slice S1). Sources compared: the scope brief (SCOPE), the handover document (HANDOVER), the one-page workflow (PDF) and the React reference UI (UI).
 
-**Status vocabulary.** *Designed* = specified in [tables.md](tables.md) and [erd.md](erd.md), not built. *Built* = exists in code (only the S0 foundation so far). *Open* = needs a business decision, see sign-offs S-1 to S-14 in [data-dictionary.md](data-dictionary.md). "Later" = a phase after the current prompt; its tables are designed now.
+**Status vocabulary.** *Designed* = specified in [tables.md](tables.md) and [erd.md](erd.md), not built. *Built* = exists in code (S0 to S5 so far). *Open* = needs a business decision, see sign-offs S-1 to S-14 in [data-dictionary.md](data-dictionary.md). "Later" = a phase after the current prompt; its tables are designed now.
 
 ## 1. Requirements
 
@@ -20,15 +20,15 @@ Design lock (slice S1). Sources compared: the scope brief (SCOPE), the handover 
 | Flexible input; user data distinct from discovered | HANDOVER 3A, 2 | `intake_record`, `import_batch` | S4, S5 | **Tables built in S4**; extraction Later |
 | Legal entity, trading names, brands, domains, parents, subsidiaries, duplicates | HANDOVER 3B | `company`, `company_alias`, `legal_entity`, `company_legal_entity`, `legal_entity_relationship`, `company_relationship`, `merged_into` | S3 | **Built (models)**; resolution logic Later; API in S9 |
 | GLEIF for LEI and parent-child; Apollo for organisation and contact enrichment; neither overrides official evidence | SCOPE, PDF | `legal_entity.lei`, `ENRICHMENT_APOLLO`, `REGISTRY_GLEIF`, unsourced-claim status cap | S3, S4 | Designed; connectors Later; access **Open** (S-11) |
-| Question-aware planning; sources chosen per question | HANDOVER 3C, 5 | `research_question` tree, `source_query.selection_reason` | S5 | Designed; orchestrator Later |
+| Question-aware planning; sources chosen per question | HANDOVER 3C, 5 | `research_question` tree, `source_query.selection_reason` | S5 | **Built** (model); orchestrator Later |
 | 12 source categories | HANDOVER 4 | `SourceType` | S0 | **Built** |
 | 15 specialist agents, shared evidence model | HANDOVER 6 | `AgentType` (Built); claims carry `extracted_by` | S0, S4 | Built (enum); agents Later |
 | Identity confidence of at least 95 before deep results | HANDOVER 12 | `company.identity_confidence`, `IDENTITY_CONFIDENCE_THRESHOLD` (Built), suggestion identity gate | S3, S13 | Designed |
 | At least 3 independent source categories for business-model conclusions where available | HANDOVER 12 | `field_definition.min_source_categories`, `profile_field` rule, `evidenceSourceCategoryCount` | S4, S13 | **Built in S4** (profile rule); values **Open** (S-4) |
-| Stop rules; no indefinite search | HANDOVER 12 | `research_run` budget checks, `is_required_for_stop`, `required_confidence` | S5 | Designed; enforcement Later; thresholds **Open** (S-3, S-12) |
-| Research gap list | HANDOVER 13 | `research_gap`, `RESEARCH_GAP` suggestion and action type | S5, S10 | Designed |
-| Unavailable, ambiguous, rate-limited, restricted results become gaps, not facts | SCOPE | `source_query.outcome`, `provider_call_log` | S5 | Designed; connectors Later |
-| Provider access, quotas, capabilities unconfirmed | SCOPE | `provider_config` (all off, unverified) | S5 | Designed; **Open** (S-11) |
+| Stop rules; no indefinite search | HANDOVER 12 | `research_run` budget checks, `is_required_for_stop`, `required_confidence` | S5 | Budget **Built** (database check); enforcement Later; thresholds **Open** (S-3, S-12) |
+| Research gap list | HANDOVER 13 | `research_gap`, `RESEARCH_GAP` suggestion and action type | S5, S10 | `research_gap` **Built**; suggestion and action type Designed |
+| Unavailable, ambiguous, rate-limited, restricted results become gaps, not facts | SCOPE | `source_query.outcome`, `provider_call_log` | S5 | **Built** (models); connectors Later |
+| Provider access, quotas, capabilities unconfirmed | SCOPE | `provider_config` (all off, unverified) | S5 | **Built** (no rows seeded); **Open** (S-11) |
 | Providers and models replaceable | SCOPE | `provider` as data, interfaces `SuggestionSource` and later `ResearchProvider`, no keys in the database | S5, S13 | Designed |
 | Online listing is not physical-store evidence | SCOPE, HANDOVER 8 | `evidence_scope`, `company_relationship.channel_scope`, `CompanyRelationship.check_verified_has_evidence` | S3, S4 | **Rule built and tested in S3** (stand-in claims); live with real claims in S4 |
 | No conclusion of manufacturer, importer, distributor or brand owner from a listing alone | SCOPE | no typed column for it; `min_source_categories`; unsourced status cap | S4 | Designed |

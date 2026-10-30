@@ -111,6 +111,19 @@ class ProviderCode(models.TextChoices):
     OTHER = "OTHER"
 
 
+class QueryOutcome(models.TextChoices):
+    """What came back from a source query or provider call. Anything but FOUND means unknown, never an invented fact."""
+
+    PENDING = "PENDING"
+    FOUND = "FOUND"
+    NO_MATCH = "NO_MATCH"
+    AMBIGUOUS = "AMBIGUOUS"
+    UNAVAILABLE = "UNAVAILABLE"
+    RATE_LIMITED = "RATE_LIMITED"
+    RESTRICTED = "RESTRICTED"
+    ERROR = "ERROR"
+
+
 class Channel(models.TextChoices):
     EMAIL = "EMAIL"
     CALL = "CALL"
