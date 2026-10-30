@@ -13,6 +13,7 @@ class EvidenceTestCase(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.admin = User.objects.create_user("admin@example.com", PASSWORD, name="Admin", role=UserRole.ADMIN)
+        cls.manager = User.objects.create_user("manager@example.com", PASSWORD, name="Manager", role=UserRole.MANAGER)
         cls.sales = User.objects.create_user("sales@example.com", PASSWORD, name="Sales")
         cls.other_sales = User.objects.create_user("other.sales@example.com", PASSWORD, name="Other Sales")
         cls.company = Company.create("Example Co", cls.admin.pk)

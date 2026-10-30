@@ -1,0 +1,31 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+  <a href="{% url 'admin:evidence_conflictset_changelist' %}">Conflict sets</a> &rsaquo; Decide
+</div>
+{% endblock %}
+
+{% block content %}
+<h1>{{ conflict.company }}: {{ conflict.field_definition.label }}</h1>
+<p>These claims disagree. Choose the one that speaks for the field, or accept the conflict as unresolved. Either way a note is required, the decision is recorded under your name, and every claim stays visible.</p>
+<table>
+  <thead>
+    <tr><th>Claim</th><th>Value</th><th>Status</th><th>Source type</th><th>Confidence</th></tr>
+  </thead>
+  <tbody>
+    {% for claim in claims %}
+    <tr>
+      <td>{{ claim.pk }}</td><td>{{ claim.value }}</td><td>{{ claim.verification_status }}</td>
+      <td>{{ claim.source_type }}</td><td>{{ claim.confidence|default_if_none:"" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <input type="submit" value="Save decision" class="default">
+</form>
+{% endblock %}

@@ -1,6 +1,13 @@
-from django.contrib import admin
+from django import forms
+from django.contrib import admin, messages
+from django.http import Http404, HttpResponseRedirect
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
+from django.utils.html import format_html
 
+from tradepilot_apps.common.exceptions import AppError
 from tradepilot_apps.evidence.models import ConflictSet, EvidenceClaim, ProfileField, Source
+from tradepilot_apps.evidence.models.conflict_set import ConflictStatus
 
 
 class ReadOnlyAdmin(admin.ModelAdmin):
@@ -38,11 +45,71 @@ class EvidenceClaimAdmin(ReadOnlyAdmin):
     raw_id_fields = ("company", "field_definition", "source", "intake", "research_run", "research_question", "conflict_set", "superseded_by")
 
 
+class ConflictDecisionForm(forms.Form):
+    """Choose one of the conflict's own claims, or leave it unresolved. A note is always required."""
+
+    claim = forms.ModelChoiceField(queryset=EvidenceClaim.objects.none(), required=False, empty_label="(no claim chosen)")
+    accept_as_unresolved = forms.BooleanField(required=False, label="Accept as unresolved (no claim chosen)")
+    note = forms.CharField(widget=forms.Textarea, label="Resolution note")
+
+    def __init__(self, *args, conflict: ConflictSet, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["claim"].queryset = conflict.claims.order_by("claim_id")
+
+    def clean(self) -> dict:
+        data = super().clean()
+        if data.get("claim") is None and not data.get("accept_as_unresolved"):
+            raise forms.ValidationError("Choose a claim, or tick 'Accept as unresolved'.")
+        if data.get("claim") is not None and data.get("accept_as_unresolved"):
+            raise forms.ValidationError("Choose a claim or accept as unresolved, not both.")
+        return data
+
+
 @admin.register(ConflictSet)
 class ConflictSetAdmin(ReadOnlyAdmin):
-    list_display = ("conflict_id", "company", "field_definition", "status", "resolved_by", "resolved_at")
+    """The decision itself goes through `ConflictSet.resolve` / `accept_as_unresolved`, which check the role
+    (MANAGER or ADMIN), the note and that the chosen claim belongs to the conflict."""
+
+    list_display = ("conflict_id", "company", "field_definition", "status", "resolved_by", "resolved_at", "decide")
     list_filter = ("status",)
     raw_id_fields = ("company", "field_definition", "selected_claim")
+
+    @admin.display(description="Decision")
+    def decide(self, conflict: ConflictSet) -> str:
+        if conflict.status != ConflictStatus.OPEN:
+            return ""
+        return format_html('<a href="{}">Decide</a>', reverse("admin:evidence_conflictset_decide", args=[conflict.pk]))
+
+    def get_urls(self) -> list:
+        custom = [path("<path:object_id>/decide/", self.admin_site.admin_view(self.decide_view), name="evidence_conflictset_decide")]
+        return custom + super().get_urls()
+
+    def decide_view(self, request, object_id: str):
+        if not self.has_view_permission(request):
+            raise Http404
+        conflict = ConflictSet.objects.select_related("company", "field_definition").filter(pk=object_id).first()
+        if conflict is None:
+            raise Http404
+        changelist = reverse("admin:evidence_conflictset_changelist")
+        if conflict.status != ConflictStatus.OPEN:
+            self.message_user(request, "This conflict has already been decided.", messages.WARNING)
+            return HttpResponseRedirect(changelist)
+        form = ConflictDecisionForm(request.POST or None, conflict=conflict)
+        if request.method == "POST" and form.is_valid():
+            claim = form.cleaned_data["claim"]
+            try:
+                if claim is not None:
+                    ConflictSet.resolve(conflict.pk, claim.pk, request.user, form.cleaned_data["note"])
+                else:
+                    ConflictSet.accept_as_unresolved(conflict.pk, request.user, form.cleaned_data["note"])
+            except AppError as error:
+                self.message_user(request, error.message, messages.ERROR)
+            else:
+                self.message_user(request, "Decision saved.", messages.SUCCESS)
+                return HttpResponseRedirect(changelist)
+        context = {**self.admin_site.each_context(request), "title": "Decide conflict", "conflict": conflict,
+                   "claims": conflict.claims.order_by("claim_id"), "form": form}
+        return TemplateResponse(request, "admin/evidence/conflictset/decide.html", context)
 
 
 @admin.register(ProfileField)

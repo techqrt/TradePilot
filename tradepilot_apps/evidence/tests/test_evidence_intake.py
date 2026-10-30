@@ -264,6 +264,18 @@ class ResolutionTests(IntakeTestCase):
         self.conflict.refresh_from_db()
         self.assertEqual(self.conflict.status, ConflictStatus.OPEN)
 
+    def test_only_a_manager_or_an_admin_can_decide(self) -> None:
+        for person in (self.sales, self.other_sales):
+            with self.subTest(person=person.email):
+                with self.assertRaises(ForbiddenError):
+                    ConflictSet.resolve(self.conflict.pk, self.retailer.pk, person, "note")
+                with self.assertRaises(ForbiddenError):
+                    ConflictSet.accept_as_unresolved(self.conflict.pk, person, "note")
+        self.conflict.refresh_from_db()
+        self.assertEqual(self.conflict.status, ConflictStatus.OPEN)
+        decided = ConflictSet.resolve(self.conflict.pk, self.retailer.pk, self.manager, "Checked the filing.")
+        self.assertEqual((decided.status, decided.resolved_by), ("RESOLVED", self.manager))
+
     def test_a_decided_conflict_cannot_be_decided_again(self) -> None:
         ConflictSet.resolve(self.conflict.pk, self.retailer.pk, self.admin, "note")
         with self.assertRaises(BusinessRuleError):

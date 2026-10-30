@@ -3,8 +3,12 @@ from django.db import models, transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from tradepilot_apps.accounts.models import UserRole
 from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError
 from tradepilot_apps.common.models import TimestampedModel
+
+# Owner decision (S4 review): sales users can see conflicts but not decide them.
+CONFLICT_DECIDER_ROLES = (UserRole.MANAGER, UserRole.ADMIN)
 
 
 class ConflictStatus(models.TextChoices):
@@ -76,6 +80,8 @@ class ConflictSet(TimestampedModel):
     def _decide(conflict_id: int, status: str, person, note: str, selected_claim_id: int | None) -> "ConflictSet":
         if not (person and person.is_active):
             raise ForbiddenError("Only a signed-in person can decide a conflict")
+        if person.role not in CONFLICT_DECIDER_ROLES:
+            raise ForbiddenError("Only a manager or an admin can decide a conflict")
         if not (note or "").strip():
             raise BusinessRuleError("A conflict needs a resolution note")
         with transaction.atomic():
