@@ -2,40 +2,22 @@ import logging
 from types import SimpleNamespace
 
 from django.test import SimpleTestCase, TestCase
-from django.urls import get_resolver
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.test import APIClient
 
 from tradepilot_apps.accounts.models import User, UserRole
 from tradepilot_apps.accounts.permissions import IsAdminRole, IsManagerOrAdminRole
+from tradepilot_apps.common.api_contract import api_routes
 from tradepilot_apps.common.request_context import NO_REQUEST_ID, RequestIdFilter, request_id_var
 from tradepilot_apps.companies.models import Company
 
 PASSWORD = "correct-horse-battery-9"
 PREFIX = "api/v1/"
-VERBS = ("get", "post", "put", "delete")
 
 # The whole access model in one place. A new endpoint that is not listed here fails these tests until someone decides.
 PUBLIC = {"auth/login/", "auth/refresh/", "auth/register/"}
 ADMIN_ONLY = {"auth/user/create/"}
 MANAGER_OR_ADMIN = {"companies/company/delete/", "evidence/conflict/resolve/"}
-
-
-def api_routes() -> dict[str, tuple[type, str]]:
-    """Every route under `api/v1/`: path -> (view class, the one verb it answers)."""
-    found = {}
-
-    def walk(patterns, prefix=""):
-        for entry in patterns:
-            if hasattr(entry, "url_patterns"):
-                walk(entry.url_patterns, prefix + str(entry.pattern))
-            elif (prefix + str(entry.pattern)).startswith(PREFIX):
-                view = entry.callback.cls
-                verbs = [verb for verb in VERBS if hasattr(view, verb)]
-                found[(prefix + str(entry.pattern))[len(PREFIX):]] = (view, verbs)
-
-    walk(get_resolver().url_patterns)
-    return found
 
 
 ROUTES = api_routes()

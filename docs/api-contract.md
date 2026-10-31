@@ -1,0 +1,2228 @@
+# TradePilot API contract
+
+Written for: front-end developers (and anyone else) who build a client against the TradePilot backend.
+
+This is the S16 deliverable. The live source of truth is the OpenAPI schema served at `/api/schema/` (Swagger UI at `/api/schema/swagger-ui/`, ReDoc at `/api/schema/redoc/`); they are open when `DEBUG` is on and otherwise need a bearer token. The endpoint reference in section 6 is **generated from that schema**; a test fails when this file is out of date, so what you read here matches the running code. Everything outside the generated part is written by hand.
+
+Status of the backend: 45 endpoints under `/api/v1/`. There is no frontend in this repository; the React project in the repository root is a read-only reference.
+
+## 1. Conventions
+
+**Base URL.** `http://127.0.0.1:8000/api/v1/` in development. Every path in this document is relative to the site root and starts with `/api/v1/`.
+
+**Verbs.** One verb per route, PMS style: `GET` reads (`get`, `get_all`, `count`), `POST` creates, `PUT` changes (`update`, `update_status`, `accept`, `dismiss`, `resolve`, `clear`), `DELETE` removes. Any other verb on a route is `405`. Resources are not nested; you pass ids as query parameters (reads and deletes) or in the JSON body (creates and updates).
+
+**Naming.** Requests use `snake_case` (query parameters and JSON bodies). Responses use `camelCase`. Dates and times in responses are ISO 8601 strings in UTC.
+
+**Envelope.** Every answer, success or failure, is JSON:
+
+```json
+{ "status": true,  "message": "...",  "data": { } }
+{ "status": false, "message": "Validation error",  "error": [ { "display_name": ["This field is required."] } ] }
+```
+
+`message` is a short fixed sentence you may show; `error` is a list (field errors are objects keyed by request field name). A raw exception text is never sent; an unexpected failure is `500` with the message `Server Error`.
+
+**Authentication.** `POST auth/login/` with `email` and `password` returns an access token (30 minutes) and a single-use refresh token (7 days). Send `Authorization: Bearer <access token>` on every other call. `POST auth/refresh/` returns a new pair and invalidates the old refresh token (re-using it is a `401`). Only three routes need no token: `auth/login/`, `auth/refresh/`, `auth/register/`. A deactivated person is refused with `401` on the next call even with a valid token. A `401` carries a `WWW-Authenticate: Bearer` header.
+
+**Access model.** Any signed-in person reads all active companies, contacts, notes, actions, suggestions and profiles. Writes follow these rules (a refused write is `403`):
+
+| What | Who may change it |
+|---|---|
+| Create a company, contact, note, action | any signed-in user |
+| Update a company | its creator, its sales owner, a MANAGER or an ADMIN |
+| Delete a company | MANAGER or ADMIN |
+| Update a contact | its creator, the sales owner of its company, MANAGER, ADMIN; delete: its creator, MANAGER, ADMIN |
+| Update or delete a note | its author only (not even an ADMIN) |
+| Update, move or delete an action | its creator, its assignee, MANAGER, ADMIN |
+| Accept or dismiss a suggestion | any signed-in user |
+| Set or clear a sales-owned profile field | the company's creator, its sales owner, MANAGER, ADMIN |
+| Decide an evidence conflict | MANAGER or ADMIN |
+| Create a user | ADMIN |
+
+**Status codes.**
+
+| Code | Meaning |
+|---|---|
+| 200 | Success (reads, updates, deletes) |
+| 201 | A record was created |
+| 202 | `auth/register/`: the request was received (identical answer for a new and an existing email) |
+| 400 | The request is malformed or a value is invalid; `error` names the fields. Includes a page number past the last page and a column name that is not an API field |
+| 401 | No token, a bad or expired token, a deactivated user, or wrong login credentials |
+| 403 | Signed in but not allowed |
+| 404 | The record does not exist, was deleted, or belongs to a deactivated company |
+| 405 | Wrong verb for the route |
+| 409 | A business rule or conflict: duplicate email, a status move that is not allowed, a second accept of a suggestion, a delete that is blocked |
+| 429 | Too many attempts (login, register, change password). The `Retry-After` header says how many seconds to wait |
+| 500 | Unexpected failure (logged on the server) |
+
+**Throttles.** Login: 10 a minute per address and 5 a minute per account. Register: 5 an hour per address. Change password: 5 a minute per user. The same limits protect `/admin/login/` (a web form, not part of this API).
+
+**Lists.** Every `get_all` takes the same paging, sorting and filtering parameters and returns the same shape:
+
+```json
+{ "status": true, "message": "...", "data": {
+  "data": [ ], "presentPage": 2, "totalPage": 3, "totalCount": 27,
+  "nextPageUrl": "http://.../?page_num=3", "previousPageUrl": "http://.../?page_num=1" } }
+```
+
+- `nextPageUrl` and `previousPageUrl` are left out when there is no such page.
+- `page_num` (default 1) and `limit` (default 10, at most 100). A page past the last is a `400`.
+- `sort_by` and `sort_order` (`asc`, `desc`), `filter_key` with `filter_value` (equality), `search_key` (text search; what it searches is in each endpoint), `from_date` and `to_date` (`DD-MM-YY`, creation date, both days included).
+- `sort_by`, `filter_key` and `values` take the **response** field names (camelCase, for example `displayName`). A name that is not an API field is a `400` "Unsupported column name"; passwords or joins through other tables can never be reached.
+- `values` (comma separated response fields) trims a read to the fields you ask for, on `get` and `get_all`.
+- Each list also has named filters for its resource (listed per endpoint below).
+- Calendar ranges on actions use ISO 8601 (`due_from`, `due_to`).
+- Names sort case-insensitively.
+
+**Personal data.** Contact names, emails, phones, note bodies and action messages are readable by every signed-in user, exactly as listed in the access table. They are never written to server logs or to the activity log, which records only ids and field names.
+
+**Nothing is sent.** An action's message is a draft a person sends elsewhere; the API does not email, call or message anyone.
+
+## 2. Evidence and status vocabulary
+
+Every researched or entered fact carries one of five statuses, always the same five:
+
+| Status | Meaning |
+|---|---|
+| `VERIFIED` | Backed by evidence (quote and date) and, for fields that ask for it, by enough independent source categories (for example the business model wants three where available) |
+| `USER_PROVIDED` | A person typed it. Never promoted to `VERIFIED` by a flag |
+| `INFERRED` | Concluded from other facts. AI output is always `INFERRED` and always labelled a recommendation |
+| `UNVERIFIED` | Found but not confirmed |
+| `CONFLICTING` | Two sources disagree and no human has decided |
+
+Rules a client should reflect:
+
+- A fact the system does not know is **absent** (value `null`, status `null` in the profile), never a placeholder. Unknowns appear on the research gap list.
+- `profile/get` returns **every** live dictionary field, researched or not, grouped by module. `claimCount`, `hasConflict`, `openGaps` and `hasRestrictedEvidence` tell the screen what to show.
+- Claims are append-only: a newer claim supersedes an older one and the old one stays listed (`current_only=true` hides superseded claims).
+- Evidence from a source whose terms forbid showing it (`RESTRICTED`) is hidden from every read by default. A MANAGER or ADMIN can ask for it with `include_restricted=true`.
+- An online listing is not physical-store evidence: only a claim whose `evidenceScope` is `PHYSICAL_STORE` supports a physical-store relationship.
+- Notes, actions and contacts typed by people are **internal**. They never become evidence claims and never appear in the evidence endpoints.
+- If a company's identity confidence is missing or below 95, the system stores an AI suggestion as a research gap titled "Resolve identity first: ..." instead of a recommendation.
+- There is no opportunity score. No scoring configuration is approved yet, so no endpoint returns a number; a screen should show the gap instead.
+
+## 3. Typical flows
+
+1. **Sign in:** `auth/login/` → keep the access token in memory; call `auth/me/` for the person's name and role; use `auth/refresh/` before the access token expires.
+2. **Add a company:** `companies/company/create/` (only `display_name` is needed) → the company is `UNRESOLVED` with `identityConfidence: null`.
+3. **Read the profile:** `profile/get/?company_id=` → modules and fields; `research/gap/get_all/?company_id=` for what is unknown; `evidence/claim/get_all/?company_id=&field_key=` for the evidence behind one field.
+4. **Record what sales knows:** `notes-actions/note/create/`, `notes-actions/action/create/` (status `DONE` is "Log activity"), `profile/field/update/` for the sales-owned fields.
+5. **Follow-ups:** `notes-actions/action/get_all/?assigned_to=me&due=today` and `action/count/`; move one with `action/update_status/`.
+6. **Suggestions:** `notes-actions/suggestion/get_all/?company_id=` → `accept` (creates exactly one action; a draft unless you pass `assigned_to_id` and `due_at`) or `dismiss` (a reason is required).
+7. **History:** `notes-actions/timeline/get_all/?company_id=` (or `contact_id=`) and `notes-actions/engagement/get/?company_id=`.
+
+## 4. Screens of the reference UI and the endpoints behind them
+
+The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That project is a static prototype with demo data; none of it is wired to this API yet.
+
+| Screen (file) | Endpoints | Notes |
+|---|---|---|
+| Login (`login`) | `auth/login/`, `auth/me/`, `auth/refresh/`, `auth/logout/`, `auth/register/` | Registration creates an inactive account that an ADMIN must activate in the admin site |
+| Companies, Add company (`companies`, `company-new`, `add-company`) | `companies/company/get_all/`, `create/`, `update/`, `delete/` | Filters: `entity_kind`, `country_code`, `owner_id`; `search_key` looks at the name, domain and aliases |
+| Prospects, Add prospect (`prospects`, `prospect-new`, `add-prospect`) | the same company endpoints | A prospect is a company in the funnel; there is no separate prospect resource |
+| Company page (`company`) | `companies/company/get/`, `profile/get/`, `research/gap/get_all/`, `evidence/claim/get_all/`, `notes-actions/note/get_all/`, `action/get_all/`, `suggestion/get_all/`, `timeline/get_all/`, `engagement/get/` | The profile holds the 144 draft fields as dictionary rows |
+| Contacts, Add contact (`contacts`, `contact-new`, `add-contact`) | `companies/contact/get_all/?company_id=`, `create/`, `update/`, `delete/` | The list is per company; there is no list across companies |
+| Contact page (`contact-detail`) | `companies/contact/get/`, `notes-actions/timeline/get_all/?contact_id=`, `note/get_all/?contact_id=`, `action/get_all/?contact_id=` | |
+| Follow-ups (`followups`) | `notes-actions/action/get_all/`, `action/count/`, `action/update_status/`, `action/update/`, `action/delete/` | Filters: `assigned_to` (`me` allowed), `status`, `priority`, `action_type`, `channel`, `outcome`, `due` (`overdue`, `today`, `this_week`), `due_from`, `due_to` for the calendar |
+| Start follow-up (`followup-new`, `start-followup`) | `notes-actions/action/create/`, `suggestion/get_all/`, `suggestion/accept/`, `suggestion/dismiss/` | One endpoint serves both duplicate screens |
+| Pipeline, Create opportunity (`pipeline`, `add-deal`, `opportunity-new`) | `profile/field/update/`, `profile/field/clear/` with the `internal.*` field keys, `companies/company/get_all/` | Stage, value, probability and PO status are sales-owned dictionary fields; there is no pipeline resource. The Sales Owner is `owner_id` on the company |
+| Evidence and confidence (`evidence-review`) | `evidence/claim/get_all/`, `get/`, `evidence/conflict/get_all/`, `evidence/conflict/resolve/`, `profile/get/` | Resolving a conflict is MANAGER or ADMIN and needs a note |
+| 144-field schema (`schema`) | `dictionary/field/get_all/`, `get/`, `profile/get/` | Fields are data. The dictionary is a draft until the business approves it; the 144 versus 180 to 200 question is open |
+| Opportunity scoring, score detail (`opportunity-scoring`, `opportunity-score-detail`) | none | Not built: the scoring engine and an approved scoring configuration do not exist |
+| Not served yet | none | Dashboard, discover, entity resolution, research workspace, sources and source enrichment, import data, trade search, saved searches, research criteria, Tanshu setup, workflow, settings: later phases (research orchestrator, provider connectors, entity resolution, scoring, import and OCR, dashboard aggregation) |
+
+## 5. Not available in this version
+
+- No endpoint creates or edits evidence claims, research gaps, conflicts' claims, scores, scoring configurations, provider settings or dictionary versions. The research pipeline that fills them is a later phase; today they are filled by the system's services and the admin site (ADMIN).
+- No list of contacts across companies, no company merge, no import, no file upload, no search across companies' evidence.
+- No real suggestion source exists: suggestions appear when a generator is plugged into `SuggestionIntake`.
+- Company relationships (brands, retail partners, parents) and legal entities have no endpoints yet; they are stored and shown only through the admin site.
+- Open business decisions that change what the API returns: dictionary approval and field ownership, confidence thresholds per field, scoring weights and tier thresholds, provider access and quotas. They are tracked in `docs/data-dictionary.md` section sign-offs.
+
+## 6. Endpoint reference (generated)
+
+<!-- BEGIN GENERATED: run `python manage.py export_api_contract` to refresh -->
+
+### Enums (as they appear in requests and responses)
+
+An enum named after one endpoint lists only the values that endpoint accepts (for example `CreateActionStatus`, `UpdateActionStatusStatus`, and `VerificationStatus` for notes, the three a person may set).
+
+| Enum | Values |
+| --- | --- |
+| `ActionType` | `EMAIL`, `CALL`, `SEND_SAMPLE`, `SEND_CATALOGUE`, `SEND_QUOTATION`, `MEETING`, `FOLLOW_UP`, `RESEARCH_GAP`, `OTHER` |
+| `BuyingRole` | `ECONOMIC_BUYER`, `PROCUREMENT_BUYER`, `CATEGORY_BUYER`, `TECHNICAL_INFLUENCER`, `FINAL_APPROVER`, `EXECUTIVE`, `OTHER` |
+| `Channel` | `EMAIL`, `CALL`, `LINKEDIN`, `WHATSAPP`, `MEETING` |
+| `CreateActionStatus` | `DRAFT`, `OPEN`, `DONE` |
+| `Department` | `EXECUTIVE`, `PROCUREMENT`, `SOURCING`, `PRODUCT`, `CATEGORY`, `QUALITY`, `OTHER` |
+| `EntityKind` | `COMPANY`, `BRAND`, `BOTH`, `UNRESOLVED` |
+| `NoteType` | `CALL`, `MEETING`, `EMAIL`, `WHATSAPP`, `REQUIREMENT`, `OBJECTION`, `SAMPLE_FEEDBACK`, `GENERAL` |
+| `Outcome` | `NO_RESPONSE`, `INTERESTED`, `REQUESTED_PRICING`, `REQUESTED_SAMPLE`, `REQUIREMENT_RECEIVED`, `MEETING_BOOKED`, `NOT_INTERESTED`, `OTHER`, `NOT_APPLICABLE` |
+| `Priority` | `LOW`, `MEDIUM`, `HIGH` |
+| `ResponseSentiment` | `POSITIVE`, `NEUTRAL`, `NEGATIVE` |
+| `Role` | `ADMIN`, `MANAGER`, `SALES` |
+| `Seniority` | `C_LEVEL`, `VP`, `DIRECTOR`, `MANAGER`, `OTHER` |
+| `UpdateActionStatusStatus` | `OPEN`, `IN_PROGRESS`, `DONE`, `CANCELLED` |
+| `VerificationStatus` | `USER_PROVIDED`, `CONFLICTING`, `VERIFIED` |
+
+### Endpoints
+
+### Group: auth
+
+#### `POST /api/v1/auth/login/`
+
+**Sign in with email and password**
+
+- Access: Public (no token)
+- Success: 200. Other answers: 400, 401, 403, 404, 409, 429.
+
+Sign in with email and password. Returns a short-lived access token and a single-use refresh token. Wrong credentials, unknown emails and inactive accounts all return the same 401. Throttled per address and per account (429).
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `email` | string (email) | yes | max length 254 |
+| `password` | string | yes | max length 128 |
+
+Response `data` (Tokens and the signed-in user; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `tokenType` | string |  |
+| `accessToken` | string |  |
+| `refreshToken` | string |  |
+| `expiresIn` | integer | Seconds until the access token expires |
+| `user` | object | The user as the API returns it. Every field is optional because callers may select columns with `values`. |
+| `user.userId` | integer |  |
+| `user.email` | string (email) |  |
+| `user.name` | string |  |
+| `user.role` | string |  |
+| `user.isActive` | boolean |  |
+| `user.lastLogin` | string (date-time), or null |  |
+| `user.createdAt` | string (date-time) |  |
+| `user.updatedAt` | string (date-time) |  |
+
+#### `POST /api/v1/auth/logout/`
+
+**Revoke a refresh token**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Revoke a refresh token of the signed-in user. The access token stays valid until it expires.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `refresh` | string | yes | max length 2000 |
+
+Response `data` (Refresh token revoked; camelCase):
+
+#### `GET /api/v1/auth/me/`
+
+**Get the signed-in user**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The signed-in user.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (Current user; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `userId` | integer |  |
+| `email` | string (email) |  |
+| `name` | string |  |
+| `role` | string |  |
+| `isActive` | boolean |  |
+| `lastLogin` | string (date-time), or null |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `POST /api/v1/auth/refresh/`
+
+**Exchange a refresh token for a new token pair**
+
+- Access: Public (no token)
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Exchange a refresh token for a new access token and a new refresh token. Each refresh token can be used once; the old one is revoked.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `refresh` | string | yes | max length 2000 |
+
+Response `data` (New token pair; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `tokenType` | string |  |
+| `accessToken` | string |  |
+| `refreshToken` | string |  |
+| `expiresIn` | integer | Seconds until the access token expires |
+
+#### `POST /api/v1/auth/register/`
+
+**Request an account (needs ADMIN activation)**
+
+- Access: Public (no token)
+- Success: 202. Other answers: 400, 401, 403, 404, 409, 429.
+
+Register an account. Open to anyone. The person chooses a role (SALES, MANAGER or ADMIN), but the account is created inactive and cannot sign in until an ADMIN activates it, so the role is only a request. The response is the same whether or not the email is already registered (202), and an existing account is never changed. Limited to 5 registrations an hour per address (429).
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `email` | string (email) | yes | max length 254 |
+| `name` | string | yes | max length 255 |
+| `role` | string enum | no | one of `ADMIN`, `MANAGER`, `SALES`; default `SALES`; * `ADMIN` - Admin * `MANAGER` - Manager * `SALES` - Sales |
+| `password` | string | yes | max length 128 |
+
+Response `data` (Registration received; camelCase):
+
+#### `POST /api/v1/auth/user/create/`
+
+**Create a user (ADMIN)**
+
+- Access: ADMIN only
+- Success: 201. Other answers: 400, 401, 403, 404, 409.
+
+Create a user. ADMIN only. The initial password must pass the password rules; the new user should change it at first sign-in. Role defaults to SALES.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `email` | string (email) | yes | max length 254 |
+| `name` | string | yes | max length 255 |
+| `role` | string enum | no | one of `ADMIN`, `MANAGER`, `SALES`; default `SALES`; * `ADMIN` - Admin * `MANAGER` - Manager * `SALES` - Sales |
+| `password` | string | yes | max length 128 |
+
+Response `data` (The created user; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `userId` | integer |  |
+| `email` | string (email) |  |
+| `name` | string |  |
+| `role` | string |  |
+| `isActive` | boolean |  |
+| `lastLogin` | string (date-time), or null |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/auth/user/update_password/`
+
+**Change your own password**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409, 429.
+
+Change the signed-in user's own password. Needs the current password. Signs the user out of every other session and returns a fresh token pair for this one. Throttled (429).
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `current_password` | string | yes | max length 128 |
+| `new_password` | string | yes | max length 128 |
+
+Response `data` (A fresh token pair; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `tokenType` | string |  |
+| `accessToken` | string |  |
+| `refreshToken` | string |  |
+| `expiresIn` | integer | Seconds until the access token expires |
+
+### Group: companies
+
+#### `POST /api/v1/companies/company/create/`
+
+**Create a company**
+
+- Access: Any signed-in user
+- Success: 201. Other answers: 400, 401, 403, 404, 409.
+
+Create a company (the master record; a prospect is a company in the funnel). Only the display name is required. The identity confidence, the merge target and the creator are set by the system, never by this request. The owner, when given, must be an active user.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `display_name` | string | yes | max length 255 |
+| `entity_kind` | any, or null | no |  |
+| `primary_domain` | string, or null | no | max length 255 |
+| `country_code` | any, or null | no |  |
+| `owner_id` | integer, or null | no | min 1 |
+| `external_ref` | string, or null | no | max length 255 |
+
+Response `data` (The created company; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyId` | integer |  |
+| `displayName` | string |  |
+| `entityKind` | string |  |
+| `primaryDomain` | string, or null |  |
+| `countryCode` | string, or null |  |
+| `identityConfidence` | integer, or null |  |
+| `identityResolvedAt` | string (date-time), or null |  |
+| `ownerId` | integer, or null |  |
+| `ownerName` | string, or null |  |
+| `externalRef` | string, or null |  |
+| `mergedIntoId` | integer, or null |  |
+| `createdById` | integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `DELETE /api/v1/companies/company/delete/`
+
+**Delete a company (MANAGER or ADMIN)**
+
+- Access: MANAGER or ADMIN
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Deactivate a company (soft delete; its notes, actions, contacts and evidence are kept). MANAGER or ADMIN only. A deactivated company and its contacts disappear from every read.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | Company id |
+
+Response `data` (Company deactivated; camelCase):
+
+#### `GET /api/v1/companies/company/get/`
+
+**Get one company**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Get one active company. Use `values` to pick fields.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | Company id |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (The company; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyId` | integer |  |
+| `displayName` | string |  |
+| `entityKind` | string |  |
+| `primaryDomain` | string, or null |  |
+| `countryCode` | string, or null |  |
+| `identityConfidence` | integer, or null |  |
+| `identityResolvedAt` | string (date-time), or null |  |
+| `ownerId` | integer, or null |  |
+| `ownerName` | string, or null |  |
+| `externalRef` | string, or null |  |
+| `mergedIntoId` | integer, or null |  |
+| `createdById` | integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/companies/company/get_all/`
+
+**List companies**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+List active companies, a page at a time. `search_key` looks at the name, the domain and the aliases. Sort and filter with the response field names (sort_by: companyId, displayName, entityKind, primaryDomain, countryCode, ownerId, createdAt, updatedAt; filter_key: entityKind, countryCode, ownerId). Deactivated companies are never listed.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `country_code` | string | no | Only companies in this country (two letters) |
+| `entity_kind` | string enum | no | one of `BOTH`, `BRAND`, `COMPANY`, `UNRESOLVED`; Only companies of this kind |
+| `filter_key` | string enum | no | one of `countryCode`, `entityKind`, `ownerId`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `owner_id` | integer | no | Only companies owned by this user id |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of companies; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].companyId` | integer |  |
+| `data[].displayName` | string |  |
+| `data[].entityKind` | string |  |
+| `data[].primaryDomain` | string, or null |  |
+| `data[].countryCode` | string, or null |  |
+| `data[].identityConfidence` | integer, or null |  |
+| `data[].identityResolvedAt` | string (date-time), or null |  |
+| `data[].ownerId` | integer, or null |  |
+| `data[].ownerName` | string, or null |  |
+| `data[].externalRef` | string, or null |  |
+| `data[].mergedIntoId` | integer, or null |  |
+| `data[].createdById` | integer |  |
+| `data[].createdAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/companies/company/update/`
+
+**Update a company**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Change a company. Send only the fields that change: a field set to null is cleared, a field left out is not touched. The display name cannot be cleared. Only the person who created the company, its sales owner, a MANAGER or an ADMIN can change it (403 otherwise).
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | min 1 |
+| `display_name` | string | no | max length 255 |
+| `entity_kind` | string enum | no | one of `COMPANY`, `BRAND`, `BOTH`, `UNRESOLVED`; * `COMPANY` - Company * `BRAND` - Brand * `BOTH` - Both * `UNRESOLVED` - Unresolved |
+| `primary_domain` | string, or null | no | max length 255 |
+| `country_code` | any, or null | no |  |
+| `owner_id` | integer, or null | no | min 1 |
+| `external_ref` | string, or null | no | max length 255 |
+
+Response `data` (The updated company; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyId` | integer |  |
+| `displayName` | string |  |
+| `entityKind` | string |  |
+| `primaryDomain` | string, or null |  |
+| `countryCode` | string, or null |  |
+| `identityConfidence` | integer, or null |  |
+| `identityResolvedAt` | string (date-time), or null |  |
+| `ownerId` | integer, or null |  |
+| `ownerName` | string, or null |  |
+| `externalRef` | string, or null |  |
+| `mergedIntoId` | integer, or null |  |
+| `createdById` | integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `POST /api/v1/companies/contact/create/`
+
+**Create a contact**
+
+- Access: Any signed-in user
+- Success: 201. Other answers: 400, 401, 403, 404, 409.
+
+Add a contact to an active company. A contact typed in here is always user-entered and user-provided; the data origin, verification status and creator are set by the system. The email must be unused among the company's active contacts (409). Personal data: it is never written to logs.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `job_title` | string, or null | no | max length 255 |
+| `seniority` | any, or null | no |  |
+| `department` | any, or null | no |  |
+| `buying_role` | any, or null | no |  |
+| `influence_level` | any, or null | no |  |
+| `email` | any, or null | no |  |
+| `phone` | string, or null | no | max length 50 |
+| `linkedin_url` | any, or null | no |  |
+| `preferred_channel` | any, or null | no |  |
+| `external_ref` | string, or null | no | max length 255 |
+| `company_id` | integer | yes | min 1 |
+| `full_name` | string | yes | max length 255 |
+| `do_not_contact` | boolean | no |  |
+
+Response `data` (The created contact; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `contactId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `fullName` | string |  |
+| `jobTitle` | string, or null |  |
+| `seniority` | string, or null |  |
+| `department` | string, or null |  |
+| `buyingRole` | string, or null |  |
+| `influenceLevel` | string, or null |  |
+| `email` | string, or null |  |
+| `phone` | string, or null |  |
+| `linkedinUrl` | string, or null |  |
+| `preferredChannel` | string, or null |  |
+| `dataOrigin` | string |  |
+| `externalRef` | string, or null |  |
+| `doNotContact` | boolean |  |
+| `verificationStatus` | string |  |
+| `confidence` | integer, or null |  |
+| `lastVerifiedAt` | string (date-time), or null |  |
+| `createdById` | integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `DELETE /api/v1/companies/contact/delete/`
+
+**Delete a contact**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Deactivate a contact (soft delete). Only the person who added it, a MANAGER or an ADMIN (403 otherwise).
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `contact_id` | integer | yes | Contact id |
+
+Response `data` (Contact deactivated; camelCase):
+
+#### `GET /api/v1/companies/contact/get/`
+
+**Get one contact**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Get one active contact of an active company. Use `values` to pick fields.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `contact_id` | integer | yes | Contact id |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (The contact; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `contactId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `fullName` | string |  |
+| `jobTitle` | string, or null |  |
+| `seniority` | string, or null |  |
+| `department` | string, or null |  |
+| `buyingRole` | string, or null |  |
+| `influenceLevel` | string, or null |  |
+| `email` | string, or null |  |
+| `phone` | string, or null |  |
+| `linkedinUrl` | string, or null |  |
+| `preferredChannel` | string, or null |  |
+| `dataOrigin` | string |  |
+| `externalRef` | string, or null |  |
+| `doNotContact` | boolean |  |
+| `verificationStatus` | string |  |
+| `confidence` | integer, or null |  |
+| `lastVerifiedAt` | string (date-time), or null |  |
+| `createdById` | integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/companies/contact/get_all/`
+
+**List contacts of a company**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+List active contacts, a page at a time, optionally of one company. `search_key` looks at the name. Sort with the response field names (contactId, fullName, jobTitle, seniority, createdAt, updatedAt); filter_key: companyId, seniority, department, buyingRole, influenceLevel, preferredChannel, dataOrigin, doNotContact. Contacts of a deactivated company are never listed (404 when company_id points at one).
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | no | Only the contacts of this company |
+| `filter_key` | string enum | no | one of `buyingRole`, `companyId`, `dataOrigin`, `department`, `doNotContact`, `influenceLevel`, `preferredChannel`, `seniority`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of contacts; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].contactId` | integer |  |
+| `data[].companyId` | integer |  |
+| `data[].companyName` | string |  |
+| `data[].fullName` | string |  |
+| `data[].jobTitle` | string, or null |  |
+| `data[].seniority` | string, or null |  |
+| `data[].department` | string, or null |  |
+| `data[].buyingRole` | string, or null |  |
+| `data[].influenceLevel` | string, or null |  |
+| `data[].email` | string, or null |  |
+| `data[].phone` | string, or null |  |
+| `data[].linkedinUrl` | string, or null |  |
+| `data[].preferredChannel` | string, or null |  |
+| `data[].dataOrigin` | string |  |
+| `data[].externalRef` | string, or null |  |
+| `data[].doNotContact` | boolean |  |
+| `data[].verificationStatus` | string |  |
+| `data[].confidence` | integer, or null |  |
+| `data[].lastVerifiedAt` | string (date-time), or null |  |
+| `data[].createdById` | integer |  |
+| `data[].createdAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/companies/contact/update/`
+
+**Update a contact**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Change a contact. Send only the fields that change: a field set to null is cleared, a field left out is not touched. A contact cannot move to another company, and its name cannot be cleared. Only the person who added it, the sales owner of its company, a MANAGER or an ADMIN can change it (403 otherwise).
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `job_title` | string, or null | no | max length 255 |
+| `seniority` | any, or null | no |  |
+| `department` | any, or null | no |  |
+| `buying_role` | any, or null | no |  |
+| `influence_level` | any, or null | no |  |
+| `email` | any, or null | no |  |
+| `phone` | string, or null | no | max length 50 |
+| `linkedin_url` | any, or null | no |  |
+| `preferred_channel` | any, or null | no |  |
+| `external_ref` | string, or null | no | max length 255 |
+| `contact_id` | integer | yes | min 1 |
+| `full_name` | string | no | max length 255 |
+| `do_not_contact` | boolean | no |  |
+
+Response `data` (The updated contact; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `contactId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `fullName` | string |  |
+| `jobTitle` | string, or null |  |
+| `seniority` | string, or null |  |
+| `department` | string, or null |  |
+| `buyingRole` | string, or null |  |
+| `influenceLevel` | string, or null |  |
+| `email` | string, or null |  |
+| `phone` | string, or null |  |
+| `linkedinUrl` | string, or null |  |
+| `preferredChannel` | string, or null |  |
+| `dataOrigin` | string |  |
+| `externalRef` | string, or null |  |
+| `doNotContact` | boolean |  |
+| `verificationStatus` | string |  |
+| `confidence` | integer, or null |  |
+| `lastVerifiedAt` | string (date-time), or null |  |
+| `createdById` | integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+### Group: dictionary
+
+#### `GET /api/v1/dictionary/field/get/`
+
+**Get one field definition**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Get one dictionary field, by `field_definition_id` or by `field_key` (the key returns the live version: the APPROVED one, otherwise the DRAFT). Send exactly one of the two. The dictionary is read-only here; an ADMIN approves rows in the admin site.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `field_definition_id` | integer | no |  |
+| `field_key` | string | no |  |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (The field; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `fieldDefinitionId` | integer |  |
+| `fieldKey` | string |  |
+| `label` | string |  |
+| `module` | string |  |
+| `uiGroup` | string, or null |  |
+| `dataType` | string |  |
+| `cardinality` | string |  |
+| `enumValues` | any, or null |  |
+| `ownerType` | string |  |
+| `allowUserEntry` | boolean |  |
+| `isRequiredForStop` | boolean |  |
+| `requiredConfidence` | integer, or null |  |
+| `minSourceCategories` | integer |  |
+| `description` | string |  |
+| `dictionaryStatus` | string |  |
+| `version` | integer |  |
+| `sortOrder` | integer |  |
+| `approvedById` | integer, or null |  |
+| `approvedAt` | string (date-time), or null |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/dictionary/field/get_all/`
+
+**List field definitions**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+List dictionary fields. Deprecated versions are left out unless `dictionary_status=DEPRECATED` is asked for. `search_key` looks at the key and the label. Sort and filter with response field names (sort_by: sortOrder, fieldKey, label, module, ownerType, dictionaryStatus, version; filter_key: module, ownerType, dictionaryStatus, dataType, cardinality, fieldKey).
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `dictionary_status` | string enum | no | one of `APPROVED`, `DEPRECATED`, `DRAFT`; Only fields with this status |
+| `filter_key` | string enum | no | one of `cardinality`, `dataType`, `dictionaryStatus`, `fieldKey`, `module`, `ownerType`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `module` | string enum | no | one of `BRAND_MARKETING_INTELLIGENCE`, `BUSINESS_EVENTS_TRIGGERS`, `COMPANY_PROFILE`, `COMPETITION_INTELLIGENCE`, `DIGITAL_PRESENCE`, `GEOGRAPHIC_MARKET_FOOTPRINT`, `IDENTITY_ENTITY_RESOLUTION`, `IMPORT_TRADE_INTELLIGENCE`, `INTERNAL_RELATIONSHIP`, `OPPORTUNITY_SALES_RECOMMENDATION`, `PEOPLE_DECISION_MAKERS`, `PRODUCT_ASSORTMENT_DEEP`, `PRODUCT_CATEGORY_INTELLIGENCE`, `SALES_CHANNELS_DISTRIBUTION`, `SOURCING_PROCUREMENT`; Only fields of this module |
+| `owner_type` | string enum | no | one of `DERIVED`, `RESEARCH`, `SALES`, `SYSTEM`; Only fields with this owner |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of fields; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].fieldDefinitionId` | integer |  |
+| `data[].fieldKey` | string |  |
+| `data[].label` | string |  |
+| `data[].module` | string |  |
+| `data[].uiGroup` | string, or null |  |
+| `data[].dataType` | string |  |
+| `data[].cardinality` | string |  |
+| `data[].enumValues` | any, or null |  |
+| `data[].ownerType` | string |  |
+| `data[].allowUserEntry` | boolean |  |
+| `data[].isRequiredForStop` | boolean |  |
+| `data[].requiredConfidence` | integer, or null |  |
+| `data[].minSourceCategories` | integer |  |
+| `data[].description` | string |  |
+| `data[].dictionaryStatus` | string |  |
+| `data[].version` | integer |  |
+| `data[].sortOrder` | integer |  |
+| `data[].approvedById` | integer, or null |  |
+| `data[].approvedAt` | string (date-time), or null |  |
+| `data[].createdAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
+
+### Group: evidence
+
+#### `GET /api/v1/evidence/claim/get/`
+
+**Get one evidence claim**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Get one claim: the evidence object (field, value, source, source type, source date, supporting evidence, confidence, last verified, status, retrieved date). Read-only: claims are never edited or deleted. A claim from a RESTRICTED source is a 404 unless `include_restricted=true` (MANAGER or ADMIN).
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `claim_id` | integer | yes |  |
+| `include_restricted` | boolean | no | default `False`; Also return claims from RESTRICTED sources. MANAGER or ADMIN only (403 otherwise). |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (The claim; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `claimId` | integer |  |
+| `companyId` | integer |  |
+| `fieldDefinitionId` | integer |  |
+| `fieldKey` | string |  |
+| `fieldLabel` | string |  |
+| `value` | any, or null |  |
+| `sourceType` | string |  |
+| `sourceId` | integer, or null |  |
+| `sourceTitle` | string, or null |  |
+| `sourceUrl` | string, or null |  |
+| `sourcePublisher` | string, or null |  |
+| `sourceProvider` | string, or null |  |
+| `sourceDate` | string (date), or null |  |
+| `retrievedAt` | string (date-time), or null |  |
+| `complianceStatus` | string, or null |  |
+| `supportingEvidence` | string |  |
+| `evidenceScope` | string, or null |  |
+| `confidence` | integer, or null |  |
+| `lastVerifiedAt` | string (date-time), or null |  |
+| `verificationStatus` | string |  |
+| `conflictSetId` | integer, or null |  |
+| `supersededById` | integer, or null |  |
+| `isAiGenerated` | boolean |  |
+| `extractedBy` | string |  |
+| `enteredById` | integer, or null |  |
+| `researchRunId` | integer, or null |  |
+| `intakeId` | integer, or null |  |
+| `createdAt` | string (date-time) |  |
+
+#### `GET /api/v1/evidence/claim/get_all/`
+
+**List evidence claims**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+List claims, a page at a time, oldest first. Superseded claims are included (with `supersededById`) unless `current_only=true`. Claims from RESTRICTED sources are left out unless `include_restricted=true` (MANAGER or ADMIN). Claims of a deactivated company are never returned (404 when company_id points at one). `search_key` looks in the supporting evidence. Sort with response field names (claimId, createdAt, confidence, lastVerifiedAt, verificationStatus, sourceType); filter_key: verificationStatus, sourceType, evidenceScope, isAiGenerated, companyId, conflictSetId.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | no |  |
+| `conflict_set_id` | integer | no |  |
+| `current_only` | boolean | no | default `False`; Leave out claims that a later claim superseded |
+| `field_key` | string | no |  |
+| `filter_key` | string enum | no | one of `companyId`, `conflictSetId`, `evidenceScope`, `isAiGenerated`, `sourceType`, `verificationStatus`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `include_restricted` | boolean | no | default `False`; Also return claims from RESTRICTED sources. MANAGER or ADMIN only (403 otherwise). |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `source_type` | string enum | no | one of `B2B_DIRECTORY`, `BUSINESS_DOCUMENT`, `ENRICHMENT_APOLLO`, `GOVERNMENT_REGISTRY`, `INDUSTRY_ASSOCIATION`, `INTERNAL_CRM`, `JOB_LISTING`, `NEWS_PRESS`, `OFFICIAL_COMPANY`, `PROFESSIONAL_NETWORK`, `REGISTRY_GLEIF`, `RETAILER_WEBSITE`, `SOCIAL_CONTENT`, `TRADE_FAIR`, `TRADE_IMPORT_DATA`, `USER_ENTRY` |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+| `verification_status` | string enum | no | one of `CONFLICTING`, `INFERRED`, `UNVERIFIED`, `USER_PROVIDED`, `VERIFIED` |
+
+Response `data` (A page of claims; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].claimId` | integer |  |
+| `data[].companyId` | integer |  |
+| `data[].fieldDefinitionId` | integer |  |
+| `data[].fieldKey` | string |  |
+| `data[].fieldLabel` | string |  |
+| `data[].value` | any, or null |  |
+| `data[].sourceType` | string |  |
+| `data[].sourceId` | integer, or null |  |
+| `data[].sourceTitle` | string, or null |  |
+| `data[].sourceUrl` | string, or null |  |
+| `data[].sourcePublisher` | string, or null |  |
+| `data[].sourceProvider` | string, or null |  |
+| `data[].sourceDate` | string (date), or null |  |
+| `data[].retrievedAt` | string (date-time), or null |  |
+| `data[].complianceStatus` | string, or null |  |
+| `data[].supportingEvidence` | string |  |
+| `data[].evidenceScope` | string, or null |  |
+| `data[].confidence` | integer, or null |  |
+| `data[].lastVerifiedAt` | string (date-time), or null |  |
+| `data[].verificationStatus` | string |  |
+| `data[].conflictSetId` | integer, or null |  |
+| `data[].supersededById` | integer, or null |  |
+| `data[].isAiGenerated` | boolean |  |
+| `data[].extractedBy` | string |  |
+| `data[].enteredById` | integer, or null |  |
+| `data[].researchRunId` | integer, or null |  |
+| `data[].intakeId` | integer, or null |  |
+| `data[].createdAt` | string (date-time) |  |
+
+#### `GET /api/v1/evidence/conflict/get_all/`
+
+**List evidence conflicts**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+List conflicts: competing claims about one field of a company, newest first. Every competing claim stays visible (`evidence/claim/get_all/?conflict_set_id=`). Sort with response field names (conflictId, createdAt, status, resolvedAt); filter_key: status, companyId, fieldKey.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | no |  |
+| `field_key` | string | no |  |
+| `filter_key` | string enum | no | one of `companyId`, `status`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `status` | string enum | no | one of `ACCEPTED_AS_UNRESOLVED`, `OPEN`, `RESOLVED` |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of conflicts; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].conflictId` | integer |  |
+| `data[].companyId` | integer |  |
+| `data[].fieldDefinitionId` | integer |  |
+| `data[].fieldKey` | string |  |
+| `data[].fieldLabel` | string |  |
+| `data[].status` | string |  |
+| `data[].selectedClaimId` | integer, or null |  |
+| `data[].resolutionNote` | string |  |
+| `data[].resolvedById` | integer, or null |  |
+| `data[].resolvedAt` | string (date-time), or null |  |
+| `data[].claimCount` | integer |  |
+| `data[].createdAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/evidence/conflict/resolve/`
+
+**Decide an evidence conflict (MANAGER or ADMIN)**
+
+- Access: MANAGER or ADMIN
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Decide an OPEN conflict. MANAGER or ADMIN only (403 otherwise). Either choose one of the conflict's own claims (`claim_id`) or accept the disagreement as unresolved (`accept_as_unresolved: true`); a `note` is always required. The profile field is rebuilt. Every competing claim stays visible. An already decided conflict is a 409.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `conflict_id` | integer | yes | min 1 |
+| `claim_id` | integer, or null | no | min 1 |
+| `accept_as_unresolved` | boolean | no | default `False` |
+| `note` | string | yes | max length 5000 |
+
+Response `data` (The decided conflict; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `conflictId` | integer |  |
+| `companyId` | integer |  |
+| `fieldDefinitionId` | integer |  |
+| `fieldKey` | string |  |
+| `fieldLabel` | string |  |
+| `status` | string |  |
+| `selectedClaimId` | integer, or null |  |
+| `resolutionNote` | string |  |
+| `resolvedById` | integer, or null |  |
+| `resolvedAt` | string (date-time), or null |  |
+| `claimCount` | integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+### Group: notes-actions
+
+#### `GET /api/v1/notes-actions/action/count/`
+
+**Count actions for the same filters**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+How many actions match the same filters as the list: the total, the number per status (`byStatus`, every status present) and how many are overdue. For badges and dashboards.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `action_type` | string enum | no | one of `CALL`, `EMAIL`, `FOLLOW_UP`, `MEETING`, `OTHER`, `RESEARCH_GAP`, `SEND_CATALOGUE`, `SEND_QUOTATION`, `SEND_SAMPLE`; Only this type |
+| `assigned_to` | string | no | A user id, or `me` for the signed-in user |
+| `channel` | string enum | no | one of `CALL`, `EMAIL`, `LINKEDIN`, `MEETING`, `WHATSAPP`; Only this channel |
+| `company_id` | integer | no | Only actions of this company |
+| `contact_id` | integer | no | Only actions about this contact |
+| `due` | string enum | no | one of `overdue`, `this_week`, `today`; overdue, today or this_week (open and in-progress actions, in the server's time zone) |
+| `due_from` | string (date-time) | no | Due on or after this time (ISO 8601); with `due_to` this is the calendar range, all statuses |
+| `due_to` | string (date-time) | no | Due on or before this time (ISO 8601) |
+| `outcome` | string enum | no | one of `INTERESTED`, `MEETING_BOOKED`, `NOT_APPLICABLE`, `NOT_INTERESTED`, `NO_RESPONSE`, `OTHER`, `REQUESTED_PRICING`, `REQUESTED_SAMPLE`, `REQUIREMENT_RECEIVED`; Only this outcome |
+| `priority` | string enum | no | one of `HIGH`, `LOW`, `MEDIUM`; Only this priority |
+| `search_key` | string | no |  |
+| `status` | string enum | no | one of `CANCELLED`, `DONE`, `DRAFT`, `IN_PROGRESS`, `OPEN`; Only actions in this status |
+
+Response `data` (The counts; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `total` | integer |  |
+| `overdue` | integer |  |
+| `byStatus` | object |  |
+| `byStatus.DRAFT` | integer |  |
+| `byStatus.OPEN` | integer |  |
+| `byStatus.IN_PROGRESS` | integer |  |
+| `byStatus.DONE` | integer |  |
+| `byStatus.CANCELLED` | integer |  |
+
+#### `POST /api/v1/notes-actions/action/create/`
+
+**Create an action or log an activity**
+
+- Access: Any signed-in user
+- Success: 201. Other answers: 400, 401, 403, 404, 409.
+
+Create an action (the UI's follow-up). `status` is DRAFT (the default, "save draft"), OPEN (scheduled: needs `assigned_to_id` and `due_at`) or DONE ("log activity": something that already happened; needs an `outcome`, the title may be left out, the assignee defaults to you and `completed_at` to now). The channel follows the type for EMAIL, CALL and MEETING. Quotation value and currency belong only to SEND_QUOTATION. The creator is the signed-in user. **Nothing is sent**: a message is a draft a person sends elsewhere.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `contact_id` | integer, or null | no | min 1 |
+| `channel` | any, or null | no |  |
+| `subject` | string, or null | no | max length 500 |
+| `message` | string, or null | no | max length 10000 |
+| `priority` | string enum | no | one of `LOW`, `MEDIUM`, `HIGH`; * `LOW` - Low * `MEDIUM` - Medium * `HIGH` - High |
+| `due_at` | string (date-time), or null | no |  |
+| `assigned_to_id` | integer, or null | no | min 1 |
+| `outcome` | any, or null | no |  |
+| `response_sentiment` | any, or null | no |  |
+| `outcome_note` | string, or null | no | max length 5000 |
+| `quotation_value` | string (decimal), or null | no |  |
+| `quotation_currency` | any, or null | no |  |
+| `company_id` | integer | yes | min 1 |
+| `action_type` | string enum | yes | one of `EMAIL`, `CALL`, `SEND_SAMPLE`, `SEND_CATALOGUE`, `SEND_QUOTATION`, `MEETING`, `FOLLOW_UP`, `RESEARCH_GAP`, `OTHER`; * `EMAIL` - Email * `CALL` - Call * `SEND_SAMPLE` - Send Sample * `SEND_CATALOGUE` - Send Catalogue * `SEND_QUOTATION` - Send Quotation * `MEETING` - Meeting * `FOLLOW_UP` - Follow Up * `RESEARCH_GAP` - Research Gap * `OTHER` - Other |
+| `title` | string | no | max length 255 |
+| `status` | string enum | no | one of `DRAFT`, `OPEN`, `DONE`; default `DRAFT`; * `DRAFT` - Draft * `OPEN` - Open * `DONE` - Done |
+| `completed_at` | string (date-time) | no |  |
+
+Response `data` (The created action; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `actionId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `contactId` | integer, or null |  |
+| `contactName` | string, or null |  |
+| `actionType` | string |  |
+| `channel` | string, or null |  |
+| `title` | string |  |
+| `subject` | string, or null |  |
+| `message` | string, or null |  |
+| `status` | string |  |
+| `priority` | string |  |
+| `dueAt` | string (date-time), or null |  |
+| `assignedToId` | integer, or null |  |
+| `assignedToName` | string, or null |  |
+| `outcome` | string, or null |  |
+| `responseSentiment` | string, or null |  |
+| `outcomeNote` | string, or null |  |
+| `quotationValue` | string (decimal), or null |  |
+| `quotationCurrency` | string, or null |  |
+| `completedAt` | string (date-time), or null |  |
+| `origin` | string |  |
+| `sourceSuggestionId` | integer, or null |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `isOverdue` | boolean |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `DELETE /api/v1/notes-actions/action/delete/`
+
+**Delete an action**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Deactivate an action (soft delete; the row stays for audit). Only the action's creator, its assignee, a MANAGER or an ADMIN (403 otherwise).
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `action_id` | integer | yes | Action id |
+
+Response `data` (Action deactivated; camelCase):
+
+#### `GET /api/v1/notes-actions/action/get/`
+
+**Get one action**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Get one action. `isOverdue` is computed on read. Use `values` to pick fields.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `action_id` | integer | yes | Action id |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (The action; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `actionId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `contactId` | integer, or null |  |
+| `contactName` | string, or null |  |
+| `actionType` | string |  |
+| `channel` | string, or null |  |
+| `title` | string |  |
+| `subject` | string, or null |  |
+| `message` | string, or null |  |
+| `status` | string |  |
+| `priority` | string |  |
+| `dueAt` | string (date-time), or null |  |
+| `assignedToId` | integer, or null |  |
+| `assignedToName` | string, or null |  |
+| `outcome` | string, or null |  |
+| `responseSentiment` | string, or null |  |
+| `outcomeNote` | string, or null |  |
+| `quotationValue` | string (decimal), or null |  |
+| `quotationCurrency` | string, or null |  |
+| `completedAt` | string (date-time), or null |  |
+| `origin` | string |  |
+| `sourceSuggestionId` | integer, or null |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `isOverdue` | boolean |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/notes-actions/action/get_all/`
+
+**List actions**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+List actions, newest first (sort with `sort_by=dueAt` for a to-do order), a page at a time. Filters combine. `due` is overdue, today or this_week and looks at open and in-progress actions; `due_from` / `due_to` (ISO 8601, both ends included) are the calendar range and cover every status. Actions of a deactivated company are never returned (404 when company_id points at one). Sort with response field names (actionId, dueAt, createdAt, updatedAt, priority, status, completedAt); filter_key: status, priority, actionType, channel, outcome, companyId, contactId, assignedToId, createdById, origin.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `action_type` | string enum | no | one of `CALL`, `EMAIL`, `FOLLOW_UP`, `MEETING`, `OTHER`, `RESEARCH_GAP`, `SEND_CATALOGUE`, `SEND_QUOTATION`, `SEND_SAMPLE`; Only this type |
+| `assigned_to` | string | no | A user id, or `me` for the signed-in user |
+| `channel` | string enum | no | one of `CALL`, `EMAIL`, `LINKEDIN`, `MEETING`, `WHATSAPP`; Only this channel |
+| `company_id` | integer | no | Only actions of this company |
+| `contact_id` | integer | no | Only actions about this contact |
+| `due` | string enum | no | one of `overdue`, `this_week`, `today`; overdue, today or this_week (open and in-progress actions, in the server's time zone) |
+| `due_from` | string (date-time) | no | Due on or after this time (ISO 8601); with `due_to` this is the calendar range, all statuses |
+| `due_to` | string (date-time) | no | Due on or before this time (ISO 8601) |
+| `filter_key` | string enum | no | one of `actionType`, `assignedToId`, `channel`, `companyId`, `contactId`, `createdById`, `origin`, `outcome`, `priority`, `status`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `outcome` | string enum | no | one of `INTERESTED`, `MEETING_BOOKED`, `NOT_APPLICABLE`, `NOT_INTERESTED`, `NO_RESPONSE`, `OTHER`, `REQUESTED_PRICING`, `REQUESTED_SAMPLE`, `REQUIREMENT_RECEIVED`; Only this outcome |
+| `page_num` | integer | no | default `1`; Page number |
+| `priority` | string enum | no | one of `HIGH`, `LOW`, `MEDIUM`; Only this priority |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `status` | string enum | no | one of `CANCELLED`, `DONE`, `DRAFT`, `IN_PROGRESS`, `OPEN`; Only actions in this status |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of actions; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].actionId` | integer |  |
+| `data[].companyId` | integer |  |
+| `data[].companyName` | string |  |
+| `data[].contactId` | integer, or null |  |
+| `data[].contactName` | string, or null |  |
+| `data[].actionType` | string |  |
+| `data[].channel` | string, or null |  |
+| `data[].title` | string |  |
+| `data[].subject` | string, or null |  |
+| `data[].message` | string, or null |  |
+| `data[].status` | string |  |
+| `data[].priority` | string |  |
+| `data[].dueAt` | string (date-time), or null |  |
+| `data[].assignedToId` | integer, or null |  |
+| `data[].assignedToName` | string, or null |  |
+| `data[].outcome` | string, or null |  |
+| `data[].responseSentiment` | string, or null |  |
+| `data[].outcomeNote` | string, or null |  |
+| `data[].quotationValue` | string (decimal), or null |  |
+| `data[].quotationCurrency` | string, or null |  |
+| `data[].completedAt` | string (date-time), or null |  |
+| `data[].origin` | string |  |
+| `data[].sourceSuggestionId` | integer, or null |  |
+| `data[].createdById` | integer |  |
+| `data[].createdByName` | string |  |
+| `data[].isOverdue` | boolean |  |
+| `data[].createdAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/notes-actions/action/update/`
+
+**Update an action**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Change an action's details. Only the action's creator, its assignee, a MANAGER or an ADMIN (403 otherwise). Send only what changes: a field set to null is cleared (where it may be empty); the title, type and priority cannot be cleared. The status changes only through `update_status`.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `contact_id` | integer, or null | no | min 1 |
+| `channel` | any, or null | no |  |
+| `subject` | string, or null | no | max length 500 |
+| `message` | string, or null | no | max length 10000 |
+| `priority` | string enum | no | one of `LOW`, `MEDIUM`, `HIGH`; * `LOW` - Low * `MEDIUM` - Medium * `HIGH` - High |
+| `due_at` | string (date-time), or null | no |  |
+| `assigned_to_id` | integer, or null | no | min 1 |
+| `outcome` | any, or null | no |  |
+| `response_sentiment` | any, or null | no |  |
+| `outcome_note` | string, or null | no | max length 5000 |
+| `quotation_value` | string (decimal), or null | no |  |
+| `quotation_currency` | any, or null | no |  |
+| `action_id` | integer | yes | min 1 |
+| `action_type` | string enum | no | one of `EMAIL`, `CALL`, `SEND_SAMPLE`, `SEND_CATALOGUE`, `SEND_QUOTATION`, `MEETING`, `FOLLOW_UP`, `RESEARCH_GAP`, `OTHER`; * `EMAIL` - Email * `CALL` - Call * `SEND_SAMPLE` - Send Sample * `SEND_CATALOGUE` - Send Catalogue * `SEND_QUOTATION` - Send Quotation * `MEETING` - Meeting * `FOLLOW_UP` - Follow Up * `RESEARCH_GAP` - Research Gap * `OTHER` - Other |
+| `title` | string | no | max length 255 |
+
+Response `data` (The updated action; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `actionId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `contactId` | integer, or null |  |
+| `contactName` | string, or null |  |
+| `actionType` | string |  |
+| `channel` | string, or null |  |
+| `title` | string |  |
+| `subject` | string, or null |  |
+| `message` | string, or null |  |
+| `status` | string |  |
+| `priority` | string |  |
+| `dueAt` | string (date-time), or null |  |
+| `assignedToId` | integer, or null |  |
+| `assignedToName` | string, or null |  |
+| `outcome` | string, or null |  |
+| `responseSentiment` | string, or null |  |
+| `outcomeNote` | string, or null |  |
+| `quotationValue` | string (decimal), or null |  |
+| `quotationCurrency` | string, or null |  |
+| `completedAt` | string (date-time), or null |  |
+| `origin` | string |  |
+| `sourceSuggestionId` | integer, or null |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `isOverdue` | boolean |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/notes-actions/action/update_status/`
+
+**Move an action to another status**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Move an action along the allowed table. Only the action's creator, its assignee, a MANAGER or an ADMIN (403 otherwise). DRAFT to OPEN or CANCELLED; OPEN to IN_PROGRESS, DONE or CANCELLED; IN_PROGRESS to DONE or CANCELLED; DONE or CANCELLED back to OPEN. Anything else is a 409. OPEN needs an assignee and a due time (sent here or already set). DONE needs an outcome (NOT_APPLICABLE when there was no touchpoint) and stamps `completedAt`. Reopening needs a reason in `outcome_note`.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `action_id` | integer | yes | min 1 |
+| `status` | string enum | yes | one of `OPEN`, `IN_PROGRESS`, `DONE`, `CANCELLED`; * `OPEN` - Open * `IN_PROGRESS` - In Progress * `DONE` - Done * `CANCELLED` - Cancelled |
+| `outcome` | string enum | no | one of `NO_RESPONSE`, `INTERESTED`, `REQUESTED_PRICING`, `REQUESTED_SAMPLE`, `REQUIREMENT_RECEIVED`, `MEETING_BOOKED`, `NOT_INTERESTED`, `OTHER`, `NOT_APPLICABLE`; * `NO_RESPONSE` - No Response * `INTERESTED` - Interested * `REQUESTED_PRICING` - Requested Pricing * `REQUESTED_SAMPLE` - Requested Sample * `REQUIREMENT_RECEIVED` - Requirement Received * `MEETING_BOOKED` - Meeting Booked * `NOT_INTERESTED` - Not Interested * `OTHER` - Other * `NOT_APPLICABLE` - Not Applicable |
+| `outcome_note` | string | no | max length 5000 |
+| `response_sentiment` | string enum | no | one of `POSITIVE`, `NEUTRAL`, `NEGATIVE`; * `POSITIVE` - Positive * `NEUTRAL` - Neutral * `NEGATIVE` - Negative |
+| `assigned_to_id` | integer | no | min 1 |
+| `due_at` | string (date-time) | no |  |
+
+Response `data` (The action after the move; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `actionId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `contactId` | integer, or null |  |
+| `contactName` | string, or null |  |
+| `actionType` | string |  |
+| `channel` | string, or null |  |
+| `title` | string |  |
+| `subject` | string, or null |  |
+| `message` | string, or null |  |
+| `status` | string |  |
+| `priority` | string |  |
+| `dueAt` | string (date-time), or null |  |
+| `assignedToId` | integer, or null |  |
+| `assignedToName` | string, or null |  |
+| `outcome` | string, or null |  |
+| `responseSentiment` | string, or null |  |
+| `outcomeNote` | string, or null |  |
+| `quotationValue` | string (decimal), or null |  |
+| `quotationCurrency` | string, or null |  |
+| `completedAt` | string (date-time), or null |  |
+| `origin` | string |  |
+| `sourceSuggestionId` | integer, or null |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `isOverdue` | boolean |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/notes-actions/engagement/get/`
+
+**Get the derived engagement summary**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The company's engagement summary: first and last contact, outreach attempts, the latest response and sentiment, the status per channel, meetings, the requirement, objection and sample feedback from notes, samples and quotations sent, and the next follow-up. **Computed on every read from the company's actions and notes, never stored, and cannot be written** (these dictionary fields are DERIVED). Each value lists the ids of the actions (`sourceActionIds`) and notes (`sourceNoteIds`) it was worked out from. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). Outreach is a DONE action with a channel; an outcome of NOT_APPLICABLE counts as no response information. Deleted actions and notes, and those of a deactivated company, do not count.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | Company id |
+
+Response `data` (The engagement summary; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `fields` | object |  |
+| `fields.firstOutreachDate` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.firstOutreachDate.fieldKey` | string, or null |  |
+| `fields.firstOutreachDate.value` | any, or null |  |
+| `fields.firstOutreachDate.sourceActionIds` | array of integer |  |
+| `fields.firstOutreachDate.sourceNoteIds` | array of integer |  |
+| `fields.lastContactDate` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.lastContactDate.fieldKey` | string, or null |  |
+| `fields.lastContactDate.value` | any, or null |  |
+| `fields.lastContactDate.sourceActionIds` | array of integer |  |
+| `fields.lastContactDate.sourceNoteIds` | array of integer |  |
+| `fields.lastContactChannel` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.lastContactChannel.fieldKey` | string, or null |  |
+| `fields.lastContactChannel.value` | any, or null |  |
+| `fields.lastContactChannel.sourceActionIds` | array of integer |  |
+| `fields.lastContactChannel.sourceNoteIds` | array of integer |  |
+| `fields.outreachAttempts` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.outreachAttempts.fieldKey` | string, or null |  |
+| `fields.outreachAttempts.value` | any, or null |  |
+| `fields.outreachAttempts.sourceActionIds` | array of integer |  |
+| `fields.outreachAttempts.sourceNoteIds` | array of integer |  |
+| `fields.responseStatus` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.responseStatus.fieldKey` | string, or null |  |
+| `fields.responseStatus.value` | any, or null |  |
+| `fields.responseStatus.sourceActionIds` | array of integer |  |
+| `fields.responseStatus.sourceNoteIds` | array of integer |  |
+| `fields.responseSentiment` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.responseSentiment.fieldKey` | string, or null |  |
+| `fields.responseSentiment.value` | any, or null |  |
+| `fields.responseSentiment.sourceActionIds` | array of integer |  |
+| `fields.responseSentiment.sourceNoteIds` | array of integer |  |
+| `fields.emailStatus` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.emailStatus.fieldKey` | string, or null |  |
+| `fields.emailStatus.value` | any, or null |  |
+| `fields.emailStatus.sourceActionIds` | array of integer |  |
+| `fields.emailStatus.sourceNoteIds` | array of integer |  |
+| `fields.linkedinStatus` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.linkedinStatus.fieldKey` | string, or null |  |
+| `fields.linkedinStatus.value` | any, or null |  |
+| `fields.linkedinStatus.sourceActionIds` | array of integer |  |
+| `fields.linkedinStatus.sourceNoteIds` | array of integer |  |
+| `fields.whatsappStatus` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.whatsappStatus.fieldKey` | string, or null |  |
+| `fields.whatsappStatus.value` | any, or null |  |
+| `fields.whatsappStatus.sourceActionIds` | array of integer |  |
+| `fields.whatsappStatus.sourceNoteIds` | array of integer |  |
+| `fields.meetingStatus` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.meetingStatus.fieldKey` | string, or null |  |
+| `fields.meetingStatus.value` | any, or null |  |
+| `fields.meetingStatus.sourceActionIds` | array of integer |  |
+| `fields.meetingStatus.sourceNoteIds` | array of integer |  |
+| `fields.meetingDate` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.meetingDate.fieldKey` | string, or null |  |
+| `fields.meetingDate.value` | any, or null |  |
+| `fields.meetingDate.sourceActionIds` | array of integer |  |
+| `fields.meetingDate.sourceNoteIds` | array of integer |  |
+| `fields.requirementReceived` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.requirementReceived.fieldKey` | string, or null |  |
+| `fields.requirementReceived.value` | any, or null |  |
+| `fields.requirementReceived.sourceActionIds` | array of integer |  |
+| `fields.requirementReceived.sourceNoteIds` | array of integer |  |
+| `fields.sampleRequested` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.sampleRequested.fieldKey` | string, or null |  |
+| `fields.sampleRequested.value` | any, or null |  |
+| `fields.sampleRequested.sourceActionIds` | array of integer |  |
+| `fields.sampleRequested.sourceNoteIds` | array of integer |  |
+| `fields.sampleSent` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.sampleSent.fieldKey` | string, or null |  |
+| `fields.sampleSent.value` | any, or null |  |
+| `fields.sampleSent.sourceActionIds` | array of integer |  |
+| `fields.sampleSent.sourceNoteIds` | array of integer |  |
+| `fields.sampleFeedback` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.sampleFeedback.fieldKey` | string, or null |  |
+| `fields.sampleFeedback.value` | any, or null |  |
+| `fields.sampleFeedback.sourceActionIds` | array of integer |  |
+| `fields.sampleFeedback.sourceNoteIds` | array of integer |  |
+| `fields.quotationSent` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.quotationSent.fieldKey` | string, or null |  |
+| `fields.quotationSent.value` | any, or null |  |
+| `fields.quotationSent.sourceActionIds` | array of integer |  |
+| `fields.quotationSent.sourceNoteIds` | array of integer |  |
+| `fields.quotationValue` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.quotationValue.fieldKey` | string, or null |  |
+| `fields.quotationValue.value` | any, or null |  |
+| `fields.quotationValue.sourceActionIds` | array of integer |  |
+| `fields.quotationValue.sourceNoteIds` | array of integer |  |
+| `fields.objection` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.objection.fieldKey` | string, or null |  |
+| `fields.objection.value` | any, or null |  |
+| `fields.objection.sourceActionIds` | array of integer |  |
+| `fields.objection.sourceNoteIds` | array of integer |  |
+| `fields.nextFollowUpDate` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.nextFollowUpDate.fieldKey` | string, or null |  |
+| `fields.nextFollowUpDate.value` | any, or null |  |
+| `fields.nextFollowUpDate.sourceActionIds` | array of integer |  |
+| `fields.nextFollowUpDate.sourceNoteIds` | array of integer |  |
+| `fields.nextAction` | object | One derived value. `fieldKey` is the dictionary key, shown once that dictionary row is APPROVED (null before). The ids say which actions and notes it was worked out from. |
+| `fields.nextAction.fieldKey` | string, or null |  |
+| `fields.nextAction.value` | any, or null |  |
+| `fields.nextAction.sourceActionIds` | array of integer |  |
+| `fields.nextAction.sourceNoteIds` | array of integer |  |
+
+#### `POST /api/v1/notes-actions/note/create/`
+
+**Create a note or reply**
+
+- Access: Any signed-in user
+- Success: 201. Other answers: 400, 401, 403, 404, 409.
+
+Write a note about an active company: an internal record, kept apart from public research and never turned into an evidence claim. Optionally tie it to a contact or an action of the same company, comment on one claim (`about_claim_id`), reply to a top-level note (`parent_note_id`; replies go one level deep) and link the claims it relies on (`evidence_claim_ids`; only linked, never changed). Status is USER_PROVIDED unless you say CONFLICTING (it contradicts a known claim) or VERIFIED, which is refused unless a VERIFIED claim is linked. The author is the signed-in user. The body is personal data and is never logged.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `note_type` | string enum | no | one of `CALL`, `MEETING`, `EMAIL`, `WHATSAPP`, `REQUIREMENT`, `OBJECTION`, `SAMPLE_FEEDBACK`, `GENERAL`; * `CALL` - Call * `MEETING` - Meeting * `EMAIL` - Email * `WHATSAPP` - Whatsapp * `REQUIREMENT` - Requirement * `OBJECTION` - Objection * `SAMPLE_FEEDBACK` - Sample Feedback * `GENERAL` - General |
+| `contact_id` | integer, or null | no | min 1 |
+| `action_id` | integer, or null | no | min 1 |
+| `about_claim_id` | integer, or null | no | min 1 |
+| `evidence_claim_ids` | array of integer | no |  |
+| `verification_status` | string enum | no | one of `USER_PROVIDED`, `CONFLICTING`, `VERIFIED`; * `USER_PROVIDED` - USER PROVIDED * `CONFLICTING` - CONFLICTING * `VERIFIED` - VERIFIED |
+| `company_id` | integer | yes | min 1 |
+| `content` | string | yes | max length 5000 |
+| `parent_note_id` | integer, or null | no | min 1 |
+
+Response `data` (The created note; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `noteId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `contactId` | integer, or null |  |
+| `contactName` | string, or null |  |
+| `actionId` | integer, or null |  |
+| `aboutClaimId` | integer, or null |  |
+| `parentNoteId` | integer, or null |  |
+| `noteType` | string |  |
+| `content` | string |  |
+| `verificationStatus` | string |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `replyCount` | integer |  |
+| `evidenceClaimCount` | integer |  |
+| `evidenceClaimIds` | array of integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `DELETE /api/v1/notes-actions/note/delete/`
+
+**Delete a note (author only)**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Deactivate a note (soft delete; the row stays for audit). Only its author (403 otherwise). A note that still has replies cannot be deleted (409): their authors remove them first.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `note_id` | integer | yes | Note id |
+
+Response `data` (Note deactivated; camelCase):
+
+#### `GET /api/v1/notes-actions/note/get/`
+
+**Get one note**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Get one note, with the ids of the claims it links (`evidenceClaimIds`). Use `values` to pick fields.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `note_id` | integer | yes | Note id |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (The note; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `noteId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `contactId` | integer, or null |  |
+| `contactName` | string, or null |  |
+| `actionId` | integer, or null |  |
+| `aboutClaimId` | integer, or null |  |
+| `parentNoteId` | integer, or null |  |
+| `noteType` | string |  |
+| `content` | string |  |
+| `verificationStatus` | string |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `replyCount` | integer |  |
+| `evidenceClaimCount` | integer |  |
+| `evidenceClaimIds` | array of integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/notes-actions/note/get_all/`
+
+**List notes**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+List notes, newest first, a page at a time. Conflicting notes are never hidden: filter on `verification_status` to find them. `top_level_only=true` leaves out replies; `parent_note_id` lists one thread. Every row has `replyCount` and `evidenceClaimCount`. `search_key` looks in the body. Notes of a deactivated company are never returned (404 when company_id points at one). Sort with response field names (noteId, createdAt, updatedAt, noteType, verificationStatus); filter_key: noteType, verificationStatus, companyId, contactId, actionId, aboutClaimId, parentNoteId, createdById.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `about_claim_id` | integer | no | Only notes about this claim |
+| `action_id` | integer | no | Only notes tied to this action |
+| `company_id` | integer | no | Only notes of this company |
+| `contact_id` | integer | no | Only notes about this contact |
+| `created_by_id` | integer | no | Only notes written by this user |
+| `filter_key` | string enum | no | one of `aboutClaimId`, `actionId`, `companyId`, `contactId`, `createdById`, `noteType`, `parentNoteId`, `verificationStatus`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `note_type` | string enum | no | one of `CALL`, `EMAIL`, `GENERAL`, `MEETING`, `OBJECTION`, `REQUIREMENT`, `SAMPLE_FEEDBACK`, `WHATSAPP` |
+| `page_num` | integer | no | default `1`; Page number |
+| `parent_note_id` | integer | no | Only the replies to this note |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `top_level_only` | boolean | no | default `False` |
+| `values` | string | no | Comma separated response fields to return |
+| `verification_status` | string enum | no | one of `CONFLICTING`, `INFERRED`, `UNVERIFIED`, `USER_PROVIDED`, `VERIFIED` |
+
+Response `data` (A page of notes; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].noteId` | integer |  |
+| `data[].companyId` | integer |  |
+| `data[].companyName` | string |  |
+| `data[].contactId` | integer, or null |  |
+| `data[].contactName` | string, or null |  |
+| `data[].actionId` | integer, or null |  |
+| `data[].aboutClaimId` | integer, or null |  |
+| `data[].parentNoteId` | integer, or null |  |
+| `data[].noteType` | string |  |
+| `data[].content` | string |  |
+| `data[].verificationStatus` | string |  |
+| `data[].createdById` | integer |  |
+| `data[].createdByName` | string |  |
+| `data[].replyCount` | integer |  |
+| `data[].evidenceClaimCount` | integer |  |
+| `data[].evidenceClaimIds` | array of integer |  |
+| `data[].createdAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/notes-actions/note/update/`
+
+**Update a note (author only)**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Change a note. Only its author (403 for anyone else, admins included). Send only what changes: a contact, action or claim link set to null is removed; the body, type and status cannot be cleared. `evidence_claim_ids` replaces the linked claims. A note cannot move to another company or thread. VERIFIED needs a linked VERIFIED claim, also after unlinking.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `note_type` | string enum | no | one of `CALL`, `MEETING`, `EMAIL`, `WHATSAPP`, `REQUIREMENT`, `OBJECTION`, `SAMPLE_FEEDBACK`, `GENERAL`; * `CALL` - Call * `MEETING` - Meeting * `EMAIL` - Email * `WHATSAPP` - Whatsapp * `REQUIREMENT` - Requirement * `OBJECTION` - Objection * `SAMPLE_FEEDBACK` - Sample Feedback * `GENERAL` - General |
+| `contact_id` | integer, or null | no | min 1 |
+| `action_id` | integer, or null | no | min 1 |
+| `about_claim_id` | integer, or null | no | min 1 |
+| `evidence_claim_ids` | array of integer | no |  |
+| `verification_status` | string enum | no | one of `USER_PROVIDED`, `CONFLICTING`, `VERIFIED`; * `USER_PROVIDED` - USER PROVIDED * `CONFLICTING` - CONFLICTING * `VERIFIED` - VERIFIED |
+| `note_id` | integer | yes | min 1 |
+| `content` | string | no | max length 5000 |
+
+Response `data` (The updated note; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `noteId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `contactId` | integer, or null |  |
+| `contactName` | string, or null |  |
+| `actionId` | integer, or null |  |
+| `aboutClaimId` | integer, or null |  |
+| `parentNoteId` | integer, or null |  |
+| `noteType` | string |  |
+| `content` | string |  |
+| `verificationStatus` | string |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `replyCount` | integer |  |
+| `evidenceClaimCount` | integer |  |
+| `evidenceClaimIds` | array of integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/notes-actions/suggestion/accept/`
+
+**Accept a suggestion as an action**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Accept a suggestion (the UI's "Use suggestion"). Any signed-in person can. In one transaction this creates exactly one action owned by you and marks the suggestion ACCEPTED. Optional overrides: `assigned_to_id`, `due_at`, `priority`, `title`, `message`. The action is a DRAFT unless both an assignee and a due time are known, otherwise OPEN. A suggestion can be decided once: accepting or dismissing it again is a 409. Later edits to the action never touch the suggestion. Nothing is sent.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `suggestion_id` | integer | yes | min 1 |
+| `assigned_to_id` | integer | no | min 1 |
+| `due_at` | string (date-time) | no |  |
+| `priority` | string enum | no | one of `LOW`, `MEDIUM`, `HIGH`; * `LOW` - Low * `MEDIUM` - Medium * `HIGH` - High |
+| `title` | string | no | max length 255 |
+| `message` | string | no | max length 10000 |
+
+Response `data` (The suggestion and the action it created; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `suggestion` | object | A recommendation, labelled as one. Every field is optional because callers may select columns with `values`. `evidenceClaimIds` is returned by get, accept and dismiss (lists have `evidenceClaimCount`). |
+| `suggestion.label` | string |  |
+| `suggestion.suggestionId` | integer |  |
+| `suggestion.companyId` | integer |  |
+| `suggestion.companyName` | string |  |
+| `suggestion.contactId` | integer, or null |  |
+| `suggestion.contactName` | string, or null |  |
+| `suggestion.suggestionType` | string |  |
+| `suggestion.title` | string |  |
+| `suggestion.body` | string |  |
+| `suggestion.rationale` | string |  |
+| `suggestion.missingInformation` | string |  |
+| `suggestion.suggestedWindow` | string, or null |  |
+| `suggestion.priorityHint` | string, or null |  |
+| `suggestion.verificationStatus` | string |  |
+| `suggestion.confidence` | integer, or null |  |
+| `suggestion.generatedBy` | string |  |
+| `suggestion.researchRunId` | integer, or null |  |
+| `suggestion.generatedAt` | string (date-time) |  |
+| `suggestion.state` | string |  |
+| `suggestion.decidedById` | integer, or null |  |
+| `suggestion.decidedByName` | string, or null |  |
+| `suggestion.decidedAt` | string (date-time), or null |  |
+| `suggestion.decisionReason` | string, or null |  |
+| `suggestion.overrideReason` | string, or null |  |
+| `suggestion.acceptedActionId` | integer, or null |  |
+| `suggestion.evidenceClaimCount` | integer |  |
+| `suggestion.evidenceSourceCategoryCount` | integer |  |
+| `suggestion.evidenceClaimIds` | array of integer |  |
+| `suggestion.createdAt` | string (date-time) |  |
+| `suggestion.updatedAt` | string (date-time) |  |
+| `action` | object | An action as the API returns it. Every field is optional because callers may select columns with `values`. `isOverdue` is computed (open or in progress and past its due time); it is never stored. |
+| `action.actionId` | integer |  |
+| `action.companyId` | integer |  |
+| `action.companyName` | string |  |
+| `action.contactId` | integer, or null |  |
+| `action.contactName` | string, or null |  |
+| `action.actionType` | string |  |
+| `action.channel` | string, or null |  |
+| `action.title` | string |  |
+| `action.subject` | string, or null |  |
+| `action.message` | string, or null |  |
+| `action.status` | string |  |
+| `action.priority` | string |  |
+| `action.dueAt` | string (date-time), or null |  |
+| `action.assignedToId` | integer, or null |  |
+| `action.assignedToName` | string, or null |  |
+| `action.outcome` | string, or null |  |
+| `action.responseSentiment` | string, or null |  |
+| `action.outcomeNote` | string, or null |  |
+| `action.quotationValue` | string (decimal), or null |  |
+| `action.quotationCurrency` | string, or null |  |
+| `action.completedAt` | string (date-time), or null |  |
+| `action.origin` | string |  |
+| `action.sourceSuggestionId` | integer, or null |  |
+| `action.createdById` | integer |  |
+| `action.createdByName` | string |  |
+| `action.isOverdue` | boolean |  |
+| `action.createdAt` | string (date-time) |  |
+| `action.updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/notes-actions/suggestion/dismiss/`
+
+**Dismiss a suggestion with a reason**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Dismiss a suggestion. Any signed-in person can. A `decision_reason` is required; it is stored with who dismissed it and when. A suggestion can be decided once (409 otherwise).
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `suggestion_id` | integer | yes | min 1 |
+| `decision_reason` | string | yes | max length 5000 |
+
+Response `data` (The dismissed suggestion; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `label` | string |  |
+| `suggestionId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `contactId` | integer, or null |  |
+| `contactName` | string, or null |  |
+| `suggestionType` | string |  |
+| `title` | string |  |
+| `body` | string |  |
+| `rationale` | string |  |
+| `missingInformation` | string |  |
+| `suggestedWindow` | string, or null |  |
+| `priorityHint` | string, or null |  |
+| `verificationStatus` | string |  |
+| `confidence` | integer, or null |  |
+| `generatedBy` | string |  |
+| `researchRunId` | integer, or null |  |
+| `generatedAt` | string (date-time) |  |
+| `state` | string |  |
+| `decidedById` | integer, or null |  |
+| `decidedByName` | string, or null |  |
+| `decidedAt` | string (date-time), or null |  |
+| `decisionReason` | string, or null |  |
+| `overrideReason` | string, or null |  |
+| `acceptedActionId` | integer, or null |  |
+| `evidenceClaimCount` | integer |  |
+| `evidenceSourceCategoryCount` | integer |  |
+| `evidenceClaimIds` | array of integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/notes-actions/suggestion/get/`
+
+**Get one suggestion**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+A suggestion is a recommendation, never confirmed buyer intent: it is INFERRED, carries its rationale, confidence and the claims it cites, and `evidenceSourceCategoryCount` (distinct source types among those claims). Get one suggestion, with the ids of the claims it cites (`evidenceClaimIds`). Suggestions cannot be created or edited over HTTP.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `suggestion_id` | integer | yes | Suggestion id |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (The suggestion; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `label` | string |  |
+| `suggestionId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `contactId` | integer, or null |  |
+| `contactName` | string, or null |  |
+| `suggestionType` | string |  |
+| `title` | string |  |
+| `body` | string |  |
+| `rationale` | string |  |
+| `missingInformation` | string |  |
+| `suggestedWindow` | string, or null |  |
+| `priorityHint` | string, or null |  |
+| `verificationStatus` | string |  |
+| `confidence` | integer, or null |  |
+| `generatedBy` | string |  |
+| `researchRunId` | integer, or null |  |
+| `generatedAt` | string (date-time) |  |
+| `state` | string |  |
+| `decidedById` | integer, or null |  |
+| `decidedByName` | string, or null |  |
+| `decidedAt` | string (date-time), or null |  |
+| `decisionReason` | string, or null |  |
+| `overrideReason` | string, or null |  |
+| `acceptedActionId` | integer, or null |  |
+| `evidenceClaimCount` | integer |  |
+| `evidenceSourceCategoryCount` | integer |  |
+| `evidenceClaimIds` | array of integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/notes-actions/suggestion/get_all/`
+
+**List suggestions**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+A suggestion is a recommendation, never confirmed buyer intent: it is INFERRED, carries its rationale, confidence and the claims it cites, and `evidenceSourceCategoryCount` (distinct source types among those claims). List suggestions, newest first, a page at a time. Low-confidence suggestions are never hidden: every row has its confidence, and `min_confidence` is a filter you choose. A research gap (`suggestionType=RESEARCH_GAP`) says what is missing and why (for example identity not yet confirmed). Suggestions of a deactivated company are never returned (404 when company_id points at one). Sort with response field names (suggestionId, generatedAt, confidence, state, suggestionType); filter_key: state, suggestionType, verificationStatus, companyId, contactId.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | no | Only suggestions for this company |
+| `contact_id` | integer | no | Only suggestions about this contact |
+| `filter_key` | string enum | no | one of `companyId`, `contactId`, `state`, `suggestionType`, `verificationStatus`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `min_confidence` | integer | no | Only suggestions with at least this confidence (0 to 100) |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `state` | string enum | no | one of `ACCEPTED`, `DISMISSED`, `SUGGESTED` |
+| `suggestion_type` | string enum | no | one of `APPROACH`, `CONTACT_TO_APPROACH`, `NEXT_ACTION`, `OPENING_MESSAGE`, `RESEARCH_GAP`, `TIMING` |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+| `verification_status` | string enum | no | one of `CONFLICTING`, `INFERRED`, `UNVERIFIED`, `USER_PROVIDED`, `VERIFIED` |
+
+Response `data` (A page of suggestions; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].label` | string |  |
+| `data[].suggestionId` | integer |  |
+| `data[].companyId` | integer |  |
+| `data[].companyName` | string |  |
+| `data[].contactId` | integer, or null |  |
+| `data[].contactName` | string, or null |  |
+| `data[].suggestionType` | string |  |
+| `data[].title` | string |  |
+| `data[].body` | string |  |
+| `data[].rationale` | string |  |
+| `data[].missingInformation` | string |  |
+| `data[].suggestedWindow` | string, or null |  |
+| `data[].priorityHint` | string, or null |  |
+| `data[].verificationStatus` | string |  |
+| `data[].confidence` | integer, or null |  |
+| `data[].generatedBy` | string |  |
+| `data[].researchRunId` | integer, or null |  |
+| `data[].generatedAt` | string (date-time) |  |
+| `data[].state` | string |  |
+| `data[].decidedById` | integer, or null |  |
+| `data[].decidedByName` | string, or null |  |
+| `data[].decidedAt` | string (date-time), or null |  |
+| `data[].decisionReason` | string, or null |  |
+| `data[].overrideReason` | string, or null |  |
+| `data[].acceptedActionId` | integer, or null |  |
+| `data[].evidenceClaimCount` | integer |  |
+| `data[].evidenceSourceCategoryCount` | integer |  |
+| `data[].evidenceClaimIds` | array of integer |  |
+| `data[].createdAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/notes-actions/timeline/get_all/`
+
+**List a company's or contact's history**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The history of one company or one contact (send `company_id`, `contact_id` or both): its notes, its actions and the decisions taken on suggestions, merged and in time order, newest first unless `sort_order=asc`. A note happens when it was written, an action when it was finished (DONE) or otherwise created, a suggestion decision when it was made; suggestions nobody has decided are not history. Each item has a `kind` (NOTE, ACTION, SUGGESTION_DECISION) and the fields of the other kinds are null. `kind` narrows the list. `from_date` / `to_date` (DD-MM-YY, both days included) bound when things happened. A page past the last is a 400; a missing or deactivated company or contact is a 404. Read-only.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | no | Company id |
+| `contact_id` | integer | no | Contact id |
+| `from_date` | string | no | On or after this day (DD-MM-YY) |
+| `kind` | string enum | no | one of `ACTION`, `NOTE`, `SUGGESTION_DECISION` |
+| `limit` | integer | no |  |
+| `page_num` | integer | no | default `1` |
+| `sort_order` | string enum | no | one of `asc`, `desc`; default `desc` |
+| `to_date` | string | no | On or before this day (DD-MM-YY) |
+
+Response `data` (A page of the history; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].kind` | string |  |
+| `data[].id` | integer |  |
+| `data[].occurredAt` | string (date-time) |  |
+| `data[].title` | string |  |
+| `data[].companyId` | integer |  |
+| `data[].contactId` | integer, or null |  |
+| `data[].contactName` | string, or null |  |
+| `data[].actorId` | integer, or null |  |
+| `data[].actorName` | string, or null |  |
+| `data[].noteType` | string, or null |  |
+| `data[].content` | string, or null |  |
+| `data[].verificationStatus` | string, or null |  |
+| `data[].parentNoteId` | integer, or null |  |
+| `data[].actionType` | string, or null |  |
+| `data[].channel` | string, or null |  |
+| `data[].status` | string, or null |  |
+| `data[].priority` | string, or null |  |
+| `data[].outcome` | string, or null |  |
+| `data[].dueAt` | string (date-time), or null |  |
+| `data[].isOverdue` | boolean, or null |  |
+| `data[].assignedToName` | string, or null |  |
+| `data[].suggestionType` | string, or null |  |
+| `data[].state` | string, or null |  |
+| `data[].decisionReason` | string, or null |  |
+| `data[].acceptedActionId` | integer, or null |  |
+
+### Group: profile
+
+#### `PUT /api/v1/profile/field/clear/`
+
+**Clear a sales-owned profile field**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Empty a sales-owned profile field. A person records that the field is now empty: the history stays and the field shows no value. Same access rules as update. A field with no value is a 409.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | min 1 |
+| `field_key` | string | yes | max length 255 |
+
+Response `data` (The field after the change; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `fieldDefinitionId` | integer |  |
+| `fieldKey` | string |  |
+| `label` | string |  |
+| `uiGroup` | string, or null |  |
+| `dataType` | string |  |
+| `cardinality` | string |  |
+| `ownerType` | string |  |
+| `enumValues` | any, or null |  |
+| `allowUserEntry` | boolean |  |
+| `dictionaryStatus` | string |  |
+| `value` | any, or null |  |
+| `verificationStatus` | string, or null |  |
+| `confidence` | integer, or null |  |
+| `lastVerifiedAt` | string (date-time), or null |  |
+| `hasConflict` | boolean |  |
+| `conflictSetId` | integer, or null |  |
+| `claimCount` | integer |  |
+| `hasRestrictedEvidence` | boolean |  |
+| `openGaps` | array of object |  |
+| `openGaps[].gapId` | integer |  |
+| `openGaps[].reason` | string |  |
+| `openGaps[].description` | string |  |
+
+#### `PUT /api/v1/profile/field/update/`
+
+**Set a sales-owned profile field**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Set a sales-owned profile field (Opportunity Stage, Value, Probability, Expected Order Date, PO Status, First Order Value, Repeat Order Potential, Customer Status, Negotiation Status ...) by `field_key`. The change becomes a USER_PROVIDED claim attributed to the signed-in person; earlier claims are replaced as the current value but stay as history. `value` is checked against the dictionary row (data type, allowed values) and must not be null (use clear). Allowed for the company's creator, its sales owner, a MANAGER or an ADMIN (403 otherwise). Only sales-owned fields (403 for any other); Sales Owner is the company's owner and is changed with `companies/company/update` (409). Returns the field as `profile/get` shows it.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | min 1 |
+| `field_key` | string | yes | max length 255 |
+| `value` | any | yes |  |
+
+Response `data` (The field after the change; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `fieldDefinitionId` | integer |  |
+| `fieldKey` | string |  |
+| `label` | string |  |
+| `uiGroup` | string, or null |  |
+| `dataType` | string |  |
+| `cardinality` | string |  |
+| `ownerType` | string |  |
+| `enumValues` | any, or null |  |
+| `allowUserEntry` | boolean |  |
+| `dictionaryStatus` | string |  |
+| `value` | any, or null |  |
+| `verificationStatus` | string, or null |  |
+| `confidence` | integer, or null |  |
+| `lastVerifiedAt` | string (date-time), or null |  |
+| `hasConflict` | boolean |  |
+| `conflictSetId` | integer, or null |  |
+| `claimCount` | integer |  |
+| `hasRestrictedEvidence` | boolean |  |
+| `openGaps` | array of object |  |
+| `openGaps[].gapId` | integer |  |
+| `openGaps[].reason` | string |  |
+| `openGaps[].description` | string |  |
+
+#### `GET /api/v1/profile/get/`
+
+**Get a company profile**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The company profile: every live dictionary field, grouped by module, with its current value, verification status (VERIFIED, USER_PROVIDED, INFERRED, UNVERIFIED or CONFLICTING), confidence, last verified date, conflict flag, the number of claims behind the value and the open research gaps. A field nobody has researched has `verificationStatus: null` (unknown). Sales Owner is served from the company's owner. A value that rests only on claims from RESTRICTED sources is withheld (`hasRestrictedEvidence: true`, value null). Read-only: values change only through evidence intake.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | Company id |
+
+Response `data` (The profile; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `companyGaps` | array of object |  |
+| `companyGaps[].gapId` | integer |  |
+| `companyGaps[].reason` | string |  |
+| `companyGaps[].description` | string |  |
+| `modules` | array of object |  |
+| `modules[].module` | string |  |
+| `modules[].fields` | array of object |  |
+| `modules[].fields[].fieldDefinitionId` | integer |  |
+| `modules[].fields[].fieldKey` | string |  |
+| `modules[].fields[].label` | string |  |
+| `modules[].fields[].uiGroup` | string, or null |  |
+| `modules[].fields[].dataType` | string |  |
+| `modules[].fields[].cardinality` | string |  |
+| `modules[].fields[].ownerType` | string |  |
+| `modules[].fields[].enumValues` | any, or null |  |
+| `modules[].fields[].allowUserEntry` | boolean |  |
+| `modules[].fields[].dictionaryStatus` | string |  |
+| `modules[].fields[].value` | any, or null |  |
+| `modules[].fields[].verificationStatus` | string, or null |  |
+| `modules[].fields[].confidence` | integer, or null |  |
+| `modules[].fields[].lastVerifiedAt` | string (date-time), or null |  |
+| `modules[].fields[].hasConflict` | boolean |  |
+| `modules[].fields[].conflictSetId` | integer, or null |  |
+| `modules[].fields[].claimCount` | integer |  |
+| `modules[].fields[].hasRestrictedEvidence` | boolean |  |
+| `modules[].fields[].openGaps` | array of object |  |
+| `modules[].fields[].openGaps[].gapId` | integer |  |
+| `modules[].fields[].openGaps[].reason` | string |  |
+| `modules[].fields[].openGaps[].description` | string |  |
+
+### Group: research
+
+#### `GET /api/v1/research/gap/get_all/`
+
+**List research gaps**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The Research Gap List: what is still unknown about a company and why (unknown, ambiguous, restricted, conflicting, unavailable, below the confidence threshold, needs verification), newest first. Read-only. Gaps of a deactivated company are never returned (404 when company_id points at one). `search_key` looks in the description. Sort with response field names (gapId, createdAt, reason, status); filter_key: status, reason, companyId, fieldKey.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | no |  |
+| `field_key` | string | no |  |
+| `filter_key` | string enum | no | one of `companyId`, `fieldKey`, `reason`, `status`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `reason` | string enum | no | one of `AMBIGUOUS`, `BELOW_THRESHOLD`, `CONFLICTING`, `NEEDS_VERIFICATION`, `RESTRICTED`, `UNAVAILABLE`, `UNKNOWN` |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `status` | string enum | no | one of `OPEN`, `RESOLVED`, `WONT_RESOLVE` |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of research gaps; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].gapId` | integer |  |
+| `data[].companyId` | integer |  |
+| `data[].fieldDefinitionId` | integer, or null |  |
+| `data[].fieldKey` | string, or null |  |
+| `data[].fieldLabel` | string, or null |  |
+| `data[].description` | string |  |
+| `data[].reason` | string |  |
+| `data[].recommendedResearch` | string |  |
+| `data[].status` | string |  |
+| `data[].runId` | integer, or null |  |
+| `data[].resolvedByClaimId` | integer, or null |  |
+| `data[].createdAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
+
+<!-- END GENERATED -->

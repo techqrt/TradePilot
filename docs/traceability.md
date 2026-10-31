@@ -47,9 +47,9 @@ Design lock (slice S1). Sources compared: the scope brief (SCOPE), the handover 
 | Respect API terms, licensing, privacy, access | SCOPE | `source.compliance_status`, `provider_config`, `contact.do_not_contact`, activity-log value redaction (L14) | S3, S7, S15 | Activity log **Built** (S7); access model **Open** (S-13) |
 | Do not invent facts; fixtures synthetic | SCOPE | tests use `Example Co`, `example.com` | all | In force |
 | No CRM write-back, no automated outreach | SCOPE | not built; actions are drafts | none | Out of scope |
-| Park Life Designs acceptance scenario | SCOPE QA | S16 | S16 | Planned |
+| Park Life Designs acceptance scenario | SCOPE QA | `notes_actions/tests/test_acceptance_park_life.py` (6 tests) | S16 | **Built** (the dashboard line of the scenario is checked as 'no score exists'; no dashboard exists yet) |
 | Performance targets, coverage targets, deployment, SLOs | SCOPE QA | none assumed | none | **Open** (S-12) |
-| Engineering checklist (design, API, validation, errors, passwords, secrets, env, folders, names, logging, git, libraries) | brief | S0 foundation, then each slice | S0 to S15 | Partly **Built** (S0 foundation; S2 passwords, tokens, login throttling) |
+| Engineering checklist (design, API, validation, errors, passwords, secrets, env, folders, names, logging, git, libraries) | brief | S0 foundation, then each slice | S0 to S15 | **Built**, verified item by item in `hardening.md` (S15); API contract in `api-contract.md` (S16) |
 | Secure password handling: Argon2, validators, generic login failure, throttling, short-lived access token, rotated and revocable refresh token, no token stored | brief | `accounts`: `User`, `refresh_token`, `auth/{login,refresh,logout,me}/` | S2 | **Built** (lock L18, L19) |
 | Create users and change password through the API (owner request) | brief addition | `auth/user/create/` (ADMIN), `auth/user/update_password/` | S2 | **Built** (lock L20) |
 | Public registration with a chosen role, activated by an ADMIN (owner request) | brief addition | `auth/register/`, admin action "Activate selected users" | S2 | **Built** (lock L22) |

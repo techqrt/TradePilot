@@ -48,7 +48,7 @@ Live under `/api/v1/` (full detail in the OpenAPI schema at `/api/schema/`, Swag
 | suggestions (S13) | `notes-actions/suggestion/{get,get_all}/` (read-only), `notes-actions/suggestion/{accept,dismiss}/` (PUT) |
 | history (S14) | `notes-actions/timeline/get_all/`, `notes-actions/engagement/get/` (read-only, computed on every read) |
 
-Everything in the prompt's Section 9.4 now exists. Hardening (S15) and the acceptance scenario with the API contract (S16) are next. Every endpoint needs a bearer token; responses are `{status, message, data}`, field names are camelCase, request fields are snake_case.
+Everything in the prompt's Section 9.4 now exists. Hardening (S15) and the acceptance scenario with the API contract (S16) are built. Every endpoint needs a bearer token; responses are `{status, message, data}`, field names are camelCase, request fields are snake_case.
 
 ## Documents
 
@@ -59,6 +59,6 @@ Everything in the prompt's Section 9.4 now exists. Hardening (S15) and the accep
 | [data-dictionary.md](data-dictionary.md) | How the profile fields work, the draft dictionary, design locks L1 to L15, sign-offs S-1 to S-14 | S1 design lock, checked again in S8 |
 | [traceability.md](traceability.md) | Requirement to table to build slice, with status | S1, updated every slice |
 | [hardening.md](hardening.md) | S15 review: findings and fixes, the guards that pin the access model, the Section 7 checklist item by item | S15 |
-| `api-contract.md` | Every endpoint, field, enum, filter and error shape | S16 |
+| [api-contract.md](api-contract.md) | Conventions, access model, status vocabulary, screen-to-endpoint map, and the generated reference of every endpoint, field, enum, filter and error shape (`python manage.py export_api_contract` refreshes it; a test fails when it is stale) | S16 |
 
 The draft field dictionary is `tradepilot_apps/dictionary/data/field_dictionary_draft.csv`. Every row is `DRAFT`; nothing is approved.
