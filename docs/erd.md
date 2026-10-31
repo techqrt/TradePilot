@@ -1,8 +1,8 @@
 # Entity relationship diagram
 
-Design lock (slice S1). Status: **built through S6** (the S7 tables, `note`, `action`, `action_suggestion` and `activity_log`, are still to come). Column lists, constraints and indexes are in [tables.md](tables.md). Decisions that change the original design are in [data-dictionary.md](data-dictionary.md) under "Design locks".
+Design lock (slice S1). Status: **all 33 tables built (S2 to S7)**; S8 checked this file against the models (every table drawn, every drawn column exists). Column lists, constraints and indexes are in [tables.md](tables.md). Decisions that change the original design are in [data-dictionary.md](data-dictionary.md) under "Design locks".
 
-Conventions: primary keys are `<entity>_id` (BigAutoField). Every foreign key is `PROTECT` except `company_alias.company` and `opportunity_score_component.score` (`CASCADE`, pure child rows) and `activity_log.user` (`SET_NULL`, the audit row outlives the user). Only key columns and status columns are drawn; the full columns are in tables.md. **Every table also has `created_at` and `updated_at`** (lock L16), not drawn.
+Conventions: primary keys are `<entity>_id` (BigAutoField). Every foreign key is `PROTECT` except `company_alias.company` and `opportunity_score_component.score` (`CASCADE`, pure child rows) and `activity_log.user` / `archive_log.user` (`SET_NULL`, the audit row outlives the user). Only key columns and status columns are drawn; the full columns are in tables.md. **Every table also has `created_at` and `updated_at`** (lock L16), not drawn.
 
 Evidence-backed tables (abstract `EvidenceBackedModel`: `verification_status`, `confidence`, `last_verified_at`, M2M `evidence_claims`) are marked `EB`.
 
@@ -277,6 +277,15 @@ erDiagram
     USERS ||--o{ IMPORT_BATCH : "created_by"
     USERS |o--o{ ACTION : "assigned_to"
     USERS ||--o{ NOTE : "created_by"
+    USERS |o--o{ CONFLICT_SET : "resolved_by"
+    USERS |o--o{ PROFILE_FIELD : "updated_by"
+    USERS ||--o{ RESEARCH_RUN : "requested_by"
+    USERS |o--o{ SCORING_CONFIG : "approved_by"
+    USERS |o--o{ OPPORTUNITY_SCORE : "scored_by"
+    USERS ||--o{ TANSHU_CAPABILITY : "created_by"
+    USERS |o--o{ ACTION_SUGGESTION : "decided_by"
+    USERS ||--o{ COMPANY : "created_by"
+    USERS ||--o{ ACTION : "created_by"
 
     %% ---------- companies ----------
     COMPANY |o--o{ COMPANY : "merged_into"

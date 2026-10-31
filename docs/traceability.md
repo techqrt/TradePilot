@@ -89,3 +89,25 @@ Design lock (slice S1). Sources compared: the scope brief (SCOPE), the handover 
 12. **Found in S1 (new):** the prompt's own tension between "unique `field_key`" and "versioned approved rows" (L3), between "users without access" and "any authenticated user" (L11), and between Section 5.2 and 8.3 on `VERIFIED` claims (L9). See [data-dictionary.md](data-dictionary.md).
 | Sales-owned fields stay manual; derived fields never written | brief | `evidence/services/guards.assert_writable` | S4 | **Built and tested over all 144 draft fields** |
 | Dictionary rows approved only by a person, never edited once approved | brief | `FieldDefinition.approve`, loader refuses to approve | S4 | **Built** (locks L3, L24) |
+
+## 4. S8 foundation acceptance gate (2026-10-31)
+
+Prompt Section 11 asks that migrations apply from an empty database, `makemigrations --check` is clean, every constraint has a passing test, the ERD and dictionary docs match the code, and the dictionary draft loads. Result:
+
+| Check | Result |
+|---|---|
+| `manage.py check`, `makemigrations --check` | Clean. |
+| Migrations from an empty SQLite database | All apply, none left unapplied. 33 project tables. |
+| Full suite (also with `DEBUG=true`) | 614 tests pass. |
+| Every table has `created_at` and `updated_at` | Yes (also a guard test). |
+| Foreign keys not `PROTECT` | Only the four documented: `company_alias.company`, `opportunity_score_component.score` (`CASCADE`); `activity_log.user`, `archive_log.user` (`SET_NULL`). |
+| Nothing seeded | 0 scoring configs, 0 field definitions on an empty database; the dictionary loads only on request and every row is `DRAFT`. |
+| Dictionary draft | 144 rows (97 `RESEARCH`, 36 `DERIVED`, 10 `SALES`, 1 `SYSTEM`) load as `DRAFT`; a second run changes nothing. 14 of the 15 modules have fields; `PRODUCT_ASSORTMENT_DEEP` has none (sign-off S-1). |
+| ERD against the models | All 33 tables drawn, every drawn column exists, every foreign key has a drawn relationship with the right optionality. Nine user relationships and a stale header were corrected. |
+| `tables.md` against the models | Every column is listed (apart from the convention-level `is_active` and `evidence_claims`). |
+| Secret search over tracked files | Clean; no env or database file is tracked. |
+| **Every database constraint has a test** | **100 of 101, and the 101st is redundant (see below).** Method: each constraint was left out of an in-memory test database, one at a time, and the whole suite run (a constraint counts as tested when at least one test then fails). 90 were caught by existing tests. 10 had no test and now have one in `evidence/tests/test_foundation_gate.py`: seven `*_confidence_range` checks (every evidence-backed table that was not covered), `field_definition_one_approved` and `evidence_claim_empty_value_is_a_person_clearing`. |
+
+**Redundant constraint, kept:** `import_batch_row_count_not_negative`. `row_count` is a `PositiveIntegerField`, whose own column check already rejects negatives, so removing the explicit constraint changes nothing and the existing test (`test_row_count_cannot_be_negative`) proves the database rule. It was left in place so the gate adds no migration; it can be dropped with a future `intake` migration.
+
+**Not verified:** PostgreSQL (none available). The first deploy to a PostgreSQL server must run `migrate` and the full suite on an empty database before the foundation is trusted there.
