@@ -15,6 +15,7 @@ from tradepilot_apps.evidence.views.profile import ProfileView
 class ProfileViewController:
     @staticmethod
     @extend_schema(
+        summary="Get a company profile",
         description="The company profile: every live dictionary field, grouped by module, with its current value, "
         "verification status (VERIFIED, USER_PROVIDED, INFERRED, UNVERIFIED or CONFLICTING), confidence, last verified "
         "date, conflict flag, the number of claims behind the value and the open research gaps. A field nobody has "

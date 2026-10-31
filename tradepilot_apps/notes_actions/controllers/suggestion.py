@@ -37,6 +37,7 @@ def _int(name: str, description: str, required: bool = False) -> OpenApiParamete
 class SuggestionViewController:
     @staticmethod
     @extend_schema(
+        summary="Get one suggestion",
         description=NOT_CONFIRMED + "Get one suggestion, with the ids of the claims it cites (`evidenceClaimIds`). "
         "Suggestions cannot be created or edited over HTTP.",
         parameters=[_int("suggestion_id", "Suggestion id", required=True), *SwaggerPage.get_parameters()],
@@ -50,6 +51,7 @@ class SuggestionViewController:
 
     @staticmethod
     @extend_schema(
+        summary="List suggestions",
         description=NOT_CONFIRMED + "List suggestions, newest first, a page at a time. Low-confidence suggestions are "
         "never hidden: every row has its confidence, and `min_confidence` is a filter you choose. A research gap "
         "(`suggestionType=RESEARCH_GAP`) says what is missing and why (for example identity not yet confirmed). "
@@ -77,6 +79,7 @@ class SuggestionViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Accept a suggestion as an action",
         description="Accept a suggestion (the UI's \"Use suggestion\"). Any signed-in person can. In one transaction this "
         "creates exactly one action owned by you and marks the suggestion ACCEPTED. Optional overrides: `assigned_to_id`, "
         "`due_at`, `priority`, `title`, `message`. The action is a DRAFT unless both an assignee and a due time are "
@@ -93,6 +96,7 @@ class SuggestionViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Dismiss a suggestion with a reason",
         description="Dismiss a suggestion. Any signed-in person can. A `decision_reason` is required; it is stored with "
         "who dismissed it and when. A suggestion can be decided once (409 otherwise).",
         request=DismissSuggestionSerializer,

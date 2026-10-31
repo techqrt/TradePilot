@@ -10,12 +10,16 @@ ERROR_RESPONSES = {
     404: OpenApiResponse(description="Record not found"),
     409: OpenApiResponse(description="Conflict or business rule violated"),
 }
+THROTTLED_RESPONSE = OpenApiResponse(description="Too many requests; the Retry-After header says how many seconds to wait")
 
 
 class SwaggerPage:
     @staticmethod
-    def response(description: str = "Success", response=None) -> dict:
-        return {200: OpenApiResponse(description=description, response=response), **ERROR_RESPONSES}
+    def response(description: str = "Success", response=None, throttled: bool = False, success: int = 200) -> dict:
+        """`success` is the status of a good answer (201 for a create, 202 for a request that is only received);
+        `throttled` is for routes that carry a throttle: they can also answer 429."""
+        extra = {429: THROTTLED_RESPONSE} if throttled else {}
+        return {success: OpenApiResponse(description=description, response=response), **ERROR_RESPONSES, **extra}
 
     @staticmethod
     def get_parameters() -> list[OpenApiParameter]:

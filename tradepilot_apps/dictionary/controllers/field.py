@@ -23,6 +23,7 @@ def _choice_parameter(name: str, description: str, choices) -> OpenApiParameter:
 class FieldViewController:
     @staticmethod
     @extend_schema(
+        summary="Get one field definition",
         description="Get one dictionary field, by `field_definition_id` or by `field_key` (the key returns the live "
         "version: the APPROVED one, otherwise the DRAFT). Send exactly one of the two. The dictionary is read-only "
         "here; an ADMIN approves rows in the admin site.",
@@ -41,6 +42,7 @@ class FieldViewController:
 
     @staticmethod
     @extend_schema(
+        summary="List field definitions",
         description="List dictionary fields. Deprecated versions are left out unless `dictionary_status=DEPRECATED` is "
         "asked for. `search_key` looks at the key and the label. Sort and filter with response field names "
         "(sort_by: sortOrder, fieldKey, label, module, ownerType, dictionaryStatus, version; filter_key: module, "

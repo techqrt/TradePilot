@@ -19,6 +19,7 @@ from tradepilot_apps.evidence.views.conflict import ConflictView
 class ConflictViewController:
     @staticmethod
     @extend_schema(
+        summary="List evidence conflicts",
         description="List conflicts: competing claims about one field of a company, newest first. Every competing "
         "claim stays visible (`evidence/claim/get_all/?conflict_set_id=`). Sort with response field names (conflictId, "
         "createdAt, status, resolvedAt); filter_key: status, companyId, fieldKey.",
@@ -39,6 +40,7 @@ class ConflictViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Decide an evidence conflict (MANAGER or ADMIN)",
         description="Decide an OPEN conflict. MANAGER or ADMIN only (403 otherwise). Either choose one of the "
         "conflict's own claims (`claim_id`) or accept the disagreement as unresolved (`accept_as_unresolved: true`); "
         "a `note` is always required. The profile field is rebuilt. Every competing claim stays visible. An already "

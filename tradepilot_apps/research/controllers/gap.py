@@ -16,6 +16,7 @@ from tradepilot_apps.research.views.gap import GapView
 class GapViewController:
     @staticmethod
     @extend_schema(
+        summary="List research gaps",
         description="The Research Gap List: what is still unknown about a company and why (unknown, ambiguous, "
         "restricted, conflicting, unavailable, below the confidence threshold, needs verification), newest first. "
         "Read-only. Gaps of a deactivated company are never returned (404 when company_id points at one). "

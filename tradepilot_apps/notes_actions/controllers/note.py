@@ -26,6 +26,7 @@ def _int(name: str, description: str, required: bool = False) -> OpenApiParamete
 class NoteViewController:
     @staticmethod
     @extend_schema(
+        summary="Create a note or reply",
         description="Write a note about an active company: an internal record, kept apart from public research and "
         "never turned into an evidence claim. Optionally tie it to a contact or an action of the same company, comment "
         "on one claim (`about_claim_id`), reply to a top-level note (`parent_note_id`; replies go one level deep) and "
@@ -33,7 +34,7 @@ class NoteViewController:
         "unless you say CONFLICTING (it contradicts a known claim) or VERIFIED, which is refused unless a VERIFIED "
         "claim is linked. The author is the signed-in user. The body is personal data and is never logged.",
         request=CreateNoteSerializer,
-        responses=SwaggerPage.response(description="The created note (201)", response=NoteResponseSerializer),
+        responses=SwaggerPage.response(description="The created note", success=201, response=NoteResponseSerializer),
     )
     @api_view(["POST"])
     @permission_classes([IsAuthenticated])
@@ -43,6 +44,7 @@ class NoteViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Update a note (author only)",
         description="Change a note. Only its author (403 for anyone else, admins included). Send only what changes: a "
         "contact, action or claim link set to null is removed; the body, type and status cannot be cleared. "
         "`evidence_claim_ids` replaces the linked claims. A note cannot move to another company or thread. VERIFIED "
@@ -58,6 +60,7 @@ class NoteViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Delete a note (author only)",
         description="Deactivate a note (soft delete; the row stays for audit). Only its author (403 otherwise). A note "
         "that still has replies cannot be deleted (409): their authors remove them first.",
         parameters=[_int("note_id", "Note id", required=True)],
@@ -71,6 +74,7 @@ class NoteViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Get one note",
         description="Get one note, with the ids of the claims it links (`evidenceClaimIds`). Use `values` to pick fields.",
         parameters=[_int("note_id", "Note id", required=True), *SwaggerPage.get_parameters()],
         responses=SwaggerPage.response(description="The note", response=NoteResponseSerializer),
@@ -83,6 +87,7 @@ class NoteViewController:
 
     @staticmethod
     @extend_schema(
+        summary="List notes",
         description="List notes, newest first, a page at a time. Conflicting notes are never hidden: filter on "
         "`verification_status` to find them. `top_level_only=true` leaves out replies; `parent_note_id` lists one "
         "thread. Every row has `replyCount` and `evidenceClaimCount`. `search_key` looks in the body. Notes of a "

@@ -20,6 +20,7 @@ def _int(name: str, description: str) -> OpenApiParameter:
 class TimelineViewController:
     @staticmethod
     @extend_schema(
+        summary="List a company's or contact's history",
         description="The history of one company or one contact (send `company_id`, `contact_id` or both): its notes, its "
         "actions and the decisions taken on suggestions, merged and in time order, newest first unless `sort_order=asc`. A "
         "note happens when it was written, an action when it was finished (DONE) or otherwise created, a suggestion "

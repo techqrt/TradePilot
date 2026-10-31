@@ -15,6 +15,7 @@ from tradepilot_apps.notes_actions.views.engagement import EngagementView
 class EngagementViewController:
     @staticmethod
     @extend_schema(
+        summary="Get the derived engagement summary",
         description="The company's engagement summary: first and last contact, outreach attempts, the latest response and "
         "sentiment, the status per channel, meetings, the requirement, objection and sample feedback from notes, samples "
         "and quotations sent, and the next follow-up. **Computed on every read from the company's actions and notes, "

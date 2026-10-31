@@ -17,6 +17,7 @@ from tradepilot_apps.evidence.views.profile_field import ProfileFieldView
 class ProfileFieldViewController:
     @staticmethod
     @extend_schema(
+        summary="Set a sales-owned profile field",
         description="Set a sales-owned profile field (Opportunity Stage, Value, Probability, Expected Order Date, PO "
         "Status, First Order Value, Repeat Order Potential, Customer Status, Negotiation Status ...) by `field_key`. "
         "The change becomes a USER_PROVIDED claim attributed to the signed-in person; earlier claims are replaced as "
@@ -35,6 +36,7 @@ class ProfileFieldViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Clear a sales-owned profile field",
         description="Empty a sales-owned profile field. A person records that the field is now empty: the history "
         "stays and the field shows no value. Same access rules as update. A field with no value is a 409.",
         request=ClearProfileFieldSerializer,

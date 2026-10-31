@@ -20,12 +20,13 @@ from tradepilot_apps.common.swagger import SwaggerPage
 class UserViewController:
     @staticmethod
     @extend_schema(
+        summary="Request an account (needs ADMIN activation)",
         description="Register an account. Open to anyone. The person chooses a role (SALES, MANAGER or ADMIN), "
         "but the account is created inactive and cannot sign in until an ADMIN activates it, so the role is "
         "only a request. The response is the same whether or not the email is already registered (202), and an "
         "existing account is never changed. Limited to 5 registrations an hour per address (429).",
         request=RegisterSerializer,
-        responses=SwaggerPage.response(description="Registration received (202)", response=RegisterResponseSerializer),
+        responses=SwaggerPage.response(description="Registration received", success=202, response=RegisterResponseSerializer, throttled=True),
     )
     @api_view(["POST"])
     @authentication_classes([])
@@ -37,10 +38,11 @@ class UserViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Create a user (ADMIN)",
         description="Create a user. ADMIN only. The initial password must pass the password rules; the new user "
         "should change it at first sign-in. Role defaults to SALES.",
         request=CreateUserSerializer,
-        responses=SwaggerPage.response(description="The created user (201)", response=UserCreatedResponseSerializer),
+        responses=SwaggerPage.response(description="The created user", success=201, response=UserCreatedResponseSerializer),
     )
     @api_view(["POST"])
     @permission_classes([IsAdminRole])
@@ -50,10 +52,11 @@ class UserViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Change your own password",
         description="Change the signed-in user's own password. Needs the current password. Signs the user out of "
         "every other session and returns a fresh token pair for this one. Throttled (429).",
         request=ChangePasswordSerializer,
-        responses=SwaggerPage.response(description="A fresh token pair", response=PasswordChangedResponseSerializer),
+        responses=SwaggerPage.response(description="A fresh token pair", response=PasswordChangedResponseSerializer, throttled=True),
     )
     @api_view(["PUT"])
     @permission_classes([IsAuthenticated])

@@ -28,11 +28,12 @@ COMPANY_FILTER = OpenApiParameter(
 class ContactViewController:
     @staticmethod
     @extend_schema(
+        summary="Create a contact",
         description="Add a contact to an active company. A contact typed in here is always user-entered and "
         "user-provided; the data origin, verification status and creator are set by the system. The email must be "
         "unused among the company's active contacts (409). Personal data: it is never written to logs.",
         request=CreateContactSerializer,
-        responses=SwaggerPage.response(description="The created contact (201)", response=ContactResponseSerializer),
+        responses=SwaggerPage.response(description="The created contact", success=201, response=ContactResponseSerializer),
     )
     @api_view(["POST"])
     @permission_classes([IsAuthenticated])
@@ -42,6 +43,7 @@ class ContactViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Update a contact",
         description="Change a contact. Send only the fields that change: a field set to null is cleared, a field "
         "left out is not touched. A contact cannot move to another company, and its name cannot be cleared. Only the person who added it, the sales owner of its company, a MANAGER or an ADMIN can change it (403 otherwise).",
         request=UpdateContactSerializer,
@@ -55,6 +57,7 @@ class ContactViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Delete a contact",
         description="Deactivate a contact (soft delete). Only the person who added it, a MANAGER or an ADMIN (403 "
         "otherwise).",
         parameters=[CONTACT_ID],
@@ -68,6 +71,7 @@ class ContactViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Get one contact",
         description="Get one active contact of an active company. Use `values` to pick fields.",
         parameters=[CONTACT_ID, *SwaggerPage.get_parameters()],
         responses=SwaggerPage.response(description="The contact", response=ContactResponseSerializer),
@@ -80,6 +84,7 @@ class ContactViewController:
 
     @staticmethod
     @extend_schema(
+        summary="List contacts of a company",
         description="List active contacts, a page at a time, optionally of one company. `search_key` looks at the "
         "name. Sort with the response field names (contactId, fullName, jobTitle, seniority, createdAt, updatedAt); "
         "filter_key: companyId, seniority, department, buyingRole, influenceLevel, preferredChannel, dataOrigin, "

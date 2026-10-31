@@ -34,11 +34,12 @@ LIST_FILTERS = [
 class CompanyViewController:
     @staticmethod
     @extend_schema(
+        summary="Create a company",
         description="Create a company (the master record; a prospect is a company in the funnel). Only the display "
         "name is required. The identity confidence, the merge target and the creator are set by the system, never by "
         "this request. The owner, when given, must be an active user.",
         request=CreateCompanySerializer,
-        responses=SwaggerPage.response(description="The created company (201)", response=CompanyResponseSerializer),
+        responses=SwaggerPage.response(description="The created company", success=201, response=CompanyResponseSerializer),
     )
     @api_view(["POST"])
     @permission_classes([IsAuthenticated])
@@ -48,6 +49,7 @@ class CompanyViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Update a company",
         description="Change a company. Send only the fields that change: a field set to null is cleared, a field left "
         "out is not touched. The display name cannot be cleared. Only the person who created the company, its sales owner, a MANAGER or an ADMIN can change it (403 otherwise).",
         request=UpdateCompanySerializer,
@@ -61,6 +63,7 @@ class CompanyViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Delete a company (MANAGER or ADMIN)",
         description="Deactivate a company (soft delete; its notes, actions, contacts and evidence are kept). "
         "MANAGER or ADMIN only. A deactivated company and its contacts disappear from every read.",
         parameters=[COMPANY_ID],
@@ -74,6 +77,7 @@ class CompanyViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Get one company",
         description="Get one active company. Use `values` to pick fields.",
         parameters=[COMPANY_ID, *SwaggerPage.get_parameters()],
         responses=SwaggerPage.response(description="The company", response=CompanyResponseSerializer),
@@ -86,6 +90,7 @@ class CompanyViewController:
 
     @staticmethod
     @extend_schema(
+        summary="List companies",
         description="List active companies, a page at a time. `search_key` looks at the name, the domain and the "
         "aliases. Sort and filter with the response field names (sort_by: companyId, displayName, entityKind, "
         "primaryDomain, countryCode, ownerId, createdAt, updatedAt; filter_key: entityKind, countryCode, ownerId). "

@@ -54,13 +54,14 @@ FILTER_KEYS = ["status", "priority", "actionType", "channel", "outcome", "compan
 class ActionViewController:
     @staticmethod
     @extend_schema(
+        summary="Create an action or log an activity",
         description="Create an action (the UI's follow-up). `status` is DRAFT (the default, \"save draft\"), OPEN (scheduled: "
         "needs `assigned_to_id` and `due_at`) or DONE (\"log activity\": something that already happened; needs an "
         "`outcome`, the title may be left out, the assignee defaults to you and `completed_at` to now). The channel "
         "follows the type for EMAIL, CALL and MEETING. Quotation value and currency belong only to SEND_QUOTATION. "
         "The creator is the signed-in user. **Nothing is sent**: a message is a draft a person sends elsewhere.",
         request=CreateActionSerializer,
-        responses=SwaggerPage.response(description="The created action (201)", response=ActionResponseSerializer),
+        responses=SwaggerPage.response(description="The created action", success=201, response=ActionResponseSerializer),
     )
     @api_view(["POST"])
     @permission_classes([IsAuthenticated])
@@ -70,6 +71,7 @@ class ActionViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Update an action",
         description=f"Change an action's details. {CHANGE_RIGHT} Send only what changes: a field set to null is cleared "
         "(where it may be empty); the title, type and priority cannot be cleared. The status changes only through "
         "`update_status`.",
@@ -84,6 +86,7 @@ class ActionViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Move an action to another status",
         description=f"Move an action along the allowed table. {CHANGE_RIGHT} DRAFT to OPEN or CANCELLED; OPEN to "
         "IN_PROGRESS, DONE or CANCELLED; IN_PROGRESS to DONE or CANCELLED; DONE or CANCELLED back to OPEN. Anything else "
         "is a 409. OPEN needs an assignee and a due time (sent here or already set). DONE needs an outcome "
@@ -99,6 +102,7 @@ class ActionViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Delete an action",
         description=f"Deactivate an action (soft delete; the row stays for audit). {CHANGE_RIGHT}",
         parameters=[_int("action_id", "Action id", required=True)],
         responses=SwaggerPage.response(description="Action deactivated", response=EnvelopeSerializer),
@@ -111,6 +115,7 @@ class ActionViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Get one action",
         description="Get one action. `isOverdue` is computed on read. Use `values` to pick fields.",
         parameters=[_int("action_id", "Action id", required=True), *SwaggerPage.get_parameters()],
         responses=SwaggerPage.response(description="The action", response=ActionResponseSerializer),
@@ -123,6 +128,7 @@ class ActionViewController:
 
     @staticmethod
     @extend_schema(
+        summary="List actions",
         description="List actions, newest first (sort with `sort_by=dueAt` for a to-do order), a page at a time. Filters "
         "combine. `due` is overdue, today or this_week and looks at open and in-progress actions; `due_from` / `due_to` "
         "(ISO 8601, both ends included) are the calendar range and cover every status. Actions of a deactivated "
@@ -139,6 +145,7 @@ class ActionViewController:
 
     @staticmethod
     @extend_schema(
+        summary="Count actions for the same filters",
         description="How many actions match the same filters as the list: the total, the number per status "
         "(`byStatus`, every status present) and how many are overdue. For badges and dashboards.",
         parameters=[*FILTERS, OpenApiParameter(name="search_key", required=False, type=OpenApiTypes.STR, location=OpenApiParameter.QUERY)],

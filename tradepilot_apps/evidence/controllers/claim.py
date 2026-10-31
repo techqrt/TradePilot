@@ -22,6 +22,7 @@ RESTRICTED = OpenApiParameter(
 class ClaimViewController:
     @staticmethod
     @extend_schema(
+        summary="Get one evidence claim",
         description="Get one claim: the evidence object (field, value, source, source type, source date, supporting "
         "evidence, confidence, last verified, status, retrieved date). Read-only: claims are never edited or deleted. "
         "A claim from a RESTRICTED source is a 404 unless `include_restricted=true` (MANAGER or ADMIN).",
@@ -37,6 +38,7 @@ class ClaimViewController:
 
     @staticmethod
     @extend_schema(
+        summary="List evidence claims",
         description="List claims, a page at a time, oldest first. Superseded claims are included (with "
         "`supersededById`) unless `current_only=true`. Claims from RESTRICTED sources are left out unless "
         "`include_restricted=true` (MANAGER or ADMIN). Claims of a deactivated company are never returned (404 when "
