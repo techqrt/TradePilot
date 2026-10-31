@@ -58,6 +58,7 @@ Everything in the prompt's Section 9.4 now exists. Hardening (S15) and the accep
 | [tables.md](tables.md) | Every column, constraint, index and `on_delete` | S1 design lock |
 | [data-dictionary.md](data-dictionary.md) | How the profile fields work, the draft dictionary, design locks L1 to L15, sign-offs S-1 to S-14 | S1 design lock, checked again in S8 |
 | [traceability.md](traceability.md) | Requirement to table to build slice, with status | S1, updated every slice |
+| [hardening.md](hardening.md) | S15 review: findings and fixes, the guards that pin the access model, the Section 7 checklist item by item | S15 |
 | `api-contract.md` | Every endpoint, field, enum, filter and error shape | S16 |
 
 The draft field dictionary is `tradepilot_apps/dictionary/data/field_dictionary_draft.csv`. Every row is `DRAFT`; nothing is approved.

@@ -1,0 +1,124 @@
+import logging
+
+from django.urls import resolve, reverse
+
+from tradepilot_apps.activity_log.models import ActivityLog
+from tradepilot_apps.common.tests.test_route_guard import ROUTES
+from tradepilot_apps.evidence.models import ConflictSet
+from tradepilot_apps.notes_actions.models import Action
+from tradepilot_apps.notes_actions.services.suggestion_intake import SuggestionIntake
+from tradepilot_apps.notes_actions.tests.test_suggestion_intake import IntakeTestCase
+
+# Everything a person types into a free-text box carries one of these. If a log line or an activity-log row ever holds
+# one of them, personal data has leaked into operations tooling.
+MARKS = {
+    "name": "Priya Privatename",
+    "email": "priya.private@example.com",
+    "phone": "+44 7700 900123",
+    "note": "mark-note-wants-500-units",
+    "subject": "mark-subject-quote-for-priya",
+    "message": "mark-message-call-her-after-six",
+    "outcome": "mark-outcome-she-was-rude",
+    "reason": "mark-reason-not-a-fit",
+    "decision": "mark-decision-registry-is-right",
+    "stage": "mark-stage-negotiating-with-priya",
+    "body": "mark-body-pitch-the-buyer",
+}
+
+
+class PrivacySweepTests(IntakeTestCase):
+    """One pass over every endpoint that takes free text or personal data, with the root logger and the activity log
+    watched. The per-endpoint tests check their own log line; this proves the whole product keeps the rule."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.writes: list[tuple[str, int, int]] = []  # (route, status, activity rows the request added)
+
+    def _written(self, send, name: str, *args, **kwargs):
+        before = ActivityLog.objects.count()
+        response = send(name, *args, **kwargs)
+        self.writes.append((reverse(name).split("/api/v1/")[1], response.status_code, ActivityLog.objects.count() - before))
+        return response
+
+    def post(self, name, payload=None):
+        return self._written(super().post, name, payload)
+
+    def put(self, name, payload=None):
+        return self._written(super().put, name, payload)
+
+    def delete(self, name, **params):
+        return self._written(super().delete, name, **params)
+
+    def run_everything(self) -> None:
+        self.confirm_identity()
+        pat = self.post("companies-contact-create", {"company_id": self.company.pk, "full_name": MARKS["name"],
+                                                      "email": MARKS["email"], "phone": MARKS["phone"]}).json()["data"]["contactId"]
+        self.put("companies-contact-update", {"contact_id": pat, "phone": MARKS["phone"] + "1", "job_title": MARKS["note"]})
+        note = self.post("notes-note-create", {"company_id": self.company.pk, "content": MARKS["note"], "contact_id": pat}).json()["data"]["noteId"]
+        reply = self.post("notes-note-create", {"company_id": self.company.pk, "content": MARKS["note"] + "-reply", "parent_note_id": note}).json()["data"]["noteId"]
+        self.put("notes-note-update", {"note_id": note, "content": MARKS["note"] + "-edited"})
+        action = self.post("notes-action-create", {
+            "company_id": self.company.pk, "contact_id": pat, "action_type": "EMAIL", "title": MARKS["subject"], "subject": MARKS["subject"],
+            "message": MARKS["message"], "status": "OPEN", "assigned_to_id": self.user.pk, "due_at": "2030-01-01T09:00:00Z"}).json()["data"]["actionId"]
+        self.put("notes-action-update", {"action_id": action, "message": MARKS["message"] + "-edited"})
+        self.put("notes-action-update-status", {"action_id": action, "status": "CANCELLED"})
+        self.put("notes-action-update-status", {"action_id": action, "status": "OPEN", "outcome_note": MARKS["outcome"]})
+        self.post("notes-action-create", {"company_id": self.company.pk, "action_type": "CALL", "status": "DONE", "outcome": "INTERESTED",
+                                          "outcome_note": MARKS["outcome"], "contact_id": pat})
+        accepted = SuggestionIntake.store(self.draft(dedupe_key="a", body=MARKS["body"])).suggestion
+        dismissed = SuggestionIntake.store(self.draft(dedupe_key="b", body=MARKS["body"])).suggestion
+        self.put("notes-suggestion-accept", {"suggestion_id": accepted.pk, "message": MARKS["message"], "title": MARKS["subject"]})
+        self.put("notes-suggestion-dismiss", {"suggestion_id": dismissed.pk, "decision_reason": MARKS["reason"]})
+        self.sign_in_as("manager@example.com")  # the company belongs to the admin, so a sales user may not edit its profile
+        self.put("evidence-profile-field-update", {"company_id": self.company.pk, "field_key": "internal.opportunity_stage", "value": MARKS["stage"]})
+        self.put("evidence-profile-field-clear", {"company_id": self.company.pk, "field_key": "internal.opportunity_stage"})
+        self.sign_in()
+        self.conflict()
+        self.sign_in_as("manager@example.com")
+        conflict = ConflictSet.objects.get(company=self.company)
+        self.put("evidence-conflict-resolve", {"conflict_id": conflict.pk, "accept_as_unresolved": True, "note": MARKS["decision"]})
+        self.sign_in()
+        extra = self.post("companies-company-create", {"display_name": "Second Example Co"}).json()["data"]["companyId"]
+        self.put("companies-company-update", {"company_id": extra, "country_code": "GB"})
+        self.delete("notes-note-delete", note_id=reply)
+        self.delete("notes-note-delete", note_id=note)
+        self.delete("notes-action-delete", action_id=action)
+        self.delete("companies-contact-delete", contact_id=pat)
+        self.sign_in_as("manager@example.com")
+        self.delete("companies-company-delete", company_id=extra)
+        self.sign_in()
+        # Reads and refusals: free text typed into a filter or a bad request must not be echoed into the log either.
+        for name, query in (("notes-note-get-all", {"search_key": MARKS["note"]}), ("companies-contact-get-all", {"company_id": self.company.pk, "search_key": MARKS["email"]}),
+                            ("notes-timeline-get-all", {"company_id": self.company.pk}), ("notes-engagement-get", {"company_id": self.company.pk})):
+            self.get(name, **query)
+        self.post("notes-note-create", {"company_id": self.company.pk, "content": MARKS["note"], "note_type": MARKS["name"]})  # a 400
+        self.post("companies-contact-create", {"company_id": self.company.pk, "full_name": MARKS["name"], "email": MARKS["phone"]})  # a 400
+
+    def test_no_log_line_and_no_activity_row_holds_what_people_typed(self) -> None:
+        with self.assertLogs(level=logging.DEBUG) as logged:
+            self.run_everything()
+        self.assertTrue(Action.objects.filter(origin="ACCEPTED_SUGGESTION").exists())  # the flow really ran to the end
+        refused = [(route, status) for route, status, _ in self.writes if status not in (200, 201)]
+        self.assertEqual(refused, [("notes-actions/note/create/", 400), ("companies/contact/create/", 400)])  # only the two bad requests
+        self.assertGreater(ActivityLog.objects.count(), 10)
+        text = "\n".join(logged.output)
+        stored = "\n".join(str(entry.details) + entry.end_point for entry in ActivityLog.objects.all())
+        for kind, mark in MARKS.items():
+            with self.subTest(kind=kind):
+                self.assertNotIn(mark, text)
+                self.assertNotIn(mark, stored)
+        for fragment in ("Priya", "Privatename", "priya.private", "7700", "mark-"):
+            with self.subTest(fragment=fragment):
+                self.assertNotIn(fragment, text)
+                self.assertNotIn(fragment, stored)
+
+
+    def test_every_write_endpoint_leaves_an_activity_row(self) -> None:
+        self.run_everything()
+        write_routes = {path for path, (_, verbs) in ROUTES.items() if verbs[0] != "get" and not path.startswith("auth/")}
+        succeeded = {route for route, status, rows in self.writes if status in (200, 201)}
+        self.assertEqual(write_routes - succeeded, set(), "the sweep must reach every write endpoint")
+        for route, status, rows in self.writes:
+            if status in (200, 201):
+                with self.subTest(route=route):
+                    self.assertGreaterEqual(rows, 1)
