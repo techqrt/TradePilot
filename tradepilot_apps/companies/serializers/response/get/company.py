@@ -18,6 +18,7 @@ class CompanySerializer(serializers.Serializer):
     externalRef = serializers.CharField(required=False, allow_null=True)
     mergedIntoId = serializers.IntegerField(required=False, allow_null=True)
     createdById = serializers.IntegerField(required=False)
+    createdByName = serializers.CharField(required=False)
     createdAt = serializers.DateTimeField(required=False)
     updatedAt = serializers.DateTimeField(required=False)
 

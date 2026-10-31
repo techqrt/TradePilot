@@ -384,6 +384,7 @@ Response `data` (The created company; camelCase):
 | `externalRef` | string, or null |  |
 | `mergedIntoId` | integer, or null |  |
 | `createdById` | integer |  |
+| `createdByName` | string |  |
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
 
@@ -432,6 +433,7 @@ Response `data` (The company; camelCase; `values=` can trim fields):
 | `externalRef` | string, or null |  |
 | `mergedIntoId` | integer, or null |  |
 | `createdById` | integer |  |
+| `createdByName` | string |  |
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
 
@@ -482,6 +484,7 @@ Response `data` (A page of companies; camelCase; `values=` can trim fields):
 | `data[].externalRef` | string, or null |  |
 | `data[].mergedIntoId` | integer, or null |  |
 | `data[].createdById` | integer |  |
+| `data[].createdByName` | string |  |
 | `data[].createdAt` | string (date-time) |  |
 | `data[].updatedAt` | string (date-time) |  |
 
@@ -522,6 +525,7 @@ Response `data` (The updated company; camelCase):
 | `externalRef` | string, or null |  |
 | `mergedIntoId` | integer, or null |  |
 | `createdById` | integer |  |
+| `createdByName` | string |  |
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
 

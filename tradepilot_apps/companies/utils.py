@@ -18,6 +18,7 @@ class CompanyUtils(ColumnMapper):
         "external_ref": "externalRef",
         "merged_into_id": "mergedIntoId",
         "created_by_id": "createdById",
+        "created_by__name": "createdByName",
         "created_at": "createdAt",
         "updated_at": "updatedAt",
     }

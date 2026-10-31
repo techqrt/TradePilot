@@ -40,7 +40,7 @@ class CreateCompanyApiTests(CompaniesApiTestCase):
         self.assertEqual((body["status"], body["message"]), (True, "Company created"))
         data = body["data"]
         self.assertEqual((data["displayName"], data["entityKind"]), ("Park Life Designs", "UNRESOLVED"))
-        self.assertEqual(data["createdById"], self.user.pk)
+        self.assertEqual((data["createdById"], data["createdByName"]), (self.user.pk, self.user.name))
         for unknown in ("primaryDomain", "countryCode", "ownerId", "ownerName", "externalRef", "mergedIntoId", "identityConfidence"):
             self.assertIsNone(data[unknown], unknown)
         self.assertNotIn("isActive", data)
@@ -60,6 +60,17 @@ class CreateCompanyApiTests(CompaniesApiTestCase):
         response = self.post("companies-company-create", {"display_name": "Acme", "owner_id": self.manager.pk})
         data = response.json()["data"]
         self.assertEqual((data["ownerId"], data["ownerName"]), (self.manager.pk, "Manager"))
+
+    def test_the_creator_is_the_signed_in_user_and_is_named_on_every_read(self) -> None:
+        sent = self.post("companies-company-create", {"display_name": "Acme", "created_by_id": self.manager.pk}).json()["data"]
+        self.assertEqual((sent["createdById"], sent["createdByName"]), (self.user.pk, self.user.name))  # a body value is ignored
+        self.sign_in_as("manager@example.com")  # another person reads it: still the creator's name
+        shown = self.get("companies-company-get", company_id=sent["companyId"]).json()["data"]
+        listed = self.get("companies-company-get-all").json()["data"]["data"][0]
+        for row in (shown, listed):
+            self.assertEqual((row["createdById"], row["createdByName"]), (self.user.pk, self.user.name))
+        trimmed = self.get("companies-company-get-all", values="companyId,createdByName").json()["data"]["data"][0]
+        self.assertEqual(set(trimmed), {"companyId", "createdByName"})
 
     def test_the_owner_must_be_an_active_user(self) -> None:
         self.other_sales.is_active = False
@@ -230,7 +241,7 @@ class ListCompaniesApiTests(CompaniesApiTestCase):
     def test_filtering_on_an_unknown_or_hidden_field_is_refused(self) -> None:
         gone = self.make_company("Gone")
         Company.remove(gone.pk)
-        for key in ("isActive", "is_active", "ownerName", "password", "displayName"):
+        for key in ("isActive", "is_active", "ownerName", "createdByName", "password", "displayName"):
             with self.subTest(key=key):
                 self.assertEqual(
                     self.get("companies-company-get-all", filter_key=key, filter_value="false").status_code, 400)
@@ -240,7 +251,7 @@ class ListCompaniesApiTests(CompaniesApiTestCase):
             self.make_company(name, country_code=country)
         self.assertEqual(self.names(self.get("companies-company-get-all", sort_by="displayName", sort_order="desc")), ["C", "B", "A"])
         self.assertEqual(self.names(self.get("companies-company-get-all", sort_by="countryCode")), ["C", "A", "B"])
-        for sort_by in ("password", "is_active", "ownerName", "nope"):
+        for sort_by in ("password", "is_active", "ownerName", "createdByName", "nope"):
             with self.subTest(sort_by=sort_by):
                 self.assertEqual(self.get("companies-company-get-all", sort_by=sort_by).status_code, 400)
         self.assertEqual(self.get("companies-company-get-all", sort_order="sideways").status_code, 400)
