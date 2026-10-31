@@ -12,7 +12,7 @@ from tradepilot_apps.common.model_helpers import (
     validated_named_filters,
     validated_ordering,
 )
-from tradepilot_apps.common.models import EvidenceBackedModel, SoftDeleteModel, TimestampedModel, VerificationStatus
+from tradepilot_apps.common.models import ComplianceStatus, EvidenceBackedModel, SoftDeleteModel, TimestampedModel, VerificationStatus
 from tradepilot_apps.evidence.models import EvidenceClaim
 
 
@@ -180,14 +180,18 @@ class Note(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
 
     @staticmethod
     def claim_ids(note_id: int) -> list[int]:
-        return list(Note.evidence_claims.through.objects.filter(note_id=note_id).order_by("evidenceclaim_id").values_list("evidenceclaim_id", flat=True))
+        """Ids of the linked claims the claim list shows (a claim whose source became RESTRICTED is not named)."""
+        return list(Note.evidence_claims.through.objects.filter(note_id=note_id)
+                    .exclude(evidenceclaim__source__compliance_status=ComplianceStatus.RESTRICTED)
+                    .order_by("evidenceclaim_id").values_list("evidenceclaim_id", flat=True))
 
     @staticmethod
     def _visible():
         """Active notes of active companies, with `reply_count` and `evidence_claim_count` on every row."""
         return Note.objects.filter(is_active=True, company__is_active=True).annotate(
             reply_count=Count("replies", filter=Q(replies__is_active=True), distinct=True),
-            evidence_claim_count=Count("evidence_claims", distinct=True),
+            evidence_claim_count=Count("evidence_claims", filter=~Q(evidence_claims__source__compliance_status=ComplianceStatus.RESTRICTED),
+                                       distinct=True),
         )
 
     @staticmethod

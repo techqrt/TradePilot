@@ -41,6 +41,7 @@ AUTH_USER_MODEL = "accounts.User"
 MIDDLEWARE = [
     "tradepilot_apps.common.middleware.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "tradepilot_apps.accounts.middleware.AdminLoginThrottleMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -129,7 +130,10 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "EXCEPTION_HANDLER": "tradepilot_apps.common.exception_handler.api_exception_handler",
     # ASSUMPTION (rates are not in the brief): 10 attempts a minute per address, 5 per account.
-    "DEFAULT_THROTTLE_RATES": {"login_ip": "10/min", "login_email": "5/min", "password_change": "5/min", "register_ip": "5/hour"},
+    "DEFAULT_THROTTLE_RATES": {
+        "login_ip": "10/min", "login_email": "5/min", "password_change": "5/min", "register_ip": "5/hour",
+        "admin_login_ip": "10/min", "admin_login_account": "5/min",  # the admin site signs in with the same passwords
+    },
     # 0 = use the connecting address only, so a client cannot dodge the per-address throttle by sending an
     # X-Forwarded-For header. Behind a reverse proxy, set this to the number of proxies at deployment.
     "NUM_PROXIES": 0,

@@ -48,3 +48,22 @@ class RegisterThrottle(SimpleRateThrottle):
 
     def get_cache_key(self, request: Request, view) -> str:
         return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
+
+
+class AdminLoginIpThrottle(LoginIpThrottle):
+    """Limits sign-in attempts at the admin site from one address."""
+
+    scope = "admin_login_ip"
+
+
+class AdminLoginAccountThrottle(SimpleRateThrottle):
+    """Limits sign-in attempts at the admin site against one account (the form field is called `username` but holds
+    the email). Hashed, like the API's per-account throttle."""
+
+    scope = "admin_login_account"
+
+    def get_cache_key(self, request, view) -> str | None:
+        email = request.POST.get("username", "").strip().lower()
+        if not email:
+            return None
+        return self.cache_format % {"scope": self.scope, "ident": hashlib.sha256(email.encode("utf-8")).hexdigest()}

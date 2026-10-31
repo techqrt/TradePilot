@@ -6,10 +6,16 @@ from django.utils import timezone
 from tradepilot_apps.accounts.models import UserRole
 from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError
 from tradepilot_apps.common.model_helpers import validated_filter, validated_named_filters, validated_ordering
-from tradepilot_apps.common.models import TimestampedModel
+from tradepilot_apps.common.models import ComplianceStatus, TimestampedModel
 
 # Owner decision (S4 review): sales users can see conflicts but not decide them.
 CONFLICT_DECIDER_ROLES = (UserRole.MANAGER, UserRole.ADMIN)
+
+
+def _withhold_selected_claim(rows) -> None:
+    from tradepilot_apps.evidence.models.evidence_claim import EvidenceClaim
+
+    EvidenceClaim.withhold_restricted(rows, "selected_claim_id")
 
 
 class ConflictStatus(models.TextChoices):
@@ -73,11 +79,14 @@ class ConflictSet(TimestampedModel):
 
     @staticmethod
     def _visible():
-        return ConflictSet.objects.filter(company__is_active=True).annotate(claim_count=Count("claims"))
+        public = ~Q(claims__source__compliance_status=ComplianceStatus.RESTRICTED)  # the claim list hides the others
+        return ConflictSet.objects.filter(company__is_active=True).annotate(claim_count=Count("claims", filter=public))
 
     @staticmethod
     def get(conflict_id: int, values: list[str]) -> dict | None:
-        return ConflictSet._visible().filter(conflict_id=conflict_id).values(*values).first()
+        row = ConflictSet._visible().filter(conflict_id=conflict_id).values(*values).first()
+        _withhold_selected_claim(row)
+        return row
 
     @staticmethod
     def get_all(
@@ -90,7 +99,9 @@ class ConflictSet(TimestampedModel):
         filters = validated_filter(filter_key, filter_value, ConflictSet.FILTERABLE)
         filters.update(validated_named_filters(named_filters, ConflictSet.FILTERABLE))
         rows = ConflictSet._visible().filter(**filters)
-        return list(rows.order_by(*validated_ordering(ConflictSet, ordering)).values(*values))
+        result = list(rows.order_by(*validated_ordering(ConflictSet, ordering)).values(*values))
+        _withhold_selected_claim(result)
+        return result
 
     # ---- decisions: always a person, always with a note ----
 

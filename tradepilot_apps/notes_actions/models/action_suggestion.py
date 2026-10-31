@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError, ValidationErrors
 from tradepilot_apps.common.model_helpers import validated_filter, validated_named_filters, validated_ordering
-from tradepilot_apps.common.models import EvidenceBackedModel, Priority, TimestampedModel, VerificationStatus
+from tradepilot_apps.common.models import ComplianceStatus, EvidenceBackedModel, Priority, TimestampedModel, VerificationStatus
 
 
 class SuggestionType(models.TextChoices):
@@ -129,15 +129,18 @@ class ActionSuggestion(EvidenceBackedModel, TimestampedModel):
     @staticmethod
     def claim_ids(suggestion_id: int) -> list[int]:
         through = ActionSuggestion.evidence_claims.through
-        return list(through.objects.filter(actionsuggestion_id=suggestion_id).order_by("evidenceclaim_id").values_list("evidenceclaim_id", flat=True))
+        return list(through.objects.filter(actionsuggestion_id=suggestion_id)
+                    .exclude(evidenceclaim__source__compliance_status=ComplianceStatus.RESTRICTED)
+                    .order_by("evidenceclaim_id").values_list("evidenceclaim_id", flat=True))
 
     @staticmethod
     def _visible():
         """Active companies only, with `evidence_claim_count` and `source_category_count` (distinct source types among the
         linked claims) on every row."""
+        public = ~Q(evidence_claims__source__compliance_status=ComplianceStatus.RESTRICTED)  # the claim list hides the others
         return ActionSuggestion.objects.filter(company__is_active=True).annotate(
-            evidence_claim_count=Count("evidence_claims", distinct=True),
-            source_category_count=Count("evidence_claims__source_type", distinct=True),
+            evidence_claim_count=Count("evidence_claims", filter=public, distinct=True),
+            source_category_count=Count("evidence_claims__source_type", filter=public, distinct=True),
         )
 
     # ---- decisions: always a person ----

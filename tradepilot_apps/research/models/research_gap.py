@@ -88,7 +88,11 @@ class ResearchGap(TimestampedModel):
         gaps = ResearchGap.objects.filter(company__is_active=True, **filters)
         if search_key.strip():
             gaps = gaps.filter(description__icontains=search_key.strip())
-        return list(gaps.order_by(*validated_ordering(ResearchGap, ordering)).values(*values))
+        rows = list(gaps.order_by(*validated_ordering(ResearchGap, ordering)).values(*values))
+        from tradepilot_apps.evidence.models import EvidenceClaim
+
+        EvidenceClaim.withhold_restricted(rows, "resolved_by_claim_id")  # the claim list hides a RESTRICTED claim
+        return rows
 
     def check_claim_matches(self) -> None:
         """The claim that closed a gap must be about the same company, and the same field if the gap names one."""

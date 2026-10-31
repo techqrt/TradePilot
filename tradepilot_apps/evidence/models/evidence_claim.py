@@ -122,6 +122,20 @@ class EvidenceClaim(TimestampedModel):
         return claims
 
     @staticmethod
+    def withhold_restricted(rows: list[dict] | dict | None, key: str) -> None:
+        """Sets `row[key]` (a claim id) to None where that claim comes from a RESTRICTED source. A read of something
+        else that names a claim (a conflict decision, a closed gap) must not name a claim the claim list hides."""
+        listed = [rows] if isinstance(rows, dict) else (rows or [])
+        named = {row[key] for row in listed if key in row and row[key] is not None}
+        if not named:
+            return
+        hidden = set(EvidenceClaim.objects.filter(pk__in=named, source__compliance_status=ComplianceStatus.RESTRICTED)
+                     .values_list("pk", flat=True))
+        for row in listed:
+            if row.get(key) in hidden:
+                row[key] = None
+
+    @staticmethod
     def get(claim_id: int, values: list[str], include_restricted: bool = False) -> dict | None:
         return EvidenceClaim.visible(include_restricted).filter(claim_id=claim_id).values(*values).first()
 

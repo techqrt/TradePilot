@@ -11,6 +11,7 @@ from rest_framework.exceptions import APIException, Throttled
 from rest_framework.response import Response
 
 from tradepilot.constants import Constants
+from tradepilot_apps.activity_log.context import current_request
 from tradepilot_apps.common.exceptions.errors import AppError, ValidationErrors
 from tradepilot_apps.common.utils import Utils
 
@@ -51,8 +52,17 @@ def build_error_response(error: Exception) -> Response:
 
 def _respond(error: Exception, status_code: int, message: str, details: list) -> Response:
     log = logger.info if status_code == status.HTTP_404_NOT_FOUND else logger.warning
-    log("%s -> %s", type(error).__name__, status_code)
+    if status_code == status.HTTP_403_FORBIDDEN:
+        log("%s -> %s for user_id=%s", type(error).__name__, status_code, _signed_in_user_id())  # who was refused
+    else:
+        log("%s -> %s", type(error).__name__, status_code)
     return Response(status=status_code, data=Utils.error_response_data(message=message, error=details))
+
+
+def _signed_in_user_id() -> int | None:
+    """The person whose request is being refused, for the permission-denial log line (an id, never a name or email)."""
+    user = getattr(current_request.get(), "user", None)
+    return user.pk if user is not None and user.is_authenticated else None
 
 
 def _respond_api_exception(error: APIException) -> Response:
