@@ -154,6 +154,12 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "SCHEMA_PATH_PREFIX": r"/api/v1",
+    # Several fields share the same allowed values (priority and influence level, channel and preferred channel):
+    # name each shared set once so the generated schema does not invent names.
+    "ENUM_NAME_OVERRIDES": {
+        "PriorityEnum": "tradepilot_apps.common.models.Priority",
+        "ChannelEnum": "tradepilot_apps.common.models.Channel",
+    },
 }
 
 CORS_ALLOWED_ORIGINS = configurations.cors_allowed_origins

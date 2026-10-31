@@ -237,7 +237,7 @@ class Note(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
 
     @staticmethod
     def _get_active(note_id: int) -> "Note":
-        note = Note.objects.filter(note_id=note_id, is_active=True).first()
+        note = Note.objects.filter(note_id=note_id, is_active=True, company__is_active=True).first()
         if note is None:
             raise NotFoundError("Note not found")
         return note

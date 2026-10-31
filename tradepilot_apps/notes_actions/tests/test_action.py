@@ -54,10 +54,10 @@ class ActionCreationTests(NotesActionsTestCase):
 
     def test_only_an_active_user_can_be_assigned(self) -> None:
         gone = User.objects.create_user("gone@example.com", "correct-horse-battery-9", name="Gone", is_active=False)
-        with self.assertRaises(BusinessRuleError):
-            self.make(assigned_to_id=gone.pk)
-        with self.assertRaises(BusinessRuleError):
-            self.make(assigned_to_id=99999)
+        for user_id in (gone.pk, 99999):
+            with self.subTest(user_id=user_id), self.assertRaises(ValidationErrors) as caught:
+                self.make(assigned_to_id=user_id)
+            self.assertIn("assigned_to_id", str(caught.exception.errors))
 
     def test_system_written_columns_cannot_be_given(self) -> None:
         for column in ("origin", "source_suggestion_id", "completed_at", "is_active"):
@@ -68,10 +68,16 @@ class ActionCreationTests(NotesActionsTestCase):
         action = self.make(action_type="SEND_QUOTATION", quotation_value=Decimal("1250.50"), quotation_currency=" eur ")
         self.assertEqual((action.quotation_value, action.quotation_currency), (Decimal("1250.50"), "EUR"))
         for fields in ({"quotation_value": Decimal("1")}, {"quotation_currency": "EUR"}):
-            with self.subTest(fields=fields), self.assertRaises(IntegrityError), transaction.atomic():
-                self.make(action_type="CALL", **fields)
-        with self.assertRaises(IntegrityError), transaction.atomic():  # a value needs a currency
+            with self.subTest(fields=fields):
+                with self.assertRaises(BusinessRuleError):  # said in words by the method ...
+                    self.make(action_type="CALL", **fields)
+                with self.assertRaises(IntegrityError), transaction.atomic():  # ... and still refused by the database
+                    Action.objects.create(company=self.company, title="x", action_type="CALL", created_by=self.sales, **fields)
+        with self.assertRaises(BusinessRuleError):  # a value needs a currency
             self.make(action_type="SEND_QUOTATION", quotation_value=Decimal("1"))
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Action.objects.create(company=self.company, title="x", action_type="SEND_QUOTATION", created_by=self.sales,
+                                  quotation_value=Decimal("1"))
         with self.assertRaises(IntegrityError), transaction.atomic():
             self.make(action_type="SEND_QUOTATION", quotation_value=Decimal("-1"), quotation_currency="EUR")
         with self.assertRaises(IntegrityError), transaction.atomic():
@@ -264,8 +270,11 @@ class LogActivityTests(NotesActionsTestCase):
         self.assertEqual((action.title, action.completed_at, action.assigned_to), ("Trade fair chat", EARLIER, self.other_sales))
 
     def test_logging_needs_an_outcome_and_a_contact_from_the_same_company(self) -> None:
-        with self.assertRaises(IntegrityError), transaction.atomic():
+        with self.assertRaises(BusinessRuleError):  # said in words by the method ...
             Action.log_activity(self.company.pk, "CALL", None, self.sales.pk)
+        with self.assertRaises(IntegrityError), transaction.atomic():  # ... and still refused by the database
+            Action.objects.create(company=self.company, title="x", action_type="CALL", created_by=self.sales, status="DONE",
+                                  completed_at=timezone.now(), assigned_to=self.sales)
         with self.assertRaises(BusinessRuleError):
             Action.log_activity(self.company.pk, "CALL", "OTHER", self.sales.pk, contact_id=self.other_contact.pk)
 

@@ -23,3 +23,38 @@ class NoteUtils(ColumnMapper):
         "created_at": "createdAt",
         "updated_at": "updatedAt",
     }
+
+
+class ActionUtils(ColumnMapper):
+    """The message, subject and outcome note can hold personal data: returned to signed-in users, never logged."""
+
+    mapped_columns_name = {
+        "action_id": "actionId",
+        "company_id": "companyId",
+        "company__display_name": "companyName",
+        "contact_id": "contactId",
+        "contact__full_name": "contactName",
+        "action_type": "actionType",
+        "channel": "channel",
+        "title": "title",
+        "subject": "subject",
+        "message": "message",
+        "status": "status",
+        "priority": "priority",
+        "due_at": "dueAt",
+        "assigned_to_id": "assignedToId",
+        "assigned_to__name": "assignedToName",
+        "outcome": "outcome",
+        "response_sentiment": "responseSentiment",
+        "outcome_note": "outcomeNote",
+        "quotation_value": "quotationValue",
+        "quotation_currency": "quotationCurrency",
+        "completed_at": "completedAt",
+        "origin": "origin",
+        "source_suggestion_id": "sourceSuggestionId",
+        "created_by_id": "createdById",
+        "created_by__name": "createdByName",
+        "is_overdue": "isOverdue",
+        "created_at": "createdAt",
+        "updated_at": "updatedAt",
+    }

@@ -1,13 +1,20 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from datetime import datetime, timedelta
+
 from django.db import models, transaction
-from django.db.models import Q
+from django.db.models import BooleanField, Count, ExpressionWrapper, Q
 from django.db.models.functions import Length
 from django.db.models.lookups import Exact
 from django.utils import timezone
 
-from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError
-from tradepilot_apps.common.model_helpers import apply_fields
+from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError, ValidationErrors
+from tradepilot_apps.common.model_helpers import (
+    apply_fields,
+    validated_filter,
+    validated_named_filters,
+    validated_ordering,
+)
 from tradepilot_apps.common.models import Channel, Priority, SoftDeleteModel, TimestampedModel
 from tradepilot_apps.common.normalizers import blank_to_none
 
@@ -114,6 +121,9 @@ class Action(TimestampedModel, SoftDeleteModel):
         "contact_id", "action_type", "channel", "title", "subject", "message", "priority", "due_at", "assigned_to_id",
         "outcome", "response_sentiment", "outcome_note", "quotation_value", "quotation_currency",
     }
+    FILTERABLE = {"status", "priority", "action_type", "channel", "outcome", "company_id", "contact_id", "assigned_to_id",
+                  "created_by_id", "origin"}
+    DUE_FILTERS = ("overdue", "today", "this_week")
 
     class Meta:
         db_table = "action"
@@ -196,8 +206,10 @@ class Action(TimestampedModel, SoftDeleteModel):
             raise BusinessRuleError("A new action starts as a draft or open; use log_activity for something already done")
         action = Action(company_id=company_id, title=title, action_type=action_type, created_by_id=created_by_id, status=status)
         apply_fields(action, optional, Action.UPDATABLE)
+        Action._check_related_exist(optional)
         Action._check_assignee(action)
         Action._check_ready_for(action, status)
+        Action._check_consistency(action)
         action.save()
         return action
 
@@ -217,7 +229,9 @@ class Action(TimestampedModel, SoftDeleteModel):
             outcome=outcome, completed_at=completed_at or timezone.now(), title=title,
         )
         apply_fields(action, optional, Action.UPDATABLE)
+        Action._check_related_exist(optional)
         Action._check_assignee(action)
+        Action._check_consistency(action)
         action.save()
         return action
 
@@ -228,9 +242,11 @@ class Action(TimestampedModel, SoftDeleteModel):
         action = Action._get_active(action_id)
         Action._assert_can_change(action, actor)
         apply_fields(action, fields, Action.UPDATABLE)
+        Action._check_related_exist(fields)
         Action._check_assignee(action)
         if action.status == ActionStatus.OPEN:
             Action._check_ready_for(action, ActionStatus.OPEN)
+        Action._check_consistency(action)
         action.save()
         return action
 
@@ -270,6 +286,7 @@ class Action(TimestampedModel, SoftDeleteModel):
                     action.completed_at = None
                 Action._check_ready_for(action, ActionStatus.OPEN)
             action.status = to_status
+            Action._check_consistency(action)
             action.save()
             return action
 
@@ -282,7 +299,84 @@ class Action(TimestampedModel, SoftDeleteModel):
 
     @staticmethod
     def get(action_id: int, values: list[str]) -> dict | None:
-        return Action.objects.filter(action_id=action_id, is_active=True).values(*values).first()
+        return Action._visible().filter(action_id=action_id).values(*values).first()
+
+    @staticmethod
+    def get_all(
+        values: list[str],
+        ordering: str | None = None,
+        filter_key: str = "",
+        filter_value: str = "",
+        search_key: str = "",
+        from_date: datetime | None = None,
+        to_date: datetime | None = None,
+        named_filters: dict | None = None,
+        due: str | None = None,
+        due_from: datetime | None = None,
+        due_to: datetime | None = None,
+    ) -> list[dict]:
+        """Active actions of active companies. `is_overdue` is computed on every row. `due` is one of overdue,
+        today, this_week and looks at open and in-progress actions only; `due_from` / `due_to` bound the due time
+        of every action (the calendar view)."""
+        actions = Action._filtered(filter_key, filter_value, search_key, from_date, to_date, named_filters, due, due_from, due_to)
+        return list(actions.order_by(*validated_ordering(Action, ordering)).values(*values))
+
+    @staticmethod
+    def count(
+        filter_key: str = "", filter_value: str = "", search_key: str = "", from_date: datetime | None = None,
+        to_date: datetime | None = None, named_filters: dict | None = None, due: str | None = None,
+        due_from: datetime | None = None, due_to: datetime | None = None,
+    ) -> dict:
+        """How many actions match the same filters as `get_all`: the total, per status, and how many are overdue."""
+        actions = Action._filtered(filter_key, filter_value, search_key, from_date, to_date, named_filters, due, due_from, due_to)
+        by_status = {status.value: 0 for status in ActionStatus}
+        by_status.update(dict(actions.order_by().values_list("status").annotate(total=Count("pk"))))
+        overdue = actions.filter(Action._overdue_condition()).count()
+        return {"total": sum(by_status.values()), "overdue": overdue, "byStatus": by_status}
+
+    @staticmethod
+    def _visible():
+        return Action.objects.filter(is_active=True, company__is_active=True).annotate(
+            is_overdue=ExpressionWrapper(Action._overdue_condition(), output_field=BooleanField())
+        )
+
+    @staticmethod
+    def _overdue_condition() -> Q:
+        return Q(status__in=ACTIVE_STATUSES, due_at__lt=timezone.now())
+
+    @staticmethod
+    def _filtered(filter_key, filter_value, search_key, from_date, to_date, named_filters, due, due_from, due_to):
+        filters = validated_filter(filter_key, filter_value, Action.FILTERABLE)
+        filters.update(validated_named_filters(named_filters, Action.FILTERABLE))
+        actions = Action._visible().filter(**filters)
+        if due:
+            actions = actions.filter(Action._due_condition(due))
+        if due_from:
+            actions = actions.filter(due_at__gte=due_from)
+        if due_to:
+            actions = actions.filter(due_at__lte=due_to)
+        if from_date:
+            actions = actions.filter(created_at__gte=from_date)
+        if to_date:
+            actions = actions.filter(created_at__lte=to_date)
+        if search_key.strip():
+            term = search_key.strip()
+            actions = actions.filter(Q(title__icontains=term) | Q(subject__icontains=term))
+        return actions
+
+    @staticmethod
+    def _due_condition(due: str) -> Q:
+        if due not in Action.DUE_FILTERS:
+            raise ValidationErrors([{"due": [f"Allowed values: {', '.join(Action.DUE_FILTERS)}"]}])
+        if due == "overdue":
+            return Action._overdue_condition()
+        today_start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+        if due == "today":
+            start, end = today_start, today_start + timedelta(days=1)
+        else:  # this_week: Monday to Sunday of the current week
+            start = today_start - timedelta(days=today_start.weekday())
+            end = start + timedelta(days=7)
+        return Q(status__in=ACTIVE_STATUSES, due_at__gte=start, due_at__lt=end)
 
     # ---- helpers ----
 
@@ -301,7 +395,28 @@ class Action(TimestampedModel, SoftDeleteModel):
         from tradepilot_apps.accounts.models import User
 
         if User.get_active(action.assigned_to_id) is None:
-            raise BusinessRuleError("An action can only be assigned to an active user")
+            raise ValidationErrors([{"assigned_to_id": ["An action can only be assigned to an active user"]}])
+
+    @staticmethod
+    def _check_related_exist(related: dict) -> None:
+        """A contact must exist and be active; a wrong id is a field error, not a server error."""
+        from tradepilot_apps.companies.models import Contact
+
+        if related.get("contact_id") is not None and Contact.get(related["contact_id"], ["company_id"]) is None:
+            raise ValidationErrors([{"contact_id": ["No active contact has this id"]}])
+
+    @staticmethod
+    def _check_consistency(action: "Action") -> None:
+        """The rules the database CHECKs also hold, said in words before the database has to refuse the row."""
+        if action.status == ActionStatus.DONE and action.outcome is None:
+            raise BusinessRuleError("A finished action needs an outcome")
+        if action.status not in (ActionStatus.DRAFT, ActionStatus.CANCELLED) and action.assigned_to_id is None:
+            raise BusinessRuleError("An open, in-progress or finished action needs someone assigned")
+        has_quotation = action.quotation_value is not None or bool((action.quotation_currency or "").strip())
+        if has_quotation and action.action_type != ActionType.SEND_QUOTATION:
+            raise BusinessRuleError("A quotation value and currency belong only to a SEND_QUOTATION action")
+        if action.quotation_value is not None and not (action.quotation_currency or "").strip():
+            raise BusinessRuleError("A quotation value needs a currency")
 
     @staticmethod
     def _check_ready_for(action: "Action", status: str) -> None:
@@ -310,7 +425,7 @@ class Action(TimestampedModel, SoftDeleteModel):
 
     @staticmethod
     def _get_active(action_id: int) -> "Action":
-        action = Action.objects.filter(action_id=action_id, is_active=True).first()
+        action = Action.objects.filter(action_id=action_id, is_active=True, company__is_active=True).first()
         if action is None:
             raise NotFoundError("Action not found")
         return action

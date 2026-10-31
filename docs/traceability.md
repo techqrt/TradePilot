@@ -164,3 +164,20 @@ Prompt Section 11 asks that migrations apply from an empty database, `makemigrat
 | The body is personal data: never in logs or the activity log | views log ids and field names; tests check both | **Built** |
 | Soft-deleted notes disappear from lists but remain for audit; notes of deactivated companies are hidden | `Note._visible` | **Built** |
 | Internal notes never appear in evidence endpoints | a test reads claims, profile, conflicts and the company with a note present | **Built** |
+
+## 9. S12 actions API (2026-10-31)
+
+| Requirement | Where | Status |
+|---|---|---|
+| Actions CRUD: `notes-actions/action/{create,update,delete,get,get_all,count}/` and `action/update_status/` | `notes_actions/{controllers,views}/action.py`, `Action.get/get_all/count` | **Built** |
+| Filters: `assigned_to` (`me` allowed), `status`, `priority`, `action_type`, `channel`, `outcome`, `company_id`, `contact_id`, `due` (`overdue`, `today`, `this_week`), `due_from` / `due_to` as ISO 8601 | `GetAllActionsSerializer`; `due` looks at open and in-progress actions, the range at every status | **Built**, boundaries tested with a frozen clock |
+| Allowed transitions only; DRAFT to OPEN needs assignee and due time; DONE needs an outcome and stamps `completed_at`; reopen needs a reason | `Action.transition` behind `update_status`; every source-target pair tested | **Built** |
+| "Log activity" creates an Action directly in DONE (one table) | `create` with `status: DONE` calls `Action.log_activity` | **Built** |
+| "Overdue" is derived, never stored | annotation on read (`isOverdue`), the `count` endpoint returns the overdue total | **Built**, no column |
+| An action is editable by its creator, its assignee, a MANAGER or an ADMIN (D2) | `Action._assert_can_change` on update, status change and delete | **Built** |
+| The contact must belong to the same company; a wrong id is a field error | `Action.check_contact_belongs_to_company`, `_check_related_exist` | **Built** |
+| Nothing is sent and no replies are tracked; an action with a message is a draft | no sending code exists; the description says so | **Built** |
+| Personal data (subject, message, outcome note) never in logs or the activity log | views log ids, types and field names; tests check both | **Built** |
+| Origin, source suggestion and creator are never set by a client | request serializers do not declare them | **Built** |
+
+**Bug found while testing S12 and fixed (in the S11 notes API too):** a note or action whose company had been deactivated could still be changed (the write went through, then the re-read failed with a 500) or deleted. `Note._get_active` and `Action._get_active` now require an active company, so those requests are a 404; regression tests cover notes and actions.

@@ -275,6 +275,19 @@ class GetNoteApiTests(NoteApiTestCase):
                 self.assertEqual(self.get("notes-note-get", **params).status_code, 400)
 
 
+class NotesOfADeactivatedCompanyTests(NoteApiTestCase):
+    """Once a company is deactivated its notes are gone for every endpoint: changing one must be a 404, not a write
+    followed by an error (found in S12, a bug in the first version of S11)."""
+
+    def test_a_note_of_a_deactivated_company_cannot_be_changed_or_deleted(self) -> None:
+        note = self.note("Elsewhere", company=self.other_company)
+        Company.remove(self.other_company.pk)
+        self.assertEqual(self.edit(note.pk, content="Changed").status_code, 404)
+        self.assertEqual(self.delete("notes-note-delete", note_id=note.pk).status_code, 404)
+        stored = Note.objects.get(pk=note.pk)
+        self.assertEqual((stored.content, stored.is_active), ("Elsewhere", True))
+
+
 class ListNotesApiTests(NoteApiTestCase):
     def test_an_empty_list_is_one_empty_page(self) -> None:
         self.assertEqual(self.get("notes-note-get-all").json()["data"], {"data": [], "presentPage": 1, "totalPage": 1, "totalCount": 0})
