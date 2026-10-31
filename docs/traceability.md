@@ -181,3 +181,21 @@ Prompt Section 11 asks that migrations apply from an empty database, `makemigrat
 | Origin, source suggestion and creator are never set by a client | request serializers do not declare them | **Built** |
 
 **Bug found while testing S12 and fixed (in the S11 notes API too):** a note or action whose company had been deactivated could still be changed (the write went through, then the re-read failed with a 500) or deleted. `Note._get_active` and `Action._get_active` now require an active company, so those requests are a 404; regression tests cover notes and actions.
+
+## 10. S13 suggestions (2026-10-31)
+
+| Requirement | Where | Status |
+|---|---|---|
+| Suggestions are created only by an internal `SuggestionIntake` behind a `SuggestionSource` interface, writing only `ActionSuggestion`; no create or update over HTTP | `notes_actions/services/{suggestion_source,suggestion_intake}.py`; the API has `get`, `get_all`, `accept`, `dismiss` only | **Built**; no real source exists yet (providers and agents are a later phase) |
+| Identity gate: `identity_confidence` null or below `IDENTITY_CONFIDENCE_THRESHOLD` (95) turns a non-gap suggestion into a `RESEARCH_GAP` ("resolve identity first"); an explicit `override_reason` keeps the original type and stores the reason | `SuggestionIntake._apply_rules`, threshold from `Configurations` | **Built**, boundary tested at 94/95 |
+| A suggestion that cannot cite evidence is stored as a `RESEARCH_GAP`; an identity override does not excuse missing evidence | same | **Built** |
+| Dedupe on `(company, dedupe_key)`: re-running does not duplicate and does not change the stored one | early return, DB unique constraint and race handler | **Built** |
+| Everything stored is `INFERRED`; never presented as confirmed buyer intent; responses are labelled "Recommendation" and carry `evidenceSourceCategoryCount` | `SuggestionUtils`, view | **Built** |
+| Low-confidence suggestions are never hidden; `min_confidence` is the user's filter; filters `company_id`, `state`, `suggestion_type`, `verification_status` | `ActionSuggestion.get_all` | **Built** |
+| Accept ("Use suggestion") creates exactly one Action in one transaction (DRAFT unless an assignee and a due time are known), sets provenance, owned by the accepting user; cannot be done twice (state check, DB OneToOne); later edits never touch the suggestion | `ActionSuggestion.accept`, `Action.create_from_suggestion` | **Built** |
+| Dismiss records who, when and why; a reason is required | `ActionSuggestion.dismiss` | **Built** |
+| No code path lets system or AI input create or modify an Action or a Note | the intake test blocks `save` on Action, Note, EvidenceClaim and ProfileField while it runs, and checks the module imports none of them | **Built** |
+| A contact from another company cannot be attached to a suggestion | `SuggestionIntake._check_contact` | **Built** |
+| Suggestion text and decision reasons never in logs or the activity log | views log ids only; tests check both | **Built** |
+
+**Bug fixed on the way (shared code):** the list serializers treated a filter value of `0` as "not sent", so `min_confidence=0` was ignored; zero is now a real value.

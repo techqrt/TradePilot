@@ -72,6 +72,11 @@ TRANSITIONS = {
 }
 # Channels that follow from the type of action.
 DEFAULT_CHANNEL = {ActionType.EMAIL: Channel.EMAIL, ActionType.CALL: Channel.CALL, ActionType.MEETING: Channel.MEETING}
+# What an accepted suggestion becomes. The type of the suggestion says what kind of follow-up it asks for.
+SUGGESTION_ACTION_TYPE = {
+    "NEXT_ACTION": ActionType.FOLLOW_UP, "OPENING_MESSAGE": ActionType.EMAIL, "APPROACH": ActionType.FOLLOW_UP,
+    "TIMING": ActionType.FOLLOW_UP, "CONTACT_TO_APPROACH": ActionType.FOLLOW_UP, "RESEARCH_GAP": ActionType.RESEARCH_GAP,
+}
 MANAGER_ROLES = ("MANAGER", "ADMIN")
 ACTIVE_STATUSES = (ActionStatus.OPEN, ActionStatus.IN_PROGRESS)
 
@@ -230,6 +235,27 @@ class Action(TimestampedModel, SoftDeleteModel):
         )
         apply_fields(action, optional, Action.UPDATABLE)
         Action._check_related_exist(optional)
+        Action._check_assignee(action)
+        Action._check_consistency(action)
+        action.save()
+        return action
+
+    @staticmethod
+    def create_from_suggestion(
+        suggestion, created_by, *, title: str | None = None, message: str | None = None, priority: str | None = None,
+        assigned_to_id: int | None = None, due_at=None,
+    ) -> "Action":
+        """What "Use suggestion" does: one action owned by the person who accepted, tied to the suggestion for good.
+        It is a DRAFT unless both an assignee and a due time are known. The only place `origin` and `source_suggestion`
+        are set; only `ActionSuggestion.accept` calls it, with a person."""
+        action = Action(
+            company_id=suggestion.company_id, contact_id=suggestion.contact_id,
+            action_type=SUGGESTION_ACTION_TYPE[suggestion.suggestion_type], title=title or suggestion.title,
+            message=message if message is not None else (suggestion.body or None),
+            priority=priority or suggestion.priority_hint or Priority.MEDIUM, assigned_to_id=assigned_to_id, due_at=due_at,
+            status=ActionStatus.OPEN if (assigned_to_id and due_at) else ActionStatus.DRAFT,
+            created_by=created_by, origin=ActionOrigin.ACCEPTED_SUGGESTION, source_suggestion=suggestion,
+        )
         Action._check_assignee(action)
         Action._check_consistency(action)
         action.save()

@@ -145,6 +145,21 @@ class FilteredListSerializerTests(SimpleTestCase):
                 result = self.validated(data)
                 self.assertEqual((result["module"], result["owner_id"]), (None, None))
 
+    def test_zero_is_a_value_and_not_a_missing_filter(self) -> None:
+        from tradepilot_apps.common.serializers.request.get_all import FilteredGetAllSerializer
+
+        class Example(FilteredGetAllSerializer):
+            filter_names = ("min_confidence", "flag")
+            min_confidence = OptionalIntegerField(min_value=0)
+            flag = serializers.BooleanField(required=False, default=None)
+
+        serializer = Example(data={"min_confidence": 0, "flag": False})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        self.assertEqual((serializer.validated_data["min_confidence"], serializer.validated_data["flag"]), (0, False))
+        blank = Example(data={"min_confidence": ""})
+        self.assertTrue(blank.is_valid())
+        self.assertIsNone(blank.validated_data["min_confidence"])
+
     def test_a_given_filter_is_kept_and_the_common_checks_still_apply(self) -> None:
         self.assertEqual(self.validated({"module": "PEOPLE", "owner_id": "4"})["owner_id"], 4)
         self.assertFalse(self.build()(data={"from_date": "02-01-26", "to_date": "01-01-26"}).is_valid())

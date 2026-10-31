@@ -55,5 +55,6 @@ class FilteredGetAllSerializer(GetAllSerializer):
     def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)
         for name in self.filter_names:
-            attrs[name] = attrs.get(name) or None
+            value = attrs.get(name)
+            attrs[name] = None if value in ("", None) else value  # 0 and False are real values, not 'not sent'
         return attrs

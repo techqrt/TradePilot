@@ -1,8 +1,12 @@
+from datetime import datetime
+
 from django.conf import settings
-from django.db import models
-from django.db.models import Q
+from django.db import models, transaction
+from django.db.models import Count, Q
 from django.utils import timezone
 
+from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError, ValidationErrors
+from tradepilot_apps.common.model_helpers import validated_filter, validated_named_filters, validated_ordering
 from tradepilot_apps.common.models import EvidenceBackedModel, Priority, TimestampedModel, VerificationStatus
 
 
@@ -83,5 +87,107 @@ class ActionSuggestion(EvidenceBackedModel, TimestampedModel):
             ),
         ]
 
+    FILTERABLE = {"company_id", "contact_id", "state", "suggestion_type", "verification_status"}
+    ACCEPT_OVERRIDES = {"assigned_to_id", "due_at", "priority", "title", "message"}
+
     def __str__(self) -> str:
         return f"Suggestion {self.pk} ({self.suggestion_type}, {self.state})"
+
+    # ---- reads: suggestions of inactive companies are never returned; low-confidence ones are never hidden ----
+
+    @staticmethod
+    def get(suggestion_id: int, values: list[str]) -> dict | None:
+        return ActionSuggestion._visible().filter(suggestion_id=suggestion_id).values(*values).first()
+
+    @staticmethod
+    def get_all(
+        values: list[str],
+        ordering: str | None = None,
+        filter_key: str = "",
+        filter_value: str = "",
+        search_key: str = "",
+        from_date: datetime | None = None,
+        to_date: datetime | None = None,
+        named_filters: dict | None = None,
+        min_confidence: int | None = None,
+    ) -> list[dict]:
+        """`min_confidence` is a filter a person chooses; without it nothing is hidden for being low-confidence."""
+        filters = validated_filter(filter_key, filter_value, ActionSuggestion.FILTERABLE)
+        filters.update(validated_named_filters(named_filters, ActionSuggestion.FILTERABLE))
+        suggestions = ActionSuggestion._visible().filter(**filters)
+        if min_confidence is not None:
+            suggestions = suggestions.filter(confidence__gte=min_confidence)
+        if from_date:
+            suggestions = suggestions.filter(generated_at__gte=from_date)
+        if to_date:
+            suggestions = suggestions.filter(generated_at__lte=to_date)
+        if search_key.strip():
+            term = search_key.strip()
+            suggestions = suggestions.filter(Q(title__icontains=term) | Q(rationale__icontains=term))
+        return list(suggestions.order_by(*validated_ordering(ActionSuggestion, ordering)).values(*values))
+
+    @staticmethod
+    def claim_ids(suggestion_id: int) -> list[int]:
+        through = ActionSuggestion.evidence_claims.through
+        return list(through.objects.filter(actionsuggestion_id=suggestion_id).order_by("evidenceclaim_id").values_list("evidenceclaim_id", flat=True))
+
+    @staticmethod
+    def _visible():
+        """Active companies only, with `evidence_claim_count` and `source_category_count` (distinct source types among the
+        linked claims) on every row."""
+        return ActionSuggestion.objects.filter(company__is_active=True).annotate(
+            evidence_claim_count=Count("evidence_claims", distinct=True),
+            source_category_count=Count("evidence_claims__source_type", distinct=True),
+        )
+
+    # ---- decisions: always a person ----
+
+    @staticmethod
+    def accept(suggestion_id: int, actor, overrides: dict | None = None):
+        """"Use suggestion": in one transaction, creates exactly one action owned by `actor` and marks the suggestion
+        ACCEPTED. A second accept (or an accept after a dismissal) is refused; the OneToOne link is the last line of defence.
+        Returns (suggestion, action)."""
+        from tradepilot_apps.notes_actions.models.action import Action
+
+        ActionSuggestion._assert_person(actor)
+        overrides = overrides or {}
+        unknown = set(overrides) - ActionSuggestion.ACCEPT_OVERRIDES
+        if unknown:
+            raise ValidationErrors([f"Unsupported override: {sorted(unknown)[0]}"])
+        with transaction.atomic():
+            suggestion = ActionSuggestion._get_undecided(suggestion_id)
+            action = Action.create_from_suggestion(suggestion, actor, **overrides)
+            suggestion.state = SuggestionState.ACCEPTED
+            suggestion.decided_by = actor
+            suggestion.decided_at = timezone.now()
+            suggestion.save()
+        return suggestion, action
+
+    @staticmethod
+    def dismiss(suggestion_id: int, actor, reason: str) -> "ActionSuggestion":
+        """Records who dismissed it and why. The reason is required."""
+        ActionSuggestion._assert_person(actor)
+        if not (reason or "").strip():
+            raise ValidationErrors([{"decision_reason": ["A reason is required to dismiss a suggestion"]}])
+        with transaction.atomic():
+            suggestion = ActionSuggestion._get_undecided(suggestion_id)
+            suggestion.state = SuggestionState.DISMISSED
+            suggestion.decided_by = actor
+            suggestion.decided_at = timezone.now()
+            suggestion.decision_reason = reason.strip()
+            suggestion.save()
+        return suggestion
+
+    @staticmethod
+    def _assert_person(actor) -> None:
+        if not (actor and actor.is_active):
+            raise ForbiddenError("Only a signed-in person can accept or dismiss a suggestion")
+
+    @staticmethod
+    def _get_undecided(suggestion_id: int) -> "ActionSuggestion":
+        suggestion = ActionSuggestion.objects.filter(pk=suggestion_id, company__is_active=True).first()
+        if suggestion is None:
+            raise NotFoundError("Suggestion not found")
+        if suggestion.state != SuggestionState.SUGGESTED:
+            raise BusinessRuleError(f"This suggestion has already been {suggestion.state.lower()}")
+        return suggestion

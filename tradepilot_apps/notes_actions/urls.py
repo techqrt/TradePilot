@@ -2,6 +2,7 @@ from django.urls import URLPattern, URLResolver, path
 
 from tradepilot_apps.notes_actions.controllers.action import ActionViewController
 from tradepilot_apps.notes_actions.controllers.note import NoteViewController
+from tradepilot_apps.notes_actions.controllers.suggestion import SuggestionViewController
 
 urlpatterns: list[URLPattern | URLResolver] = [
     path("note/create/", NoteViewController.create, name="notes-note-create"),
@@ -16,4 +17,8 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("action/get/", ActionViewController.get, name="notes-action-get"),
     path("action/get_all/", ActionViewController.get_all, name="notes-action-get-all"),
     path("action/count/", ActionViewController.count, name="notes-action-count"),
+    path("suggestion/get/", SuggestionViewController.get, name="notes-suggestion-get"),
+    path("suggestion/get_all/", SuggestionViewController.get_all, name="notes-suggestion-get-all"),
+    path("suggestion/accept/", SuggestionViewController.accept, name="notes-suggestion-accept"),
+    path("suggestion/dismiss/", SuggestionViewController.dismiss, name="notes-suggestion-dismiss"),
 ]

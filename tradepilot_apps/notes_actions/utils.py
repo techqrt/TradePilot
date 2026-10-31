@@ -58,3 +58,40 @@ class ActionUtils(ColumnMapper):
         "created_at": "createdAt",
         "updated_at": "updatedAt",
     }
+
+
+class SuggestionUtils(ColumnMapper):
+    """A suggestion is a recommendation, never confirmed buyer intent. `evidenceSourceCategoryCount` is the number of
+    distinct source types among the claims it cites (the handover wants business-model conclusions backed by at least
+    three where available). The dedupe key is internal and is not returned."""
+
+    mapped_columns_name = {
+        "suggestion_id": "suggestionId",
+        "company_id": "companyId",
+        "company__display_name": "companyName",
+        "contact_id": "contactId",
+        "contact__full_name": "contactName",
+        "suggestion_type": "suggestionType",
+        "title": "title",
+        "body": "body",
+        "rationale": "rationale",
+        "missing_information": "missingInformation",
+        "suggested_window": "suggestedWindow",
+        "priority_hint": "priorityHint",
+        "verification_status": "verificationStatus",
+        "confidence": "confidence",
+        "generated_by": "generatedBy",
+        "research_run_id": "researchRunId",
+        "generated_at": "generatedAt",
+        "state": "state",
+        "decided_by_id": "decidedById",
+        "decided_by__name": "decidedByName",
+        "decided_at": "decidedAt",
+        "decision_reason": "decisionReason",
+        "override_reason": "overrideReason",
+        "accepted_action__action_id": "acceptedActionId",
+        "evidence_claim_count": "evidenceClaimCount",
+        "source_category_count": "evidenceSourceCategoryCount",
+        "created_at": "createdAt",
+        "updated_at": "updatedAt",
+    }
