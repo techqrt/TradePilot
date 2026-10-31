@@ -149,3 +149,18 @@ Prompt Section 11 asks that migrations apply from an empty database, `makemigrat
 | History kept: a new value supersedes, a clear is recorded, nothing is deleted | `EvidenceIntake` supersession; `evidence/claim/get_all` shows every entry with its author | **Built** |
 | Edit right: the company's creator, its sales owner, a MANAGER or an ADMIN (same as S9 company edits) | `companies/access.assert_can_edit`, checked before any hint about the field or value | **Built** (my reading of the S9 owner decision; owner to confirm) |
 | The value is never logged | view logs ids and the field key only; activity log has field names | **Built**, tested |
+
+## 8. S11 notes API (2026-10-31)
+
+| Requirement | Where | Status |
+|---|---|---|
+| Notes CRUD: `notes-actions/note/{create,update,delete,get,get_all}/`, filters `company_id`, `note_type`, `verification_status`, `contact_id` | `notes_actions/{controllers,views}/note.py`, `Note.get/get_all` | **Built**; also `action_id`, `about_claim_id`, `parent_note_id`, `created_by_id`, `top_level_only` |
+| A note is `USER_PROVIDED` by default; `VERIFIED` only with a linked `VERIFIED` claim, never by a flag; `CONFLICTING` allowed and visible | `Note.create/update` (guard re-checked after the links change); a person may choose USER_PROVIDED, CONFLICTING or VERIFIED, never INFERRED or UNVERIFIED | **Built**, tested |
+| Writing a note never creates or edits a claim | claims are only linked (`evidence_claim_ids`, `about_claim_id`); a test compares the claim before and after | **Built** |
+| Threads: one level of replies | `parent_note_id`, `replyCount`, `top_level_only`; a note with replies cannot be deleted (409) | **Built** (the delete rule is my choice) |
+| Claim linking: same company, only claims the author may see | `Note._link_claims`; restricted claims and claims of deactivated companies cannot be linked | **Built** |
+| A note is editable only by its author (D2); admins included | `Note._assert_author` | **Built** |
+| A contact or action from another company cannot be attached | `Note.check_relations` (409); missing ids are field errors (400) | **Built** |
+| The body is personal data: never in logs or the activity log | views log ids and field names; tests check both | **Built** |
+| Soft-deleted notes disappear from lists but remain for audit; notes of deactivated companies are hidden | `Note._visible` | **Built** |
+| Internal notes never appear in evidence endpoints | a test reads claims, profile, conflicts and the company with a note present | **Built** |

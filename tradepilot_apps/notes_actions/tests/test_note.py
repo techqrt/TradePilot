@@ -106,9 +106,16 @@ class NoteTests(NotesActionsTestCase):
 
     def test_who_wrote_it_and_where_it_belongs_cannot_be_changed(self) -> None:
         note = self.make()
-        for column in ("company_id", "created_by_id", "parent_note_id", "verification_status", "is_active"):
+        for column in ("company_id", "created_by_id", "parent_note_id", "is_active"):
             with self.subTest(column=column), self.assertRaises(ValidationErrors):
                 Note.update(note.pk, {column: 1}, self.sales)
+
+    def test_the_status_can_change_but_verified_still_needs_a_verified_claim(self) -> None:
+        note = self.make()
+        self.assertEqual(Note.update(note.pk, {"verification_status": "CONFLICTING"}, self.sales).verification_status, "CONFLICTING")
+        with self.assertRaises(BusinessRuleError):
+            Note.update(note.pk, {"verification_status": "VERIFIED"}, self.sales)
+        self.assertEqual(Note.objects.get(pk=note.pk).verification_status, "CONFLICTING")
 
     def test_contact_and_action_can_be_cleared_but_the_body_cannot(self) -> None:
         note = self.make(contact_id=self.contact.pk)

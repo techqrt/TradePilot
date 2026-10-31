@@ -43,8 +43,9 @@ Live under `/api/v1/` (full detail in the OpenAPI schema at `/api/schema/`, Swag
 | profile (S10, S10b) | `profile/get/?company_id=`, `profile/field/{update,clear}/` (PUT; sales-owned fields only) |
 | evidence (S10) | `evidence/claim/{get,get_all}/` (read-only), `evidence/conflict/get_all/`, `evidence/conflict/resolve/` (MANAGER/ADMIN) |
 | research gaps (S10) | `research/gap/get_all/` (read-only) |
+| notes (S11) | `notes-actions/note/{create,update,delete,get,get_all}/` |
 
-Notes, actions, suggestions, the timeline and the engagement summary (Section 9.4) are still to come (S11 onward). Every endpoint needs a bearer token; responses are `{status, message, data}`, field names are camelCase, request fields are snake_case.
+Actions, suggestions, the timeline and the engagement summary (Section 9.4) are still to come (S12 onward). Every endpoint needs a bearer token; responses are `{status, message, data}`, field names are camelCase, request fields are snake_case.
 
 ## Documents
 

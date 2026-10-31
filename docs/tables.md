@@ -266,6 +266,7 @@ Columns: `note_id`, `company` FK, `contact` FK null, `action` FK null, `about_cl
 Checks: `note_content_not_empty`; `note_not_own_parent`.
 Indexes: `(company, created_at)`; `parent_note`.
 Service (S11): `VERIFIED` only when at least one linked claim is `VERIFIED`; contact and action belong to the same company; replies go one level deep; writing a note never creates or edits a claim.
+**Added in S11 (API):** `Note.get` / `get_all` return active notes of active companies with `reply_count` and `evidence_claim_count`; `create` / `update` take `evidence_claim_ids` (linked claims, replaced as a set on update) and an optional `verification_status` that is re-checked after the links change; a missing contact, action, parent or claim is a field error; `remove` is refused while the note has active replies; `verification_status` is now updatable (the VERIFIED guard still applies).
 **Built in S7** as save-time rules on the model, plus `Note.create/update/remove/get`: only the author edits or removes a note (decision D2, admins included); related contact, action, claim and parent note must belong to the same company; replies go one level deep; the body is trimmed and never empty (also a CHECK); `str(note)` never shows the body. `NoteType` lives with the model.
 
 ### `action` , Action (S)

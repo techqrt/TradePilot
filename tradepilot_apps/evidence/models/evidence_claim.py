@@ -115,7 +115,7 @@ class EvidenceClaim(TimestampedModel):
     # hidden unless the caller says it may see them ----
 
     @staticmethod
-    def _visible(include_restricted: bool):
+    def visible(include_restricted: bool):
         claims = EvidenceClaim.objects.filter(company__is_active=True)
         if not include_restricted:
             claims = claims.exclude(source__compliance_status=ComplianceStatus.RESTRICTED)
@@ -123,7 +123,7 @@ class EvidenceClaim(TimestampedModel):
 
     @staticmethod
     def get(claim_id: int, values: list[str], include_restricted: bool = False) -> dict | None:
-        return EvidenceClaim._visible(include_restricted).filter(claim_id=claim_id).values(*values).first()
+        return EvidenceClaim.visible(include_restricted).filter(claim_id=claim_id).values(*values).first()
 
     @staticmethod
     def get_all(
@@ -141,7 +141,7 @@ class EvidenceClaim(TimestampedModel):
         """`current_only` leaves out claims that a later claim superseded."""
         filters = validated_filter(filter_key, filter_value, EvidenceClaim.FILTERABLE)
         filters.update(validated_named_filters(named_filters, EvidenceClaim.FILTERABLE))
-        claims = EvidenceClaim._visible(include_restricted).filter(**filters)
+        claims = EvidenceClaim.visible(include_restricted).filter(**filters)
         if current_only:
             claims = claims.filter(superseded_by__isnull=True)
         if from_date:

@@ -1,11 +1,19 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
-from django.db.models import F, Q
+from datetime import datetime
 
-from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError
-from tradepilot_apps.common.model_helpers import apply_fields
+from django.db import models, transaction
+from django.db.models import Count, F, Q
+
+from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError, ValidationErrors
+from tradepilot_apps.common.model_helpers import (
+    apply_fields,
+    validated_filter,
+    validated_named_filters,
+    validated_ordering,
+)
 from tradepilot_apps.common.models import EvidenceBackedModel, SoftDeleteModel, TimestampedModel, VerificationStatus
+from tradepilot_apps.evidence.models import EvidenceClaim
 
 
 class NoteType(models.TextChoices):
@@ -50,7 +58,9 @@ class Note(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
     )
 
     # Who a note belongs to cannot be moved, and only the author edits it (decision D2).
-    UPDATABLE = {"content", "note_type", "contact_id", "action_id", "about_claim_id"}
+    UPDATABLE = {"content", "note_type", "contact_id", "action_id", "about_claim_id", "verification_status"}
+    FILTERABLE = {"company_id", "note_type", "verification_status", "contact_id", "action_id", "about_claim_id",
+                  "parent_note_id", "created_by_id"}
 
     class Meta(EvidenceBackedModel.Meta):
         db_table = "note"
@@ -96,34 +106,129 @@ class Note(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
     # ---- data access ----
 
     @staticmethod
-    def create(company_id: int, content: str, created_by_id: int, note_type: str = NoteType.GENERAL, **related) -> "Note":
-        """`related` may hold contact_id, action_id, about_claim_id and parent_note_id."""
+    def create(
+        company_id: int, content: str, created_by_id: int, note_type: str = NoteType.GENERAL, *,
+        evidence_claim_ids: list[int] | None = None, verification_status: str | None = None, **related,
+    ) -> "Note":
+        """`related` may hold contact_id, action_id, about_claim_id and parent_note_id. `evidence_claim_ids` are the
+        claims the note relies on; `verification_status` can only be VERIFIED when one of them is VERIFIED."""
         unknown = set(related) - {"contact_id", "action_id", "about_claim_id", "parent_note_id"}
         if unknown:
             raise BusinessRuleError(f"Unknown note field: {sorted(unknown)[0]}")
-        note = Note(company_id=company_id, content=content, created_by_id=created_by_id, note_type=note_type, **related)
-        note.save()
+        Note._check_related_exist(related)
+        with transaction.atomic():
+            note = Note(company_id=company_id, content=content, created_by_id=created_by_id, note_type=note_type, **related)
+            note.save()
+            Note._link_claims(note, evidence_claim_ids)
+            if verification_status and verification_status != note.verification_status:
+                note.verification_status = verification_status
+                note.save()  # the guard now sees the linked claims
         return note
 
     @staticmethod
-    def update(note_id: int, fields: dict, actor) -> "Note":
-        """Only the author changes a note. A key set to None clears that column (where it may be empty)."""
+    def update(note_id: int, fields: dict, actor, *, evidence_claim_ids: list[int] | None = None) -> "Note":
+        """Only the author changes a note. A key set to None clears that column (where it may be empty).
+        `evidence_claim_ids`, when given, replaces the linked claims (an empty list unlinks them all)."""
         note = Note._get_active(note_id)
         Note._assert_author(note, actor)
-        apply_fields(note, fields, Note.UPDATABLE)
-        note.save()
+        Note._check_related_exist(fields)
+        with transaction.atomic():
+            apply_fields(note, fields, Note.UPDATABLE)
+            Note._link_claims(note, evidence_claim_ids)
+            note.save()  # re-checks the relations and that VERIFIED still has a VERIFIED claim behind it
         return note
 
     @staticmethod
     def remove(note_id: int, actor) -> None:
+        """Soft delete. A note that still has replies stays: their authors are other people and only they can remove them."""
         note = Note._get_active(note_id)
         Note._assert_author(note, actor)
+        if note.replies.filter(is_active=True).exists():
+            raise BusinessRuleError("This note has replies; remove them first")
         note.is_active = False
         note.save()
 
     @staticmethod
     def get(note_id: int, values: list[str]) -> dict | None:
-        return Note.objects.filter(note_id=note_id, is_active=True).values(*values).first()
+        return Note._visible().filter(note_id=note_id).values(*values).first()
+
+    @staticmethod
+    def get_all(
+        values: list[str],
+        ordering: str | None = None,
+        filter_key: str = "",
+        filter_value: str = "",
+        search_key: str = "",
+        from_date: datetime | None = None,
+        to_date: datetime | None = None,
+        named_filters: dict | None = None,
+        top_level_only: bool = False,
+    ) -> list[dict]:
+        """Active notes of active companies. Conflicting notes are never hidden; filter on `verification_status` to find them."""
+        filters = validated_filter(filter_key, filter_value, Note.FILTERABLE)
+        filters.update(validated_named_filters(named_filters, Note.FILTERABLE))
+        notes = Note._visible().filter(**filters)
+        if top_level_only:
+            notes = notes.filter(parent_note__isnull=True)
+        if from_date:
+            notes = notes.filter(created_at__gte=from_date)
+        if to_date:
+            notes = notes.filter(created_at__lte=to_date)
+        if search_key.strip():
+            notes = notes.filter(content__icontains=search_key.strip())
+        return list(notes.order_by(*validated_ordering(Note, ordering)).values(*values))
+
+    @staticmethod
+    def claim_ids(note_id: int) -> list[int]:
+        return list(Note.evidence_claims.through.objects.filter(note_id=note_id).order_by("evidenceclaim_id").values_list("evidenceclaim_id", flat=True))
+
+    @staticmethod
+    def _visible():
+        """Active notes of active companies, with `reply_count` and `evidence_claim_count` on every row."""
+        return Note.objects.filter(is_active=True, company__is_active=True).annotate(
+            reply_count=Count("replies", filter=Q(replies__is_active=True), distinct=True),
+            evidence_claim_count=Count("evidence_claims", distinct=True),
+        )
+
+    @staticmethod
+    def _link_claims(note: "Note", claim_ids: list[int] | None) -> None:
+        """Links the claims a note relies on. They must be visible to the author and belong to the note's company.
+        Linking never changes a claim."""
+        if claim_ids is None:
+            return
+        wanted = list(dict.fromkeys(claim_ids))
+        Note._check_claims_visible(wanted, "evidence_claim_ids")
+        claims = list(EvidenceClaim.visible(include_restricted=False).filter(pk__in=wanted))
+        if any(claim.company_id != note.company_id for claim in claims):
+            raise BusinessRuleError("The claims must belong to the same company as the note")
+        note.evidence_claims.set(claims)
+
+    @staticmethod
+    def _check_claims_visible(claim_ids: list[int], field: str) -> None:
+        found = set(EvidenceClaim.visible(include_restricted=False).filter(pk__in=claim_ids).values_list("pk", flat=True))
+        if set(claim_ids) - found:
+            raise ValidationErrors([{field: ["No claim with this id is available"]}])
+
+    @staticmethod
+    def _check_related_exist(related: dict) -> None:
+        """What a note points at must exist and be active; a wrong id is a field error, not a server error."""
+        from tradepilot_apps.companies.models import Contact
+
+        problems = []
+        checks = (("contact_id", lambda pk: Contact.get(pk, ["company_id"]), "contact"),
+                  ("parent_note_id", lambda pk: Note.get(pk, ["company_id"]), "note"))
+        for field, lookup, label in checks:
+            if related.get(field) is not None and lookup(related[field]) is None:
+                problems.append({field: [f"No active {label} has this id"]})
+        if related.get("action_id") is not None:
+            from tradepilot_apps.notes_actions.models.action import Action
+
+            if Action.get(related["action_id"], ["company_id"]) is None:
+                problems.append({"action_id": ["No active action has this id"]})
+        if problems:
+            raise ValidationErrors(problems)
+        if related.get("about_claim_id") is not None:
+            Note._check_claims_visible([related["about_claim_id"]], "about_claim_id")
 
     @staticmethod
     def _assert_author(note: "Note", actor) -> None:
