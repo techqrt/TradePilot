@@ -25,6 +25,8 @@ class Constants:
     outcome_required_to_log = "Logging an activity needs an outcome (NOT_APPLICABLE when there was no touchpoint)"
     completed_at_only_when_done = "completed_at can only be sent with status DONE"
     completed_at_future = "completed_at cannot be in the future"
+    timeline_needs_scope = "Send a company_id or a contact_id: a timeline belongs to one company or one contact"
+    contact_not_in_company = "This contact does not belong to this company"
     nothing_to_update = "Provide at least one field to change"
     owner_not_found = "No active user has this id"
     contact_email_exists = "A contact with this email already exists for this company"

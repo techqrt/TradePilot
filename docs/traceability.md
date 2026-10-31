@@ -199,3 +199,16 @@ Prompt Section 11 asks that migrations apply from an empty database, `makemigrat
 | Suggestion text and decision reasons never in logs or the activity log | views log ids only; tests check both | **Built** |
 
 **Bug fixed on the way (shared code):** the list serializers treated a filter value of `0` as "not sent", so `min_confidence=0` was ignored; zero is now a real value.
+
+## 11. S14 timeline and engagement summary (2026-10-31)
+
+| Requirement | Where | Status |
+|---|---|---|
+| `timeline/get_all?company_id=&contact_id=`: merged, time-ordered notes, actions and suggestion decisions | `notes_actions/services/timeline.py`, `TimelineView` | **Built**; needs a company or a contact; also `kind`, `from_date` / `to_date`, `sort_order` |
+| `engagement/get?company_id=`: computed from manual records, never stored, returns the source row ids, tagged with the dictionary key once approved | `notes_actions/services/engagement.py` (`EngagementSummary`) | **Built**: the 20 `internal.*` DERIVED fields |
+| No endpoint can write the engagement values | GET only; profile writes for the DERIVED keys are refused (S10b); no table stores them; tests prove all three | **Built** |
+| The values change when the underlying actions and notes change | recomputed on every read; a test edits, finishes, reopens and deletes an action | **Built** |
+| Query-count checks, no N+1 | engagement: 4 queries whatever the history; timeline: 3 counts + 3 page reads whatever the history or the page; tests compare small and large histories and first and deep pages | **Built** |
+| Derived, not duplicated: engagement fields are computed from actions and notes | no column or table holds them | **Built** |
+
+Rules chosen for each engagement field (my reading of Section 9.3, owner to confirm): outreach is a DONE action with a channel; first and last contact, the attempts, and the response, sentiment and per-channel status come from those (an outcome of NOT_APPLICABLE is not a response; the sentiment is the one recorded on the same action as the response); the meeting is the OPEN, IN_PROGRESS or DONE meeting action with the latest date (held date if done, due date otherwise); requirement, objection and sample feedback are the latest note of that type; a sample counts as requested after a REQUESTED_SAMPLE outcome or a sent sample, and as sent after a DONE SEND_SAMPLE action; a quotation is sent after a DONE SEND_QUOTATION action and its value is the latest one with a value; the next follow-up is the earliest OPEN or IN_PROGRESS action with a due time (overdue ones included).

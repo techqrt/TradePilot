@@ -165,6 +165,12 @@ class FieldDefinition(TimestampedModel):
         return FieldDefinition.get(live.field_definition_id, values) if live is not None else None
 
     @staticmethod
+    def approved_keys(field_keys: list[str]) -> set[str]:
+        """Which of these keys have an APPROVED version (the dictionary tag is shown only for those)."""
+        found = FieldDefinition.objects.filter(field_key__in=field_keys, dictionary_status=DictionaryStatus.APPROVED)
+        return set(found.values_list("field_key", flat=True))
+
+    @staticmethod
     def get_all_live(values: list[str]) -> list[dict]:
         """One row per field key: the APPROVED version, or the DRAFT one while nothing is approved. Deprecated
         versions are left out. `values` must include `field_key` and `dictionary_status`."""

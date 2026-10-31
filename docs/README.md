@@ -46,8 +46,9 @@ Live under `/api/v1/` (full detail in the OpenAPI schema at `/api/schema/`, Swag
 | notes (S11) | `notes-actions/note/{create,update,delete,get,get_all}/` |
 | actions (S12) | `notes-actions/action/{create,update,delete,get,get_all,count}/`, `notes-actions/action/update_status/` |
 | suggestions (S13) | `notes-actions/suggestion/{get,get_all}/` (read-only), `notes-actions/suggestion/{accept,dismiss}/` (PUT) |
+| history (S14) | `notes-actions/timeline/get_all/`, `notes-actions/engagement/get/` (read-only, computed on every read) |
 
-The timeline and the engagement summary (Section 9.4) are still to come (S14 onward). Every endpoint needs a bearer token; responses are `{status, message, data}`, field names are camelCase, request fields are snake_case.
+Everything in the prompt's Section 9.4 now exists. Hardening (S15) and the acceptance scenario with the API contract (S16) are next. Every endpoint needs a bearer token; responses are `{status, message, data}`, field names are camelCase, request fields are snake_case.
 
 ## Documents
 
