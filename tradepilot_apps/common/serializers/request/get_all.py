@@ -11,6 +11,11 @@ DATE_INPUT_FORMAT = "%d-%m-%y"
 
 
 class GetAllSerializer(serializers.Serializer):
+    """A list endpoint with extra filters subclasses this, adds its fields and sets `dataclass_type`
+    to a `GetAll` subclass that carries them."""
+
+    dataclass_type = GetAll
+
     values = serializers.RegexField(
         VALUES_PATTERN, max_length=500, required=False, allow_blank=True, default=""
     )
@@ -33,8 +38,9 @@ class GetAllSerializer(serializers.Serializer):
         return attrs
 
     def create(self, validated_data: dict) -> GetAll:
+        validated_data = dict(validated_data)
         if validated_data.get("from_date"):
             validated_data["from_date"] = timezone.make_aware(datetime.combine(validated_data["from_date"], time.min))
         if validated_data.get("to_date"):
             validated_data["to_date"] = timezone.make_aware(datetime.combine(validated_data["to_date"], time.max))
-        return GetAll(**validated_data)
+        return self.dataclass_type(**validated_data)

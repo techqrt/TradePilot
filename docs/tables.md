@@ -55,6 +55,7 @@ Indexes: unique `jti`; `(user, revoked_at)`; `expires_at`. Revoking is a conditi
 - Shared normalizers live in `common/normalizers.py`: domain (lowercase, no scheme, credentials, port, path, query or leading `www.`), name (accents removed, lowercase, punctuation collapsed, legal suffixes kept), email, handle, country code.
 - Data-access methods (`create`, `update`, `remove`, `get`, `get_all`) exist for `Company` and `Contact`. `update` takes a dict of only the provided columns, so a key set to `None` clears a nullable column; unknown or protected columns are rejected. `get_all` accepts only column names (`values`, `ordering`, `filter_key` are whitelisted) and lists active rows only; a blank search is no search.
 - `Company.record_identity` is the only writer of `identity_confidence`; `merged_into` has no writer yet (merging is entity resolution, a later phase).
+- **Added in S9 (API):** a contact must belong to an *active* company: `Contact.create` refuses a missing or deactivated company, and `get`, `get_all`, `update` and `remove` no longer see contacts of a deactivated company (the rows are kept). `Contact.email_in_use` finds a duplicate address before the database does. `Company.get_all` and `Contact.get_all` accept `named_filters` (several equality filters at once) and sort `display_name` / `full_name` without regard to letter case (the default text order differs between SQLite and PostgreSQL).
 
 ### `company` , Company (S)
 | Column | Type | Notes |

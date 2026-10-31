@@ -9,7 +9,13 @@ from django.db.models.lookups import Exact
 from django.utils import timezone
 
 from tradepilot_apps.common.exceptions import NotFoundError, ValidationErrors
-from tradepilot_apps.common.model_helpers import apply_fields, validated_filter, validated_ordering
+from tradepilot_apps.common.model_helpers import (
+    apply_fields,
+    case_insensitive,
+    validated_filter,
+    validated_named_filters,
+    validated_ordering,
+)
 from tradepilot_apps.common.models import SoftDeleteModel, TimestampedModel
 from tradepilot_apps.common.normalizers import (
     blank_to_none,
@@ -155,9 +161,12 @@ class Company(TimestampedModel, SoftDeleteModel):
         search_key: str = "",
         from_date: datetime | None = None,
         to_date: datetime | None = None,
+        named_filters: dict | None = None,
     ) -> list[dict]:
-        """`values`, `ordering` and `filter_key` must be column names; anything else is rejected."""
+        """`values`, `ordering`, `filter_key` and the keys of `named_filters` must be column names;
+        anything else is rejected. `named_filters` are several equality filters at once (country and owner)."""
         filters = validated_filter(filter_key, filter_value, Company.FILTERABLE)
+        filters.update(validated_named_filters(named_filters, Company.FILTERABLE))
         filters.setdefault("is_active", True)
         companies = Company.objects.filter(**filters)
         if from_date:
@@ -166,7 +175,8 @@ class Company(TimestampedModel, SoftDeleteModel):
             companies = companies.filter(created_at__lte=to_date)
         if search_key.strip():  # a blank search box means no search, not "match nothing"
             companies = companies.filter(Company._search_condition(search_key)).distinct()
-        return list(companies.order_by(*validated_ordering(Company, ordering)).values(*values))
+        order = case_insensitive(validated_ordering(Company, ordering), {"display_name"})
+        return list(companies.order_by(*order).values(*values))
 
     @staticmethod
     def _search_condition(search_key: str) -> Q:

@@ -111,3 +111,13 @@ Prompt Section 11 asks that migrations apply from an empty database, `makemigrat
 **Redundant constraint, kept:** `import_batch_row_count_not_negative`. `row_count` is a `PositiveIntegerField`, whose own column check already rejects negatives, so removing the explicit constraint changes nothing and the existing test (`test_row_count_cannot_be_negative`) proves the database rule. It was left in place so the gate adds no migration; it can be dropped with a future `intake` migration.
 
 **Not verified:** PostgreSQL (none available). The first deploy to a PostgreSQL server must run `migrate` and the full suite on an empty database before the foundation is trusted there.
+
+## 5. S9 companies and contacts API (2026-10-31)
+
+| Requirement | Where | Status |
+|---|---|---|
+| Company and contact CRUD with whitelisted filters, `values=`, paging | `companies/{controllers,views,serializers,dataclasses}`, `companies/utils.py`, `common/pagination.py` | **Built**, 103 new tests |
+| Any signed-in user reads active companies and contacts (9.5) | `IsAuthenticated`; deactivated companies and their contacts are never returned | **Built** |
+| Identity confidence, merge target, creator, contact origin and verification status are never set by a client | request serializers do not declare them; tests send them and check they are ignored | **Built** |
+| Personal data never in logs | views log ids and field names only; tests check the log text and the activity log | **Built** |
+| Company delete: MANAGER or ADMIN. Contact delete: its creator, MANAGER or ADMIN | `IsManagerOrAdminRole`, `ContactView.delete_extract` | **Built** (my choice, owner to confirm) |

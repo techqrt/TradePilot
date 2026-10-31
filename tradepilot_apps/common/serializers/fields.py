@@ -8,3 +8,16 @@ class StrictChoiceField(serializers.ChoiceField):
         super().__init__(choices, **kwargs)
         allowed = ", ".join(str(value) for value in self.choices)
         self.error_messages["invalid_choice"] = '"{input}" is not a valid choice. Allowed values: ' + allowed
+
+
+class OptionalIntegerField(serializers.IntegerField):
+    """For optional filters: a blank value (`?owner_id=`) means the filter was not sent, not an error."""
+
+    def __init__(self, **kwargs) -> None:
+        kwargs.setdefault("required", False)
+        kwargs.setdefault("allow_null", True)
+        kwargs.setdefault("default", None)
+        super().__init__(**kwargs)
+
+    def run_validation(self, data=serializers.empty):
+        return None if data == "" else super().run_validation(data)

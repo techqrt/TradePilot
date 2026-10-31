@@ -30,6 +30,18 @@ python manage.py load_field_dictionary tradepilot_apps/dictionary/data/field_dic
 
 Sign in at `POST /api/v1/auth/login/`. Anyone can register with `POST /api/v1/auth/register/` (the account stays inactive until an ADMIN activates it in the admin site, action "Activate selected users"). An ADMIN creates other users with `POST /api/v1/auth/user/create/` (or in the admin site) and each user changes their own password with `PUT /api/v1/auth/user/update_password/`.  the interactive API docs are at `/api/schema/swagger-ui/` (open when `DEBUG=true`, login required otherwise).
 
+## API status
+
+Live under `/api/v1/` (full detail in the OpenAPI schema at `/api/schema/`, Swagger UI at `/api/schema/swagger-ui/`):
+
+| Area | Endpoints |
+|---|---|
+| auth (S2) | `auth/login/ refresh/ logout/ me/ register/`, `auth/user/create/`, `auth/user/update_password/` |
+| companies (S9) | `companies/company/{create,update,delete,get,get_all}/` |
+| contacts (S9) | `companies/contact/{create,update,delete,get,get_all}/` |
+
+Everything else in the prompt's Section 9.4 is still to come (S10 onward). Every endpoint needs a bearer token; responses are `{status, message, data}`, field names are camelCase, request fields are snake_case.
+
 ## Documents
 
 | File | What it holds | Status |

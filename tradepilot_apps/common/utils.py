@@ -44,9 +44,12 @@ class Utils:
         total_page: int,
         present_url: str | None,
         next_page_required: bool = True,
+        total_count: int | None = None,
     ) -> dict:
         """Wrap a page of rows with paging info. Links are skipped when there is no URL to build them from."""
         to_return: dict = {"data": final_data, "presentPage": page_num, "totalPage": total_page}
+        if total_count is not None:
+            to_return["totalCount"] = total_count
         if present_url is None or total_page <= 1:
             return to_return
         if next_page_required and page_num < total_page:

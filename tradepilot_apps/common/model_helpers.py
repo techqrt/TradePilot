@@ -1,6 +1,7 @@
 from typing import Any
 
 from django.db.models import Model
+from django.db.models.functions import Lower
 
 from tradepilot.constants import Constants
 from tradepilot_apps.common.exceptions import ValidationErrors
@@ -47,3 +48,25 @@ def validated_filter(filter_key: str, filter_value: str, allowed: set[str]) -> d
         raise ValidationErrors([f"{Constants.invalid_column}: {filter_key}"])
     lowered = filter_value.lower()
     return {filter_key: lowered == "true"} if lowered in ("true", "false") else {filter_key: filter_value}
+
+
+def validated_named_filters(named_filters: dict[str, Any] | None, allowed: set[str]) -> dict[str, Any]:
+    """Several equality filters given as {column: value}. Values keep their type; a column that is not
+    allowed is rejected, and a value of None means the client did not send that filter."""
+    problems = [f"{Constants.invalid_column}: {column}" for column in (named_filters or {}) if column not in allowed]
+    if problems:
+        raise ValidationErrors(problems)
+    return {column: value for column, value in (named_filters or {}).items() if value is not None}
+
+
+def case_insensitive(order: list[str], columns: set[str]) -> list:
+    """Sorts the given text columns without regard to letter case, so names come out alphabetical on every
+    database (the default text order depends on the database and its collation)."""
+    result: list = []
+    for item in order:
+        name = item.lstrip("-")
+        if name in columns:
+            result.append(Lower(name).desc() if item.startswith("-") else Lower(name).asc())
+        else:
+            result.append(item)
+    return result

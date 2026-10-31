@@ -33,6 +33,17 @@ class ColumnMapper:
             raise ValidationErrors([f"{Constants.invalid_column}: {api_name}"])
         return self._api_to_db[api_name]
 
+    def ordering_for(self, sort_by: str, descending: bool) -> str | None:
+        """The `order_by` column for an API name (`-column` when descending), or None to use the model's default."""
+        if not sort_by:
+            return None
+        column = self.db_column_for(sort_by)
+        return f"-{column}" if descending else column
+
+    def filter_column_for(self, filter_key: str) -> str:
+        """The database column for an API `filter_key`; blank stays blank (no filter)."""
+        return self.db_column_for(filter_key) if filter_key else ""
+
     def mapper(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         columns = self.db_columns
         return [self._map_row(row, columns) for row in rows]

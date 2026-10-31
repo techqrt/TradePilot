@@ -1,3 +1,17 @@
-from django.urls import URLPattern, URLResolver
+from django.urls import URLPattern, URLResolver, path
 
-urlpatterns: list[URLPattern | URLResolver] = []
+from tradepilot_apps.companies.controllers.company import CompanyViewController
+from tradepilot_apps.companies.controllers.contact import ContactViewController
+
+urlpatterns: list[URLPattern | URLResolver] = [
+    path("company/create/", CompanyViewController.create, name="companies-company-create"),
+    path("company/update/", CompanyViewController.update, name="companies-company-update"),
+    path("company/delete/", CompanyViewController.delete, name="companies-company-delete"),
+    path("company/get/", CompanyViewController.get, name="companies-company-get"),
+    path("company/get_all/", CompanyViewController.get_all, name="companies-company-get-all"),
+    path("contact/create/", ContactViewController.create, name="companies-contact-create"),
+    path("contact/update/", ContactViewController.update, name="companies-contact-update"),
+    path("contact/delete/", ContactViewController.delete, name="companies-contact-delete"),
+    path("contact/get/", ContactViewController.get, name="companies-contact-get"),
+    path("contact/get_all/", ContactViewController.get_all, name="companies-contact-get-all"),
+]

@@ -5,10 +5,17 @@ from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
 
-from tradepilot_apps.common.model_helpers import apply_fields, validated_filter, validated_ordering
+from tradepilot_apps.common.model_helpers import (
+    apply_fields,
+    case_insensitive,
+    validated_filter,
+    validated_named_filters,
+    validated_ordering,
+)
 from tradepilot_apps.common.exceptions import NotFoundError
 from tradepilot_apps.common.models import Channel, EvidenceBackedModel, SoftDeleteModel, TimestampedModel, VerificationStatus
 from tradepilot_apps.common.normalizers import blank_to_none, normalize_email
+from tradepilot_apps.companies.models.company import Company
 
 
 class Seniority(models.TextChoices):
@@ -120,6 +127,8 @@ class Contact(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
 
     @staticmethod
     def create(company_id: int, full_name: str, created_by_id: int, data_origin: str = DataOrigin.USER_ENTERED, **optional) -> "Contact":
+        if Company.get(company_id, ["company_id"]) is None:
+            raise NotFoundError("Company not found")
         contact = Contact(company_id=company_id, full_name=full_name, created_by_id=created_by_id, data_origin=data_origin)
         apply_fields(contact, optional, Contact.UPDATABLE)
         contact.save()
@@ -141,7 +150,7 @@ class Contact(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
 
     @staticmethod
     def get(contact_id: int, values: list[str]) -> dict | None:
-        return Contact.objects.filter(contact_id=contact_id, is_active=True).values(*values).first()
+        return Contact.objects.filter(contact_id=contact_id, is_active=True, company__is_active=True).values(*values).first()
 
     @staticmethod
     def get_all(
@@ -153,9 +162,12 @@ class Contact(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
         search_key: str = "",
         from_date: datetime | None = None,
         to_date: datetime | None = None,
+        named_filters: dict | None = None,
     ) -> list[dict]:
         filters = validated_filter(filter_key, filter_value, Contact.FILTERABLE)
+        filters.update(validated_named_filters(named_filters, Contact.FILTERABLE))
         filters.setdefault("is_active", True)
+        filters["company__is_active"] = True  # a deactivated company takes its contacts out of every list
         if company_id is not None:
             filters["company_id"] = company_id
         contacts = Contact.objects.filter(**filters)
@@ -165,11 +177,23 @@ class Contact(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
             contacts = contacts.filter(created_at__lte=to_date)
         if search_key:
             contacts = contacts.filter(full_name__icontains=search_key.strip())
-        return list(contacts.order_by(*validated_ordering(Contact, ordering)).values(*values))
+        order = case_insensitive(validated_ordering(Contact, ordering), {"full_name"})
+        return list(contacts.order_by(*order).values(*values))
+
+    @staticmethod
+    def email_in_use(company_id: int, email: str | None, exclude_id: int | None = None) -> bool:
+        """True when another active contact of this company already has the address (any letter case)."""
+        normalized = normalize_email(email)
+        if not normalized:
+            return False
+        others = Contact.objects.filter(company_id=company_id, is_active=True, email=normalized)
+        if exclude_id is not None:
+            others = others.exclude(pk=exclude_id)
+        return others.exists()
 
     @staticmethod
     def _get_active(contact_id: int) -> "Contact":
-        contact = Contact.objects.filter(contact_id=contact_id, is_active=True).first()
+        contact = Contact.objects.filter(contact_id=contact_id, is_active=True, company__is_active=True).first()
         if contact is None:
             raise NotFoundError("Contact not found")
         return contact
