@@ -18,6 +18,7 @@ class Constants:
     nothing_to_update = "Provide at least one field to change"
     owner_not_found = "No active user has this id"
     contact_email_exists = "A contact with this email already exists for this company"
+    only_creator_owner_or_manager = "Only the person who created this record, the sales owner of its company, a manager or an admin can change it"
     only_manager_or_creator = "Only the person who created this record, a manager or an admin can do this"
     provider_unavailable = "An external provider is currently unavailable"
     request_id_header = "X-Request-ID"

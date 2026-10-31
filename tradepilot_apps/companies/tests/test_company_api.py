@@ -346,10 +346,39 @@ class UpdateCompanyApiTests(CompaniesApiTestCase):
         self.assertEqual(self.put("companies-company-update", {"company_id": 999999, "display_name": "x"}).status_code, 404)
         self.assertEqual(self.update(gone, display_name="x").status_code, 404)
 
-    def test_any_signed_in_user_can_update(self) -> None:
+    def test_only_the_creator_the_sales_owner_a_manager_or_an_admin_can_update(self) -> None:
+        company = self.make_company("Acme")  # created by self.user
+        self.sign_in_as("other.sales@example.com")
+        response = self.update(company, display_name="Renamed")
+        self.assertEqual(response.status_code, 403, response.content)
+        self.assertFalse(response.json()["status"])
+        self.assertEqual(Company.objects.get(pk=company.pk).display_name, "Acme")
+        for email in ("manager@example.com", "admin@example.com", "sales@example.com"):
+            with self.subTest(email=email):
+                self.sign_in_as(email)
+                self.assertEqual(self.update(company, display_name=f"By {email}").status_code, 200)
+
+    def test_the_sales_owner_can_update_a_company_someone_else_created(self) -> None:
+        company = self.make_company("Acme", owner_id=self.other_sales.pk)
+        self.sign_in_as("other.sales@example.com")
+        self.assertEqual(self.update(company, display_name="Renamed by the owner").status_code, 200)
+
+    def test_being_removed_as_owner_ends_the_right_to_edit(self) -> None:
+        company = self.make_company("Acme", owner_id=self.other_sales.pk)
+        self.sign_in_as("other.sales@example.com")
+        self.assertEqual(self.update(company, owner_id=None).status_code, 200)
+        self.assertEqual(self.update(company, display_name="Again").status_code, 403)
+
+    def test_a_stranger_cannot_hand_a_company_to_someone_else_or_probe_owners(self) -> None:
         company = self.make_company("Acme")
         self.sign_in_as("other.sales@example.com")
-        self.assertEqual(self.update(company, display_name="Renamed").status_code, 200)
+        self.assertEqual(self.update(company, owner_id=self.other_sales.pk).status_code, 403)
+        self.assertEqual(self.update(company, owner_id=999999).status_code, 403)  # no hint whether an id exists
+        self.assertIsNone(Company.objects.get(pk=company.pk).owner_id)
+
+    def test_a_missing_company_is_a_404_for_everyone(self) -> None:
+        self.sign_in_as("other.sales@example.com")
+        self.assertEqual(self.put("companies-company-update", {"company_id": 999999, "display_name": "x"}).status_code, 404)
 
     def test_the_change_is_in_the_activity_log_by_field_name(self) -> None:
         company = self.make_company("Acme")

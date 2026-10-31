@@ -49,7 +49,7 @@ class CompanyViewController:
     @staticmethod
     @extend_schema(
         description="Change a company. Send only the fields that change: a field set to null is cleared, a field left "
-        "out is not touched. The display name cannot be cleared.",
+        "out is not touched. The display name cannot be cleared. Only the person who created the company, its sales owner, a MANAGER or an ADMIN can change it (403 otherwise).",
         request=UpdateCompanySerializer,
         responses=SwaggerPage.response(description="The updated company", response=CompanyResponseSerializer),
     )

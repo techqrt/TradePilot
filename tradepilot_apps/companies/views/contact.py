@@ -12,6 +12,7 @@ from tradepilot_apps.common.exceptions import ConflictError, ForbiddenError, Not
 from tradepilot_apps.common.pagination import paginate
 from tradepilot_apps.common.serializers.response import EnvelopeSerializer
 from tradepilot_apps.common.utils import Utils
+from tradepilot_apps.companies.access import assert_can_edit
 from tradepilot_apps.companies.dataclasses.request.create.contact import CreateContact
 from tradepilot_apps.companies.dataclasses.request.delete.contact import DeleteContact
 from tradepilot_apps.companies.dataclasses.request.get.contact import GetAllContacts, GetContact
@@ -53,9 +54,10 @@ class ContactView:
     @Common(response_handler=ContactResponseSerializer).exception_handler
     def update_extract(self, params: UpdateContact) -> Response:
         with transaction.atomic():
-            current = Contact.get(params.contact_id, ["company_id"])
+            current = Contact.get(params.contact_id, ["company_id", "created_by_id", "company__owner_id"])
             if current is None:
                 raise NotFoundError(self.data_no_match)
+            assert_can_edit(params.user_id, current["created_by_id"], current["company__owner_id"])
             if Contact.email_in_use(current["company_id"], params.fields.get("email"), exclude_id=params.contact_id):
                 raise ConflictError(Constants.contact_email_exists)
             Contact.update(params.contact_id, params.fields)

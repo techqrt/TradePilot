@@ -1,6 +1,8 @@
 """Rules added with the S9 API: contacts belong to an active company, duplicate emails are found before the
 database objects, and lists sort names without regard to letter case."""
-from tradepilot_apps.common.exceptions import NotFoundError, ValidationErrors
+from tradepilot_apps.accounts.models import User, UserRole
+from tradepilot_apps.common.exceptions import ForbiddenError, NotFoundError, ValidationErrors
+from tradepilot_apps.companies.access import assert_can_edit
 from tradepilot_apps.companies.models import Company, Contact
 from tradepilot_apps.companies.tests.base import CompaniesTestCase
 
@@ -93,3 +95,24 @@ class ListOrderAndFilterTests(CompaniesTestCase):
                 Company.get_all(VALUES, named_filters={column: 1})
         with self.assertRaises(ValidationErrors):
             Contact.get_all(["full_name"], named_filters={"created_by_id": 1})
+
+
+class EditRightTests(CompaniesTestCase):
+    """`assert_can_edit` on its own: the API also turns a deactivated user away at sign-in, this is the second layer."""
+
+    def test_who_may_edit(self) -> None:
+        other = User.objects.create_user("other@example.com", "correct-horse-battery-9", name="Other")
+        manager = User.objects.create_user("mgr@example.com", "correct-horse-battery-9", name="Mgr", role=UserRole.MANAGER)
+        for allowed in (self.sales.pk, other.pk, manager.pk, self.admin.pk):
+            with self.subTest(allowed=allowed):
+                assert_can_edit(allowed, created_by_id=self.sales.pk, owner_id=other.pk)
+        for refused in (None, 999999):
+            with self.subTest(refused=refused), self.assertRaises(ForbiddenError):
+                assert_can_edit(refused, created_by_id=self.sales.pk, owner_id=other.pk)
+        with self.assertRaises(ForbiddenError):
+            assert_can_edit(other.pk, created_by_id=self.sales.pk, owner_id=None)
+
+    def test_a_deactivated_user_loses_every_right_even_a_manager(self) -> None:
+        gone = User.objects.create_user("gone@example.com", "correct-horse-battery-9", name="Gone", role=UserRole.ADMIN, is_active=False)
+        with self.assertRaises(ForbiddenError):
+            assert_can_edit(gone.pk, created_by_id=gone.pk, owner_id=gone.pk)

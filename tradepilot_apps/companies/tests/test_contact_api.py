@@ -284,6 +284,33 @@ class UpdateContactApiTests(ContactApiTestCase):
         self.assertEqual(self.put("companies-contact-update", {"contact_id": 999999, "full_name": "x"}).status_code, 404)
         self.assertEqual(self.update(gone, full_name="x").status_code, 404)
 
+    def test_only_the_creator_the_companys_sales_owner_a_manager_or_an_admin_can_update(self) -> None:
+        contact = self.contact()  # added by self.user; the company has no owner
+        self.sign_in_as("other.sales@example.com")
+        response = self.update(contact, full_name="Renamed")
+        self.assertEqual(response.status_code, 403, response.content)
+        self.assertEqual(Contact.objects.get(pk=contact.pk).full_name, "Pat Example")
+        for email in ("manager@example.com", "admin@example.com", "sales@example.com"):
+            with self.subTest(email=email):
+                self.sign_in_as(email)
+                self.assertEqual(self.update(contact, full_name=f"By {email}").status_code, 200)
+
+    def test_the_sales_owner_of_the_company_can_update_its_contacts(self) -> None:
+        company = self.make_company("Owned", owner_id=self.other_sales.pk)
+        contact = self.make_contact(company)
+        self.sign_in_as("other.sales@example.com")
+        self.assertEqual(self.update(contact, job_title="Buyer").status_code, 200)
+
+    def test_a_stranger_learns_nothing_about_other_contacts_email_addresses(self) -> None:
+        self.contact("First", email="first@example.com")
+        second = self.contact("Second", email="second@example.com")
+        self.sign_in_as("other.sales@example.com")
+        self.assertEqual(self.update(second, email="first@example.com").status_code, 403)
+
+    def test_a_missing_contact_is_a_404_for_everyone(self) -> None:
+        self.sign_in_as("other.sales@example.com")
+        self.assertEqual(self.put("companies-contact-update", {"contact_id": 999999, "full_name": "x"}).status_code, 404)
+
     def test_the_activity_log_has_field_names_and_no_values(self) -> None:
         contact = self.contact()
         self.update(contact, email=PRIVATE_EMAIL, phone=PRIVATE_PHONE)

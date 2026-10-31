@@ -120,4 +120,5 @@ Prompt Section 11 asks that migrations apply from an empty database, `makemigrat
 | Any signed-in user reads active companies and contacts (9.5) | `IsAuthenticated`; deactivated companies and their contacts are never returned | **Built** |
 | Identity confidence, merge target, creator, contact origin and verification status are never set by a client | request serializers do not declare them; tests send them and check they are ignored | **Built** |
 | Personal data never in logs | views log ids and field names only; tests check the log text and the activity log | **Built** |
-| Company delete: MANAGER or ADMIN. Contact delete: its creator, MANAGER or ADMIN | `IsManagerOrAdminRole`, `ContactView.delete_extract` | **Built** (my choice, owner to confirm) |
+| Owner decision (2026-10-31): create by any signed-in user; **edit** a company only by its creator, its sales owner, a MANAGER or an ADMIN; edit a contact only by its creator, the sales owner of its company, a MANAGER or an ADMIN (403 before any other check, so a stranger learns nothing) | `companies/access.py::assert_can_edit` | **Built** |
+| Company delete: MANAGER or ADMIN. Contact delete: its creator, MANAGER or ADMIN | `IsManagerOrAdminRole`, `ContactView.delete_extract` | **Built** (owner confirmed 2026-10-31) |

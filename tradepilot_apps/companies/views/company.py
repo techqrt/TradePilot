@@ -11,6 +11,7 @@ from tradepilot_apps.common.exceptions import NotFoundError, ValidationErrors
 from tradepilot_apps.common.pagination import paginate
 from tradepilot_apps.common.serializers.response import EnvelopeSerializer
 from tradepilot_apps.common.utils import Utils
+from tradepilot_apps.companies.access import assert_can_edit
 from tradepilot_apps.companies.dataclasses.request.create.company import CreateCompany
 from tradepilot_apps.companies.dataclasses.request.delete.company import DeleteCompany
 from tradepilot_apps.companies.dataclasses.request.get.company import GetAllCompanies, GetCompany
@@ -48,6 +49,10 @@ class CompanyView:
 
     @Common(response_handler=CompanyResponseSerializer).exception_handler
     def update_extract(self, params: UpdateCompany) -> Response:
+        current = Company.get(params.company_id, ["created_by_id", "owner_id"])
+        if current is None:
+            raise NotFoundError(self.data_no_match)
+        assert_can_edit(params.user_id, current["created_by_id"], current["owner_id"])
         self._check_owner(params.fields.get("owner_id"))
         with transaction.atomic():
             Company.update(params.company_id, params.fields)
