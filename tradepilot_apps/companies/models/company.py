@@ -190,6 +190,11 @@ class Company(TimestampedModel, SoftDeleteModel):
         return condition
 
     @staticmethod
+    def get_active(company_id: int) -> "Company":
+        """The active company as an object, for services that take one. Raises NotFoundError."""
+        return Company._get_active(company_id)
+
+    @staticmethod
     def _get_active(company_id: int) -> "Company":
         company = Company.objects.filter(company_id=company_id, is_active=True).first()
         if company is None:

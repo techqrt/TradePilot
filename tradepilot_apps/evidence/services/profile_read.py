@@ -49,10 +49,29 @@ class ProfileRead:
         }
 
     @staticmethod
-    def _profile_rows(company_id: int) -> dict[str, dict]:
+    def field_for_company(company_id: int, field_key: str) -> dict:
+        """One field exactly as `for_company` shows it (used by the sales-field writes to answer with the new state)."""
+        company = Company.get(company_id, ["company_id", "owner__name"])
+        definition = FieldDefinition.get_by_key(field_key, DEFINITION_COLUMNS)
+        if company is None:
+            raise NotFoundError("Company not found")
+        if definition is None:
+            raise NotFoundError("Field not found")
+        rows = ProfileRead._profile_rows(company_id, field_key)
+        gaps, _ = ProfileRead._open_gaps(company_id, field_key)
+        field = ProfileRead._field(definition, rows.get(field_key), gaps.get(field_key, []))
+        if field_key == SALES_OWNER_KEY:
+            ProfileRead._serve_from_company(field, company)
+        return field
+
+    @staticmethod
+    def _profile_rows(company_id: int, field_key: str | None = None) -> dict[str, dict]:
         restricted = Q(selected_claims__source__compliance_status=ComplianceStatus.RESTRICTED)
+        profile = ProfileField.objects.filter(company_id=company_id)
+        if field_key is not None:
+            profile = profile.filter(field_definition__field_key=field_key)
         rows = (
-            ProfileField.objects.filter(company_id=company_id)
+            profile
             .annotate(claim_count=Count("selected_claims"), restricted_count=Count("selected_claims", filter=restricted))
             .values("field_definition__field_key", "value", "verification_status", "confidence", "last_verified_at",
                     "conflict_set_id", "claim_count", "restricted_count")
@@ -60,10 +79,12 @@ class ProfileRead:
         return {row["field_definition__field_key"]: row for row in rows}
 
     @staticmethod
-    def _open_gaps(company_id: int) -> tuple[dict[str, list[dict]], list[dict]]:
+    def _open_gaps(company_id: int, field_key: str | None = None) -> tuple[dict[str, list[dict]], list[dict]]:
         by_field: dict[str, list[dict]] = {}
         general: list[dict] = []
         rows = ResearchGap.objects.filter(company_id=company_id, status=GapStatus.OPEN).order_by("created_at", "gap_id")
+        if field_key is not None:
+            rows = rows.filter(field_definition__field_key=field_key)
         for gap in rows.values("gap_id", "field_definition__field_key", "reason", "description"):
             item = {"gapId": gap["gap_id"], "reason": gap["reason"], "description": gap["description"]}
             key = gap["field_definition__field_key"]

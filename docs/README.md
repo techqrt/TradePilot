@@ -40,7 +40,7 @@ Live under `/api/v1/` (full detail in the OpenAPI schema at `/api/schema/`, Swag
 | companies (S9) | `companies/company/{create,update,delete,get,get_all}/` |
 | contacts (S9) | `companies/contact/{create,update,delete,get,get_all}/` |
 | dictionary (S10) | `dictionary/field/{get,get_all}/` (read-only) |
-| profile (S10) | `profile/get/?company_id=` |
+| profile (S10, S10b) | `profile/get/?company_id=`, `profile/field/{update,clear}/` (PUT; sales-owned fields only) |
 | evidence (S10) | `evidence/claim/{get,get_all}/` (read-only), `evidence/conflict/get_all/`, `evidence/conflict/resolve/` (MANAGER/ADMIN) |
 | research gaps (S10) | `research/gap/get_all/` (read-only) |
 

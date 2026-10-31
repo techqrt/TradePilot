@@ -137,3 +137,15 @@ Prompt Section 11 asks that migrations apply from an empty database, `makemigrat
 | Research gap list (`?company_id=&status=`) | `research/{controllers,views}/gap.py` | **Built** |
 | `EvidenceIntake` and `ProfileService` exercised through tests | API tests create all data through them (`evidence/tests/api_base.py`) | **Built** |
 | Deactivated companies: their claims, conflicts and gaps are never returned | `company__is_active` in every read | **Built** |
+
+## 7. S10b sales-owned profile field writes (2026-10-31)
+
+| Requirement | Where | Status |
+|---|---|---|
+| Sales-owned fields are written by people only, manually (sales-owned fields stay manual) | `profile/field/{update,clear}/` -> `ProfileService.set_value` / `clear_value` with the signed-in person as actor; never a direct claim or profile write | **Built** |
+| One pair of endpoints serves every `SALES` field (fields are data, D6) | `evidence/{controllers,views}/profile_field.py`, by `field_key` | **Built** |
+| Researched, derived and system fields cannot be written here; Sales Owner stays `Company.owner` (L15) | 403 for any non-`SALES` field, 409 pointing to `companies/company/update` for `internal.sales_owner` | **Built** |
+| Values validated against the dictionary row; null is not a value | `validate_field_value` (400), serializer refuses null | **Built** |
+| History kept: a new value supersedes, a clear is recorded, nothing is deleted | `EvidenceIntake` supersession; `evidence/claim/get_all` shows every entry with its author | **Built** |
+| Edit right: the company's creator, its sales owner, a MANAGER or an ADMIN (same as S9 company edits) | `companies/access.assert_can_edit`, checked before any hint about the field or value | **Built** (my reading of the S9 owner decision; owner to confirm) |
+| The value is never logged | view logs ids and the field key only; activity log has field names | **Built**, tested |
