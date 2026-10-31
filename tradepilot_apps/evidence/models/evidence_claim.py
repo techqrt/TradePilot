@@ -2,8 +2,17 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
+from datetime import datetime
+
 from tradepilot_apps.common.exceptions import BusinessRuleError
-from tradepilot_apps.common.models import EvidenceScope, SourceType, TimestampedModel, VerificationStatus
+from tradepilot_apps.common.model_helpers import validated_filter, validated_named_filters, validated_ordering
+from tradepilot_apps.common.models import (
+    ComplianceStatus,
+    EvidenceScope,
+    SourceType,
+    TimestampedModel,
+    VerificationStatus,
+)
 
 # After insert only these two links may be set (a later claim supersedes this one, or puts it in a conflict).
 MUTABLE_AFTER_INSERT = ("superseded_by_id", "conflict_set_id", "updated_at")
@@ -96,8 +105,52 @@ class EvidenceClaim(TimestampedModel):
             ),
         ]
 
+    FILTERABLE = {"company_id", "field_definition__field_key", "verification_status", "conflict_set_id", "source_type",
+                  "evidence_scope", "is_ai_generated"}
+
     def __str__(self) -> str:
         return f"Claim {self.pk} ({self.verification_status})"
+
+    # ---- reads: claims of inactive companies are never returned, and claims from a RESTRICTED source are
+    # hidden unless the caller says it may see them ----
+
+    @staticmethod
+    def _visible(include_restricted: bool):
+        claims = EvidenceClaim.objects.filter(company__is_active=True)
+        if not include_restricted:
+            claims = claims.exclude(source__compliance_status=ComplianceStatus.RESTRICTED)
+        return claims
+
+    @staticmethod
+    def get(claim_id: int, values: list[str], include_restricted: bool = False) -> dict | None:
+        return EvidenceClaim._visible(include_restricted).filter(claim_id=claim_id).values(*values).first()
+
+    @staticmethod
+    def get_all(
+        values: list[str],
+        ordering: str | None = None,
+        filter_key: str = "",
+        filter_value: str = "",
+        search_key: str = "",
+        from_date: datetime | None = None,
+        to_date: datetime | None = None,
+        named_filters: dict | None = None,
+        current_only: bool = False,
+        include_restricted: bool = False,
+    ) -> list[dict]:
+        """`current_only` leaves out claims that a later claim superseded."""
+        filters = validated_filter(filter_key, filter_value, EvidenceClaim.FILTERABLE)
+        filters.update(validated_named_filters(named_filters, EvidenceClaim.FILTERABLE))
+        claims = EvidenceClaim._visible(include_restricted).filter(**filters)
+        if current_only:
+            claims = claims.filter(superseded_by__isnull=True)
+        if from_date:
+            claims = claims.filter(created_at__gte=from_date)
+        if to_date:
+            claims = claims.filter(created_at__lte=to_date)
+        if search_key.strip():
+            claims = claims.filter(supporting_evidence__icontains=search_key.strip())
+        return list(claims.order_by(*validated_ordering(EvidenceClaim, ordering)).values(*values))
 
     def save(self, *args, **kwargs) -> None:
         if self._state.adding:

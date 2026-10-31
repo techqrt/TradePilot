@@ -39,8 +39,12 @@ Live under `/api/v1/` (full detail in the OpenAPI schema at `/api/schema/`, Swag
 | auth (S2) | `auth/login/ refresh/ logout/ me/ register/`, `auth/user/create/`, `auth/user/update_password/` |
 | companies (S9) | `companies/company/{create,update,delete,get,get_all}/` |
 | contacts (S9) | `companies/contact/{create,update,delete,get,get_all}/` |
+| dictionary (S10) | `dictionary/field/{get,get_all}/` (read-only) |
+| profile (S10) | `profile/get/?company_id=` |
+| evidence (S10) | `evidence/claim/{get,get_all}/` (read-only), `evidence/conflict/get_all/`, `evidence/conflict/resolve/` (MANAGER/ADMIN) |
+| research gaps (S10) | `research/gap/get_all/` (read-only) |
 
-Everything else in the prompt's Section 9.4 is still to come (S10 onward). Every endpoint needs a bearer token; responses are `{status, message, data}`, field names are camelCase, request fields are snake_case.
+Notes, actions, suggestions, the timeline and the engagement summary (Section 9.4) are still to come (S11 onward). Every endpoint needs a bearer token; responses are `{status, message, data}`, field names are camelCase, request fields are snake_case.
 
 ## Documents
 

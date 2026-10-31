@@ -44,3 +44,16 @@ class GetAllSerializer(serializers.Serializer):
         if validated_data.get("to_date"):
             validated_data["to_date"] = timezone.make_aware(datetime.combine(validated_data["to_date"], time.max))
         return self.dataclass_type(**validated_data)
+
+
+class FilteredGetAllSerializer(GetAllSerializer):
+    """A list with extra named filters. Name them in `filter_names`: a blank value (`?module=`) then means the
+    filter was not sent, which is what a UI with empty filter boxes produces."""
+
+    filter_names: tuple[str, ...] = ()
+
+    def validate(self, attrs: dict) -> dict:
+        attrs = super().validate(attrs)
+        for name in self.filter_names:
+            attrs[name] = attrs.get(name) or None
+        return attrs

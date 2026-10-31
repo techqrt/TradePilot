@@ -4,7 +4,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError
-from tradepilot_apps.common.model_helpers import validated_filter, validated_ordering
+from tradepilot_apps.common.model_helpers import validated_filter, validated_named_filters, validated_ordering
 from tradepilot_apps.common.models import FieldModule, TimestampedModel
 
 
@@ -159,10 +159,36 @@ class FieldDefinition(TimestampedModel):
         return FieldDefinition.objects.filter(field_definition_id=field_definition_id).values(*values).first()
 
     @staticmethod
+    def get_by_key(field_key: str, values: list[str]) -> dict | None:
+        """The live version of a field (APPROVED, otherwise DRAFT)."""
+        live = FieldDefinition.get_live(field_key)
+        return FieldDefinition.get(live.field_definition_id, values) if live is not None else None
+
+    @staticmethod
+    def get_all_live(values: list[str]) -> list[dict]:
+        """One row per field key: the APPROVED version, or the DRAFT one while nothing is approved. Deprecated
+        versions are left out. `values` must include `field_key` and `dictionary_status`."""
+        rows = FieldDefinition.objects.exclude(dictionary_status=DictionaryStatus.DEPRECATED).order_by(
+            "sort_order", "field_key", "dictionary_status", "-version")  # "APPROVED" sorts before "DRAFT"
+        seen: set[str] = set()
+        live: list[dict] = []
+        for row in rows.values(*values):
+            if row["field_key"] not in seen:
+                seen.add(row["field_key"])
+                live.append(row)
+        return live
+
+    @staticmethod
     def get_all(
-        values: list[str], ordering: str | None = None, filter_key: str = "", filter_value: str = "", search_key: str = ""
+        values: list[str], ordering: str | None = None, filter_key: str = "", filter_value: str = "", search_key: str = "",
+        named_filters: dict | None = None,
     ) -> list[dict]:
-        rows = FieldDefinition.objects.filter(**validated_filter(filter_key, filter_value, FieldDefinition.FILTERABLE))
+        """Deprecated versions are listed only when asked for with a `dictionary_status` filter."""
+        filters = validated_filter(filter_key, filter_value, FieldDefinition.FILTERABLE)
+        filters.update(validated_named_filters(named_filters, FieldDefinition.FILTERABLE))
+        rows = FieldDefinition.objects.filter(**filters)
+        if "dictionary_status" not in filters:
+            rows = rows.exclude(dictionary_status=DictionaryStatus.DEPRECATED)
         if search_key.strip():
             rows = rows.filter(Q(field_key__icontains=search_key.strip()) | Q(label__icontains=search_key.strip()))
         return list(rows.order_by(*validated_ordering(FieldDefinition, ordering)).values(*values))

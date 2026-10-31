@@ -122,3 +122,18 @@ Prompt Section 11 asks that migrations apply from an empty database, `makemigrat
 | Personal data never in logs | views log ids and field names only; tests check the log text and the activity log | **Built** |
 | Owner decision (2026-10-31): create by any signed-in user; **edit** a company only by its creator, its sales owner, a MANAGER or an ADMIN; edit a contact only by its creator, the sales owner of its company, a MANAGER or an ADMIN (403 before any other check, so a stranger learns nothing) | `companies/access.py::assert_can_edit` | **Built** |
 | Company delete: MANAGER or ADMIN. Contact delete: its creator, MANAGER or ADMIN | `IsManagerOrAdminRole`, `ContactView.delete_extract` | **Built** (owner confirmed 2026-10-31) |
+
+## 6. S10 dictionary, profile, evidence, conflict and gap APIs (2026-10-31)
+
+| Requirement | Where | Status |
+|---|---|---|
+| Dictionary read API (`?module=&owner_type=&dictionary_status=`) | `dictionary/{controllers,views}/field.py` | **Built**; deprecated versions hidden unless asked for |
+| `profile/get`: every field with value, status, confidence, last verified, conflict flag, claim count and gaps; unknowns distinct | `evidence/services/profile_read.py` (4 queries whatever the number of fields) | **Built**; an unresearched field has `verificationStatus: null` |
+| Sales Owner served from `Company.owner` (lock L15) | `ProfileRead._serve_from_company` | **Built**, no profile row is ever written for it |
+| Evidence claim read API (`?company_id=&field_key=&verification_status=&conflict_set_id=`) | `evidence/{controllers,views}/claim.py` | **Built**; the evidence object plus retrieved date; raw intake text never exposed |
+| `RESTRICTED` evidence absent from default responses | `EvidenceClaim._visible`; profile withholds a value that rests only on restricted claims | **Built** (full compliance filtering is S15); `include_restricted` needs MANAGER/ADMIN |
+| Internal notes never appear in evidence endpoints | notes are a separate table, test asserts it | **Built** |
+| Conflict list; decision by MANAGER/ADMIN only, with a note, every claim stays visible | `evidence/conflict/get_all/`, `evidence/conflict/resolve/` calling `ConflictSet.resolve` / `accept_as_unresolved` | **Built** (owner decision from the S4 follow-up) |
+| Research gap list (`?company_id=&status=`) | `research/{controllers,views}/gap.py` | **Built** |
+| `EvidenceIntake` and `ProfileService` exercised through tests | API tests create all data through them (`evidence/tests/api_base.py`) | **Built** |
+| Deactivated companies: their claims, conflicts and gaps are never returned | `company__is_active` in every read | **Built** |

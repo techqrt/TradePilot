@@ -121,3 +121,47 @@ class ListSerializerExtensionTests(SimpleTestCase):
         before = serializer.validated_data["from_date"]
         serializer.create(serializer.validated_data)
         self.assertEqual(serializer.validated_data["from_date"], before)
+
+
+class FilteredListSerializerTests(SimpleTestCase):
+    def build(self):
+        from tradepilot_apps.common.serializers.request.get_all import FilteredGetAllSerializer
+
+        class Example(FilteredGetAllSerializer):
+            filter_names = ("module", "owner_id")
+            module = serializers.CharField(required=False, allow_blank=True, default=None)
+            owner_id = OptionalIntegerField(min_value=1)
+
+        return Example
+
+    def validated(self, data: dict) -> dict:
+        serializer = self.build()(data=data)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        return serializer.validated_data
+
+    def test_blank_and_missing_filters_both_mean_not_sent(self) -> None:
+        for data in ({}, {"module": "", "owner_id": ""}):
+            with self.subTest(data=data):
+                result = self.validated(data)
+                self.assertEqual((result["module"], result["owner_id"]), (None, None))
+
+    def test_a_given_filter_is_kept_and_the_common_checks_still_apply(self) -> None:
+        self.assertEqual(self.validated({"module": "PEOPLE", "owner_id": "4"})["owner_id"], 4)
+        self.assertFalse(self.build()(data={"from_date": "02-01-26", "to_date": "01-01-26"}).is_valid())
+
+
+class PageOfTests(SimpleTestCase):
+    def test_a_page_is_mapped_and_carries_the_paging_fields(self) -> None:
+        from types import SimpleNamespace
+
+        class Mapper:
+            def mapper(self, rows):
+                return [{"id": row} for row in rows]
+
+        params = SimpleNamespace(page_num=2, limit=2, present_url="http://testserver/x/?limit=2&page_num=2")
+        from tradepilot_apps.common.pagination import page_of
+
+        page = page_of([1, 2, 3, 4, 5], Mapper(), params)
+        self.assertEqual((page["data"], page["presentPage"], page["totalPage"], page["totalCount"]), ([{"id": 3}, {"id": 4}], 2, 3, 5))
+        self.assertIn("page_num=3", page["nextPageUrl"])
+        self.assertIn("page_num=1", page["previousPageUrl"])

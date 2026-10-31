@@ -1,10 +1,11 @@
 from django.conf import settings
 from django.db import models, transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from tradepilot_apps.accounts.models import UserRole
 from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError
+from tradepilot_apps.common.model_helpers import validated_filter, validated_named_filters, validated_ordering
 from tradepilot_apps.common.models import TimestampedModel
 
 # Owner decision (S4 review): sales users can see conflicts but not decide them.
@@ -63,8 +64,33 @@ class ConflictSet(TimestampedModel):
             ),
         ]
 
+    FILTERABLE = {"company_id", "status", "field_definition__field_key"}
+
     def __str__(self) -> str:
         return f"Conflict {self.pk} ({self.status})"
+
+    # ---- reads (conflicts of inactive companies are never returned; `claim_count` is added to every row) ----
+
+    @staticmethod
+    def _visible():
+        return ConflictSet.objects.filter(company__is_active=True).annotate(claim_count=Count("claims"))
+
+    @staticmethod
+    def get(conflict_id: int, values: list[str]) -> dict | None:
+        return ConflictSet._visible().filter(conflict_id=conflict_id).values(*values).first()
+
+    @staticmethod
+    def get_all(
+        values: list[str],
+        ordering: str | None = None,
+        filter_key: str = "",
+        filter_value: str = "",
+        named_filters: dict | None = None,
+    ) -> list[dict]:
+        filters = validated_filter(filter_key, filter_value, ConflictSet.FILTERABLE)
+        filters.update(validated_named_filters(named_filters, ConflictSet.FILTERABLE))
+        rows = ConflictSet._visible().filter(**filters)
+        return list(rows.order_by(*validated_ordering(ConflictSet, ordering)).values(*values))
 
     # ---- decisions: always a person, always with a note ----
 

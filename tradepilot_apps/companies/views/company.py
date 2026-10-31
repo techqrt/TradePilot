@@ -8,7 +8,7 @@ from tradepilot.constants import Constants
 from tradepilot_apps.accounts.models import User
 from tradepilot_apps.common.common import Common
 from tradepilot_apps.common.exceptions import NotFoundError, ValidationErrors
-from tradepilot_apps.common.pagination import paginate
+from tradepilot_apps.common.pagination import page_of
 from tradepilot_apps.common.serializers.response import EnvelopeSerializer
 from tradepilot_apps.common.utils import Utils
 from tradepilot_apps.companies.access import assert_can_edit
@@ -95,11 +95,10 @@ class CompanyView:
             to_date=params.to_date,
             named_filters=params.named_filters,
         )
-        page_rows, total_page, total_count = paginate(rows, params.page_num, params.limit)
-        data = Utils.add_page_parameter(
-            mapper.mapper(page_rows), params.page_num, total_page, params.present_url, total_count=total_count
+        return Response(
+            status=status.HTTP_200_OK,
+            data=Utils.success_response_data(message=self.data_get_all, data=page_of(rows, mapper, params)),
         )
-        return Response(status=status.HTTP_200_OK, data=Utils.success_response_data(message=self.data_get_all, data=data))
 
     @staticmethod
     def _row(company_id: int) -> dict:

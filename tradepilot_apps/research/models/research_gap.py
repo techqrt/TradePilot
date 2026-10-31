@@ -3,6 +3,7 @@ from django.db import models
 from django.db.models import Q
 
 from tradepilot_apps.common.exceptions import BusinessRuleError
+from tradepilot_apps.common.model_helpers import validated_filter, validated_named_filters, validated_ordering
 from tradepilot_apps.common.models import TimestampedModel
 
 
@@ -67,8 +68,27 @@ class ResearchGap(TimestampedModel):
             ),
         ]
 
+    FILTERABLE = {"company_id", "status", "reason", "field_definition__field_key"}
+
     def __str__(self) -> str:
         return f"Gap {self.pk} ({self.reason}, {self.status})"
+
+    @staticmethod
+    def get_all(
+        values: list[str],
+        ordering: str | None = None,
+        filter_key: str = "",
+        filter_value: str = "",
+        search_key: str = "",
+        named_filters: dict | None = None,
+    ) -> list[dict]:
+        """The Research Gap List. Gaps of inactive companies are never returned."""
+        filters = validated_filter(filter_key, filter_value, ResearchGap.FILTERABLE)
+        filters.update(validated_named_filters(named_filters, ResearchGap.FILTERABLE))
+        gaps = ResearchGap.objects.filter(company__is_active=True, **filters)
+        if search_key.strip():
+            gaps = gaps.filter(description__icontains=search_key.strip())
+        return list(gaps.order_by(*validated_ordering(ResearchGap, ordering)).values(*values))
 
     def check_claim_matches(self) -> None:
         """The claim that closed a gap must be about the same company, and the same field if the gap names one."""
