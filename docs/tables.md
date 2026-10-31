@@ -258,11 +258,14 @@ Always presented as a recommendation, never as buyer intent.
 
 ## notes_actions
 
+**Built in S7** (all three tables). Choices that go beyond the text below are listed under each table.
+
 ### `note` , Note (EB, S)
 Columns: `note_id`, `company` FK, `contact` FK null, `action` FK null, `about_claim` FK `evidence_claim` null, `parent_note` FK self null, `note_type` enum (`CALL`, `MEETING`, `EMAIL`, `WHATSAPP`, `REQUIREMENT`, `OBJECTION`, `SAMPLE_FEEDBACK`, `GENERAL`), `content` long, `created_by` FK users. Default `verification_status = USER_PROVIDED`.
 Checks: `note_content_not_empty`; `note_not_own_parent`.
 Indexes: `(company, created_at)`; `parent_note`.
 Service (S11): `VERIFIED` only when at least one linked claim is `VERIFIED`; contact and action belong to the same company; replies go one level deep; writing a note never creates or edits a claim.
+**Built in S7** as save-time rules on the model, plus `Note.create/update/remove/get`: only the author edits or removes a note (decision D2, admins included); related contact, action, claim and parent note must belong to the same company; replies go one level deep; the body is trimmed and never empty (also a CHECK); `str(note)` never shows the body. `NoteType` lives with the model.
 
 ### `action` , Action (S)
 Columns: `action_id`, `company` FK, `contact` FK null, `action_type` enum (`EMAIL`, `CALL`, `SEND_SAMPLE`, `SEND_CATALOGUE`, `SEND_QUOTATION`, `MEETING`, `FOLLOW_UP`, `RESEARCH_GAP`, `OTHER`), `channel` enum null (`Channel`), `title` text, `subject` text null, `message` long null, `status` enum (`DRAFT`, `OPEN`, `IN_PROGRESS`, `DONE`, `CANCELLED`), `priority` enum (`Priority`), `due_at` datetime null, `assigned_to` FK users **null** (**lock L5**), `outcome` enum null (`NO_RESPONSE`, `INTERESTED`, `REQUESTED_PRICING`, `REQUESTED_SAMPLE`, `REQUIREMENT_RECEIVED`, `MEETING_BOOKED`, `NOT_INTERESTED`, `OTHER`, `NOT_APPLICABLE`), `response_sentiment` enum null (`POSITIVE`, `NEUTRAL`, `NEGATIVE`), `outcome_note` long null, `quotation_value` decimal(14,2) null, `quotation_currency` char(3) null, `completed_at` null, `origin` enum (`MANUAL`, `ACCEPTED_SUGGESTION`), `source_suggestion` OneToOne `action_suggestion` null, `created_by` FK users.
@@ -275,12 +278,14 @@ Checks:
 - `action_origin_matches_suggestion`: `(origin = 'ACCEPTED_SUGGESTION') = (source_suggestion IS NOT NULL)`.
 Indexes: `(assigned_to, status, due_at)`; `(company, status)`.
 Service (S12): the transition table (`DRAFT`→`OPEN`/`CANCELLED`, `OPEN`→`IN_PROGRESS`/`DONE`/`CANCELLED`, `IN_PROGRESS`→`DONE`/`CANCELLED`, `DONE`/`CANCELLED`→`OPEN` with a reason in `outcome_note`, which clears `completed_at`); "Log activity" creates a `DONE` action directly; contact belongs to the same company; "overdue" is derived, never stored. Nothing here sends or tracks a real message.
+**Built in S7** (the transition table and log-activity are model methods now, ahead of the S12 endpoints): `Action.create` (DRAFT or OPEN only), `update`, `transition`, `log_activity`, `remove`, `get`. Who may change an action is the creator, the assignee, or a MANAGER/ADMIN (decision D2). The status moves only through `transition`; scheduling needs an assignee and a due time; DONE needs an outcome and stamps `completed_at`; reopening needs a reason in `outcome_note`, the completion time is cleared, and the outcome stays as history. Only an active user can be assigned. `channel` defaults from the type for EMAIL, CALL and MEETING. `is_overdue` is a property. Beyond the spec: `action_quotation_not_negative` and `action_currency_is_three_letters` checks.
 
 ### `action_suggestion` , ActionSuggestion (EB)
 Columns: `suggestion_id`, `company` FK, `contact` FK null, `suggestion_type` enum (`NEXT_ACTION`, `OPENING_MESSAGE`, `APPROACH`, `TIMING`, `CONTACT_TO_APPROACH`, `RESEARCH_GAP`), `title` text, `body` long, `rationale` long, `missing_information` long (blank allowed), `suggested_window` text null, `priority_hint` enum null (`Priority`), `generated_by` text, `research_run` FK null, `dedupe_key` text, `generated_at` datetime, `state` enum (`SUGGESTED`, `ACCEPTED`, `DISMISSED`), `decided_by` FK users null, `decided_at` null, `decision_reason` long null. Default `verification_status = INFERRED`. `confidence` comes from `EvidenceBackedModel`.
 Constraints: unique `(company, dedupe_key)`; `action_suggestion_rationale_required` (`rationale <> ''`); `action_suggestion_gap_needs_missing_info` (`suggestion_type <> 'RESEARCH_GAP' OR missing_information <> ''`); `action_suggestion_decided_has_decider` (`state = 'SUGGESTED' OR (decided_by IS NOT NULL AND decided_at IS NOT NULL)`); `action_suggestion_dismissed_has_reason` (`state <> 'DISMISSED' OR decision_reason <> ''`); `action_suggestion_undecided_is_blank` (`state <> 'SUGGESTED' OR (decided_by IS NULL AND decided_at IS NULL)`).
 Index: `(company, state)`.
-Service (S13): created only by `SuggestionIntake`, which writes only this table; the identity gate converts non-gap suggestions to `RESEARCH_GAP` below the threshold unless an `override_reason` is stored; a suggestion that cannot cite evidence is stored as `RESEARCH_GAP`; `accept` creates exactly one action (the OneToOne makes a second accept fail in the database). The `override_reason` needs a column: **lock L12** adds `override_reason` long null to this table.
+Service (S13): created only by `SuggestionIntake`, which writes only this table; the identity gate converts non-gap suggestions to `RESEARCH_GAP` below the threshold unless an `override_reason` is stored; a suggestion that cannot cite evidence is stored as `RESEARCH_GAP`; `accept` creates exactly one action (the OneToOne makes a second accept fail in the database).
+**Built in S7: the table and every constraint only.** `accept`, `dismiss` and `SuggestionIntake` are S13 (they need decisions of their own, such as how a suggestion type maps to an action type), so they are not built. The index is named `action_sugg_company_state` (30-character limit). The `override_reason` needs a column: **lock L12** adds `override_reason` long null to this table.
 
 ---
 
@@ -304,7 +309,10 @@ Same shape; `archive_log` receives rows moved by a later archival job.
 | created_at, updated_at | datetime | renamed from PMS `created_on`. On `activity_log` they are automatic. `archive_log` stores copies of the source row's values, so its two fields are plain (no auto-set) and the archival job fills them |
 
 Index: `(model, created_at)`; `(user, created_at)`. Ordering: newest first.
-Registered for every business model through the PMS `ready()` loop with unique `dispatch_uid`s. Unlike PMS, `details` stores changed field **names** and the row id, never old or new values for `note.content`, `contact.email`, `contact.phone`, `contact.full_name`, `intake_record.raw_text` or `action.message`.
+**Built in S7.** Registered for every business model through the PMS `ready()` loop with unique `dispatch_uid`s. Unlike PMS, `details` stores changed field **names** and the row id, never old or new values for `note.content`, `contact.email`, `contact.phone`, `contact.full_name`, `intake_record.raw_text` or `action.message`.
+
+**How the activity log works (S7).** `ActivityRequestMiddleware` keeps the current request for the length of the request; the user is read only when a row is written, because token authentication happens inside the view. Model signals write one entry per create (the names of the fields that hold a value), per update (the names of the changed fields, found by comparing with the stored row; `updated_at` and `last_login` are ignored, and a save that changes nothing writes nothing), per delete (the id only) and per change to a many-to-many link (the field name, for example `evidence_claims`). The IP address is `REMOTE_ADDR`, never `X-Forwarded-For` (lock L19). The write is in its own savepoint and a failure is logged and never stops the change.
+**Known limits:** nothing is logged outside a web request (management commands, future background jobs); `QuerySet.update()` and `bulk_create()` send no signals, so code that needs an entry must save rows one by one (the admin "activate users" action now does); a link made from the claim's side of a many-to-many is not logged; `IssuedRefreshToken` is excluded on purpose. `ArchiveLog` exists but no archival job moves rows yet.
 
 ---
 

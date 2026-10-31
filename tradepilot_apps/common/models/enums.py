@@ -124,6 +124,14 @@ class QueryOutcome(models.TextChoices):
     ERROR = "ERROR"
 
 
+class Priority(models.TextChoices):
+    """Shared by actions and suggestion hints. A hint, never a computed score."""
+
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+
+
 class Channel(models.TextChoices):
     EMAIL = "EMAIL"
     CALL = "CALL"

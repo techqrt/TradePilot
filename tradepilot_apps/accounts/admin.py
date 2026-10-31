@@ -1,7 +1,6 @@
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm
-from django.utils import timezone
 
 from tradepilot_apps.accounts.models import IssuedRefreshToken, User
 
@@ -42,8 +41,12 @@ class UserAdmin(BaseUserAdmin):
 
     @admin.action(description="Activate selected users (approve registrations)")
     def activate_users(self, request, queryset) -> None:
-        # update() skips updated_at, so it is set here (design lock L16).
-        count = queryset.filter(is_active=False).update(is_active=True, updated_at=timezone.now())
+        # One save per user, not update(): saves reach the activity log, and an approval should be on record.
+        count = 0
+        for user in queryset.filter(is_active=False):
+            user.is_active = True
+            user.save(update_fields=["is_active", "updated_at"])
+            count += 1
         self.message_user(request, f"{count} user(s) activated.", messages.SUCCESS)
 
 

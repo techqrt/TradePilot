@@ -38,13 +38,13 @@ Design lock (slice S1). Sources compared: the scope brief (SCOPE), the handover 
 | Compare against Tanshu products and capabilities | SCOPE, UI | `tanshu_capability` (starts empty) | S6 | **Built** (model); Tanshu Setup UI Later |
 | Who, what, why, whom, when, how, next action, opening message | HANDOVER 9, 14 | `action_suggestion` types; `business_event` for timing | S6, S13 | Designed |
 | Business events and buying triggers | HANDOVER 8 module 12 | `business_event` | S6 | **Built** (model) |
-| Internal history distinct from public research | HANDOVER 8 module 14 | `notes_actions` never writes claims; `engagement/get` | S7, S11 to S14 | Designed |
-| Follow-up list, log activity, draft vs schedule, outcome, owner, priority, channel, timeline | UI | `action`, `timeline/get_all` | S7, S12, S14 | Designed |
+| Internal history distinct from public research | HANDOVER 8 module 14 | `notes_actions` never writes claims; `engagement/get` | S7, S11 to S14 | Tables and rules **Built** (S7); `engagement/get` Designed |
+| Follow-up list, log activity, draft vs schedule, outcome, owner, priority, channel, timeline | UI | `action`, `timeline/get_all` | S7, S12, S14 | `action` model, transitions and log-activity **Built** (S7); endpoints Designed |
 | Buying role, influence, LinkedIn, preferred channel | UI | `contact` | S3, S9 | **Built (model)**; API in S9 |
 | Team-owned engagement and pipeline fields | UI | CSV: 36 `DERIVED`, 10 `SALES` | S4, S14 | Designed |
 | Structured, CRM-ready output with evidence, confidence, status, conflicts, gaps | SCOPE | `profile/get` | S10 | Designed |
 | Dashboard fields | HANDOVER 14, SCOPE | section 2 below | Later | Designed; aggregation Later |
-| Respect API terms, licensing, privacy, access | SCOPE | `source.compliance_status`, `provider_config`, `contact.do_not_contact`, activity-log value redaction (L14) | S3, S7, S15 | Designed; access model **Open** (S-13) |
+| Respect API terms, licensing, privacy, access | SCOPE | `source.compliance_status`, `provider_config`, `contact.do_not_contact`, activity-log value redaction (L14) | S3, S7, S15 | Activity log **Built** (S7); access model **Open** (S-13) |
 | Do not invent facts; fixtures synthetic | SCOPE | tests use `Example Co`, `example.com` | all | In force |
 | No CRM write-back, no automated outreach | SCOPE | not built; actions are drafts | none | Out of scope |
 | Park Life Designs acceptance scenario | SCOPE QA | S16 | S16 | Planned |
