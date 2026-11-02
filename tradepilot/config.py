@@ -51,8 +51,9 @@ class Configurations:
     db_port: str
     jwt_access_minutes: int
     jwt_refresh_days: int
-    llm_provider: str
-    llm_api_key: Secret
+    gemini_api_key: Secret
+    gemini_model: str
+    gemini_timeout_seconds: int
     apollo_api_key: Secret
     gleif_base_url: str
     identity_confidence_threshold: int
@@ -81,8 +82,9 @@ class Configurations:
             **loader.database(),
             jwt_access_minutes=loader.integer("JWT_ACCESS_MINUTES", default=30, minimum=15, maximum=60),
             jwt_refresh_days=loader.integer("JWT_REFRESH_DAYS", default=7, minimum=1, maximum=30),
-            llm_provider=loader.optional("LLM_PROVIDER", default=""),
-            llm_api_key=Secret(loader.optional("LLM_API_KEY", default="")),
+            gemini_api_key=Secret(loader.optional("GEMINI_API_KEY", default="")),
+            gemini_model=loader.optional("GEMINI_MODEL", default=""),
+            gemini_timeout_seconds=loader.integer("GEMINI_TIMEOUT_SECONDS", default=60, minimum=5, maximum=300),
             apollo_api_key=Secret(loader.optional("APOLLO_API_KEY", default="")),
             gleif_base_url=loader.optional("GLEIF_BASE_URL", default=""),
             identity_confidence_threshold=loader.integer(

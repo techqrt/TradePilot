@@ -105,13 +105,13 @@ class ConfigurationsTests(SimpleTestCase):
         self.assertEqual(build(MAX_SOURCE_QUERIES_PER_RUN="25").max_source_queries_per_run, 25)
 
     def test_secrets_never_appear_in_repr_or_str(self) -> None:
-        values = build(LLM_API_KEY="llm-example-value", APOLLO_API_KEY="apollo-example-value")
+        values = build(GEMINI_API_KEY="gemini-example-value", APOLLO_API_KEY="apollo-example-value")
         text = repr(build(DB_ENGINE="postgresql")) + repr(values) + str(values.secret_key) + str(values.db_password)
-        for hidden in (LONG_KEY, "example-password-value", "llm-example-value", "apollo-example-value"):
+        for hidden in (LONG_KEY, "example-password-value", "gemini-example-value", "apollo-example-value"):
             self.assertNotIn(hidden, text)
-        self.assertEqual(values.llm_api_key.reveal(), "llm-example-value")
+        self.assertEqual(values.gemini_api_key.reveal(), "gemini-example-value")
 
     def test_secret_truthiness_reflects_whether_a_value_exists(self) -> None:
         self.assertFalse(Secret(""))
         self.assertTrue(Secret("x"))
-        self.assertFalse(build().llm_api_key)
+        self.assertFalse(build().gemini_api_key)
