@@ -176,10 +176,15 @@ Raw input is preserved untouched. Upload type and size validation happens at the
 **Partly built in S4**: `research_run` and `research_question` (claims point at them), with all their checks. `source_query`, `research_gap`, `provider_config` and `provider_call_log` were built in S5 (notes under each table).
 
 ### `research_run` , ResearchRun
-Columns: `run_id`, `company` FK, `objective` long, `status` enum (`PLANNED`, `RUNNING`, `STOPPED_THRESHOLDS_MET`, `STOPPED_BUDGET`, `STOPPED_NO_PROGRESS`, `FAILED`, `CANCELLED`), `stop_reason` text null, `identity_confidence_at_start` smallint null, `identity_confidence_at_end` smallint null, `max_source_queries` int, `queries_used` int default 0, `requested_by` FK users, `started_at` null, `finished_at` null.
+Columns: `run_id`, `company` FK, `objective` long, `lane` enum (`INTERACTIVE`, `BULK`; added in R2, picks the queue), `status` enum (`PLANNED`, `RUNNING`, `STOPPED_THRESHOLDS_MET`, `STOPPED_BUDGET`, `STOPPED_NO_PROGRESS`, `FAILED`, `CANCELLED`), `stop_reason` text null, `identity_confidence_at_start` smallint null, `identity_confidence_at_end` smallint null, `max_source_queries` int, `queries_used` int default 0, `requested_by` FK users, `started_at` null, `finished_at` null.
 Checks: `research_run_budget_positive` (`max_source_queries >= 1`); `research_run_within_budget` (`queries_used >= 0 AND queries_used <= max_source_queries`, the stored "no indefinite search" rule); `research_run_finish_after_start`; `research_run_stopped_has_finish` (status in the stopped, failed or cancelled set implies `finished_at` set); confidence columns 0..100 or null.
 Indexes: `(company, created_at)`; `status`.
-`max_source_queries` has no default: it comes from `MAX_SOURCE_QUERIES_PER_RUN`, which is undefined in the brief. A run cannot be created until that is set (**sign-off S-12**).
+R2 added the partial unique `research_run_one_active_per_company` (one run with status `PLANNED` or `RUNNING` per company, so a company is never researched twice at once). `max_source_queries` has no default in the table: it comes from `MAX_SOURCE_QUERIES_PER_RUN` (owner decision: 20).
+
+### `research_step` , ResearchStep
+Built in R2. The item the queue carries: one unit of work in a run. Columns: `step_id`, `run` FK, `agent_type` enum (`AgentType`), `position` smallint (1, 2, ...), `status` enum (`PENDING`, `READY`, `RUNNING`, `DONE`, `FAILED`, `SKIPPED`), `attempts` smallint, `enqueued_at` null, `locked_until` null (the lease), `started_at` null, `finished_at` null, `queries_used` int, `added_evidence` bool, `failure_code` text (a short code such as `UNAVAILABLE`, never provider text).
+Checks: `research_step_unique_position` (unique `(run, position)`), `position >= 1`, `research_step_running_has_lease`, `research_step_finished_has_time` (DONE, FAILED, SKIPPED have `finished_at`), `research_step_finish_after_start`. Indexes: `(status, locked_until)`; `(status, enqueued_at)`.
+Steps of a run go one after another; a worker claims a READY step with a conditional update (see [research-queue.md](research-queue.md)).
 
 ### `research_question` , ResearchQuestion
 Columns: `question_id`, `run` FK, `parent` FK self null, `text` long, `agent_type` enum (`AgentType`), M2M `target_fields` to `field_definition`, `status` enum (`PENDING`, `ANSWERED`, `UNANSWERED`, `SKIPPED`), `answer_confidence` smallint null, `sort_order` int.

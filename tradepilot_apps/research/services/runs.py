@@ -1,0 +1,126 @@
+import logging
+from datetime import datetime, timezone as dt_timezone
+
+from django.db import IntegrityError, transaction
+from django.db.models import F
+from django.utils import timezone
+
+from tradepilot.config import configurations
+from tradepilot_apps.companies.models import Company
+from tradepilot_apps.research.models import (
+    ACTIVE_STATUSES,
+    ResearchRun,
+    ResearchStep,
+    RunLane,
+    RunStatus,
+    StepStatus,
+)
+from tradepilot_apps.research.services.handlers import planned_agents
+from tradepilot_apps.research.services.queue import enqueue_step
+
+logger = logging.getLogger(__name__)
+
+NO_PROGRESS_AFTER = 2  # steps in a row that add no evidence end the run
+
+
+class ResearchRuns:
+    """Creating, advancing, finishing and cancelling runs. Every state change is a conditional update ('only if it is still
+    in the state I read'), so two workers or a worker and the sweeper can never both win."""
+
+    @staticmethod
+    def start(company_id: int, requested_by_id: int, lane: str = RunLane.INTERACTIVE) -> ResearchRun | None:
+        """One run for a company, or None when it must not run: the company is gone, a daily cap is reached, or there is
+        nothing to do. Asking again while a run is active returns that run. Never raises for those cases."""
+        if not Company.objects.filter(pk=company_id, is_active=True).exists():
+            return None
+        existing = ResearchRun.objects.filter(company_id=company_id, status__in=ACTIVE_STATUSES).first()
+        if existing is not None:
+            return existing
+        if ResearchRuns._over_daily_cap(requested_by_id):
+            return None
+        agents = planned_agents()
+        if not agents:
+            logger.info("No research run started for company_id=%s: no research steps exist yet", company_id)
+            return None
+        try:
+            with transaction.atomic():
+                run = ResearchRun.objects.create(
+                    company_id=company_id, objective="First research pass on a new company", lane=lane,
+                    max_source_queries=configurations.max_source_queries_per_run, requested_by_id=requested_by_id,
+                )
+                ResearchStep.objects.bulk_create(
+                    [ResearchStep(run=run, agent_type=agent, position=index) for index, agent in enumerate(agents, start=1)]
+                )
+        except IntegrityError:  # another request started a run for this company a moment earlier
+            return ResearchRun.objects.filter(company_id=company_id, status__in=ACTIVE_STATUSES).first()
+        logger.info("Research run started: run_id=%s company_id=%s steps=%s lane=%s", run.run_id, company_id, len(agents), lane)
+        ResearchRuns.advance(run.run_id)
+        return run
+
+    @staticmethod
+    def _over_daily_cap(user_id: int) -> bool:
+        now = timezone.now()
+        midnight = datetime(now.year, now.month, now.day, tzinfo=dt_timezone.utc)
+        today = ResearchRun.objects.filter(created_at__gte=midnight)
+        if today.count() >= configurations.research_max_runs_per_day:
+            logger.warning("Daily research cap reached for everyone; no run started")
+            return True
+        if today.filter(requested_by_id=user_id).count() >= configurations.research_max_runs_per_user_per_day:
+            logger.warning("Daily research cap reached for user_id=%s; no run started", user_id)
+            return True
+        return False
+
+    @staticmethod
+    def advance(run_id: int) -> None:
+        """Decides what comes next: end the run (budget spent, nothing left, no progress) or make the next step READY and
+        send it. Safe to call again at any time; it does nothing while a step is READY or RUNNING."""
+        run = ResearchRun.objects.filter(pk=run_id).first()
+        if run is None or run.status not in ACTIVE_STATUSES:
+            return
+        steps = list(run.steps.order_by("position"))
+        if any(step.status in (StepStatus.READY, StepStatus.RUNNING) for step in steps):
+            return
+        if run.queries_used >= run.max_source_queries and any(step.status == StepStatus.PENDING for step in steps):
+            ResearchRuns.finish(run_id, RunStatus.STOPPED_BUDGET, "the run used all of its provider calls")
+            return
+        done = [step for step in steps if step.status == StepStatus.DONE]
+        recent = done[-NO_PROGRESS_AFTER:]
+        if len(recent) == NO_PROGRESS_AFTER and not any(step.added_evidence for step in recent):
+            ResearchRuns.finish(run_id, RunStatus.STOPPED_NO_PROGRESS, "no new evidence in the last two steps")
+            return
+        following = next((step for step in steps if step.status == StepStatus.PENDING), None)
+        if following is None:
+            ResearchRuns.finish(run_id, RunStatus.STOPPED_THRESHOLDS_MET, "all planned steps finished")
+            return
+        made_ready = ResearchStep.objects.filter(pk=following.pk, status=StepStatus.PENDING).update(
+            status=StepStatus.READY, updated_at=timezone.now()
+        )
+        if made_ready:
+            enqueue_step(following, run.lane)
+
+    @staticmethod
+    def finish(run_id: int, status: str, reason: str) -> bool:
+        """Ends an active run once. Steps that never started are SKIPPED. Returns False if it had already ended."""
+        now = timezone.now()
+        confidence = Company.objects.filter(research_runs__pk=run_id).values_list("identity_confidence", flat=True).first()
+        changed = ResearchRun.objects.filter(pk=run_id, status__in=ACTIVE_STATUSES).update(
+            status=status, stop_reason=reason[:255], finished_at=now, updated_at=now, identity_confidence_at_end=confidence,
+        )
+        if changed:
+            ResearchStep.objects.filter(run_id=run_id, status__in=(StepStatus.PENDING, StepStatus.READY)).update(
+                status=StepStatus.SKIPPED, finished_at=now, updated_at=now
+            )
+            logger.info("Research run ended: run_id=%s status=%s", run_id, status)
+        return bool(changed)
+
+    @staticmethod
+    def cancel(run_id: int) -> bool:
+        return ResearchRuns.finish(run_id, RunStatus.CANCELLED, "cancelled by a person")
+
+    @staticmethod
+    def spend_one_query(run_id: int) -> bool:
+        """Takes one call from the run's budget. False when none is left. One conditional update: two workers cannot
+        spend the same last call, and the database check 'queries_used <= max' is the last line of defence."""
+        return bool(ResearchRun.objects.filter(pk=run_id, queries_used__lt=F("max_source_queries")).update(
+            queries_used=F("queries_used") + 1, updated_at=timezone.now()
+        ))

@@ -62,7 +62,10 @@ class ResearchQuestionTests(EvidenceTestCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         cls.first_run = ResearchRun.objects.create(company=cls.company, objective="o", max_source_queries=5, requested_by=cls.sales)
-        cls.other_run = ResearchRun.objects.create(company=cls.company, objective="o2", max_source_queries=5, requested_by=cls.sales)
+        # An earlier run that already ended: a company has at most one active run (R2).
+        cls.other_run = ResearchRun.objects.create(
+            company=cls.company, objective="o2", max_source_queries=5, requested_by=cls.sales, status="CANCELLED", finished_at=datetime.now(timezone.utc)
+        )
 
     def make(self, **fields) -> ResearchQuestion:
         return ResearchQuestion.objects.create(**{"run": self.first_run, "text": "Is it a retailer?", "agent_type": "BUSINESS_MODEL", **fields})

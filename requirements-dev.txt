@@ -1,0 +1,5 @@
+# Development and test only. Production installs requirements.txt alone.
+-r requirements.txt
+# An in-memory stand-in for Redis so the Redis code can be tested without a Redis server.
+fakeredis==2.40.0
+sortedcontainers==2.4.0

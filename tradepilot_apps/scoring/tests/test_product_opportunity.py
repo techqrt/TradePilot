@@ -1,5 +1,6 @@
-from django.db import IntegrityError, transaction
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from tradepilot_apps.common.exceptions import BusinessRuleError
 from tradepilot_apps.companies.models import Company
@@ -14,7 +15,10 @@ class ProductOpportunityTests(ScoringTestCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         cls.run_ = ResearchRun.objects.create(company=cls.company, objective="o", max_source_queries=3, requested_by=cls.sales)
-        cls.other_run = ResearchRun.objects.create(company=cls.company, objective="o2", max_source_queries=3, requested_by=cls.sales)
+        # An earlier run that already ended: a company has at most one active run (R2).
+        cls.other_run = ResearchRun.objects.create(
+            company=cls.company, objective="o2", max_source_queries=3, requested_by=cls.sales, status="CANCELLED", finished_at=timezone.now()
+        )
 
     def make(self, **fields) -> ProductOpportunity:
         return ProductOpportunity.objects.create(**{

@@ -59,6 +59,7 @@ Everything in the prompt's Section 9.4 now exists. Hardening (S15) and the accep
 | [data-dictionary.md](data-dictionary.md) | How the profile fields work, the draft dictionary, design locks L1 to L15, sign-offs S-1 to S-14 | S1 design lock, checked again in S8 |
 | [traceability.md](traceability.md) | Requirement to table to build slice, with status | S1, updated every slice |
 | [hardening.md](hardening.md) | S15 review: findings and fixes, the guards that pin the access model, the Section 7 checklist item by item | S15 |
+| [research-queue.md](research-queue.md) | The research queue (Celery and Redis): lifecycle, guarantees, how to run it in development and production, settings, how to add a step, what is not verified | R2 |
 | [research-provider.md](research-provider.md) | Gemini model decision, prices and limits, what the provider layer does and does not do, how to run the first real check | R1 |
 | [api-contract.md](api-contract.md) | Conventions, access model, status vocabulary, screen-to-endpoint map, and the generated reference of every endpoint, field, enum, filter and error shape (`python manage.py export_api_contract` refreshes it; a test fails when it is stale) | S16 |
 

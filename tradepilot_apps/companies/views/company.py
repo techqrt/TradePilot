@@ -20,6 +20,7 @@ from tradepilot_apps.companies.models import Company
 from tradepilot_apps.companies.serializers.response.get.company import CompanyResponseSerializer
 from tradepilot_apps.companies.serializers.response.get_all.company import CompanyListResponseSerializer
 from tradepilot_apps.companies.utils import CompanyUtils
+from tradepilot_apps.research.services.trigger import ResearchTrigger
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +43,7 @@ class CompanyView:
         with transaction.atomic():
             company = Company.create(params.display_name, params.user_id, **fields)
         logger.info("Company created: company_id=%s by user_id=%s", company.company_id, params.user_id)
+        ResearchTrigger.company_created(company.company_id, params.user_id)  # never raises, never waits
         return Response(
             status=status.HTTP_201_CREATED,
             data=Utils.success_response_data(message=self.data_create, data=self._row(company.company_id)),

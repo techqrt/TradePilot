@@ -19,6 +19,8 @@ static/
 logs/
 *.log
 *.sqlite3
+.celery_broker/
+celerybeat-schedule*
 *.sqlite3-journal
 *.sqlite3-wal
 *.sqlite3-shm

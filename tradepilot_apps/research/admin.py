@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from tradepilot_apps.research.models import ProviderCallLog, ProviderConfig, ResearchGap, ResearchQuestion, ResearchRun, SourceQuery
+from tradepilot_apps.research.models import ProviderCallLog, ProviderConfig, ResearchGap, ResearchQuestion, ResearchRun, ResearchStep, SourceQuery
 
 
 @admin.register(ResearchRun)
@@ -37,6 +37,13 @@ class ReadOnlyAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None) -> bool:
         return False
+
+
+@admin.register(ResearchStep)
+class ResearchStepAdmin(ReadOnlyAdmin):
+    list_display = ("step_id", "run", "position", "agent_type", "status", "attempts", "queries_used", "failure_code")
+    list_filter = ("status", "agent_type")
+    raw_id_fields = ("run",)
 
 
 @admin.register(SourceQuery)

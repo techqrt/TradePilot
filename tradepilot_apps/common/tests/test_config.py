@@ -31,7 +31,9 @@ class ConfigurationsTests(SimpleTestCase):
         self.assertEqual(values.jwt_access_minutes, 30)
         self.assertEqual(values.jwt_refresh_days, 7)
         self.assertEqual(values.identity_confidence_threshold, 95)
-        self.assertIsNone(values.max_source_queries_per_run)
+        self.assertEqual(values.max_source_queries_per_run, 20)
+        self.assertFalse(values.redis_url)
+        self.assertEqual((values.gemini_max_calls_per_minute, values.research_step_max_attempts), (30, 3))
         self.assertEqual(values.log_level, "INFO")
         self.assertEqual(values.gleif_base_url, "")
 

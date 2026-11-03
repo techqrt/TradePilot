@@ -1,6 +1,6 @@
 # Entity relationship diagram
 
-Design lock (slice S1). Status: **all 33 tables built (S2 to S7)**; S8 checked this file against the models (every table drawn, every drawn column exists). Column lists, constraints and indexes are in [tables.md](tables.md). Decisions that change the original design are in [data-dictionary.md](data-dictionary.md) under "Design locks".
+Design lock (slice S1). Status: **34 tables built (S2 to S7, plus `research_step` in R2)**; S8 checked this file against the models (every table drawn, every drawn column exists). Column lists, constraints and indexes are in [tables.md](tables.md). Decisions that change the original design are in [data-dictionary.md](data-dictionary.md) under "Design locks".
 
 Conventions: primary keys are `<entity>_id` (BigAutoField). Every foreign key is `PROTECT` except `company_alias.company` and `opportunity_score_component.score` (`CASCADE`, pure child rows) and `activity_log.user` / `archive_log.user` (`SET_NULL`, the audit row outlives the user). Only key columns and status columns are drawn; the full columns are in tables.md. **Every table also has `created_at` and `updated_at`** (lock L16), not drawn.
 
@@ -144,6 +144,16 @@ erDiagram
         string status
         int max_source_queries
         int queries_used
+        string lane "INTERACTIVE BULK"
+    }
+    RESEARCH_STEP {
+        bigint step_id PK
+        bigint run_id FK
+        string agent_type
+        int position
+        string status "PENDING READY RUNNING DONE FAILED SKIPPED"
+        int attempts
+        datetime locked_until
     }
     RESEARCH_QUESTION {
         bigint question_id PK
@@ -322,6 +332,7 @@ erDiagram
     COMPANY |o--o{ INTAKE_RECORD : "resolved to"
     COMPANY ||--o{ RESEARCH_RUN : "researched by"
     RESEARCH_RUN ||--o{ RESEARCH_QUESTION : "plans"
+    RESEARCH_RUN ||--o{ RESEARCH_STEP : "is worked in"
     RESEARCH_QUESTION |o--o{ RESEARCH_QUESTION : "parent"
     RESEARCH_QUESTION ||--o{ SOURCE_QUERY : "queries"
     COMPANY ||--o{ RESEARCH_GAP : "gaps"

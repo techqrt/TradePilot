@@ -57,7 +57,12 @@ class Configurations:
     apollo_api_key: Secret
     gleif_base_url: str
     identity_confidence_threshold: int
-    max_source_queries_per_run: int | None
+    max_source_queries_per_run: int
+    redis_url: Secret
+    gemini_max_calls_per_minute: int
+    research_max_runs_per_user_per_day: int
+    research_max_runs_per_day: int
+    research_step_max_attempts: int
     upload_max_mb: int
     log_level: str
     media_root: str
@@ -90,7 +95,12 @@ class Configurations:
             identity_confidence_threshold=loader.integer(
                 "IDENTITY_CONFIDENCE_THRESHOLD", default=95, minimum=0, maximum=100
             ),
-            max_source_queries_per_run=loader.optional_integer("MAX_SOURCE_QUERIES_PER_RUN", minimum=1),
+            max_source_queries_per_run=loader.integer("MAX_SOURCE_QUERIES_PER_RUN", default=20, minimum=1, maximum=500),
+            redis_url=Secret(loader.optional("REDIS_URL", default="")),
+            gemini_max_calls_per_minute=loader.integer("GEMINI_MAX_CALLS_PER_MINUTE", default=30, minimum=1, maximum=100000),
+            research_max_runs_per_user_per_day=loader.integer("RESEARCH_MAX_RUNS_PER_USER_PER_DAY", default=50, minimum=1, maximum=100000),
+            research_max_runs_per_day=loader.integer("RESEARCH_MAX_RUNS_PER_DAY", default=500, minimum=1, maximum=1000000),
+            research_step_max_attempts=loader.integer("RESEARCH_STEP_MAX_ATTEMPTS", default=3, minimum=1, maximum=10),
             upload_max_mb=loader.integer("UPLOAD_MAX_MB", default=10, minimum=1, maximum=100),
             log_level=loader.choice("LOG_LEVEL", default="INFO", choices=LOG_LEVELS),
             media_root=loader.optional("MEDIA_ROOT", default=str(BASE_DIR / "media")),

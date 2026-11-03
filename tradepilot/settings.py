@@ -166,6 +166,43 @@ SPECTACULAR_SETTINGS = {
     },
 }
 
+# Shared cache. With Redis configured the login/register throttle counters are shared by every web process; without it
+# each process counts alone (fine for one development server).
+if configurations.redis_url:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": configurations.redis_url.reveal()}}
+
+# Research queue (Celery). Redis in production; in development without Redis the queue is a local folder, which works
+# across the server, worker and beat processes but handles one worker only. In production without REDIS_URL research does
+# not run: nothing is enqueued and the sweeper picks the runs up once Redis is configured.
+RESEARCH_QUEUE_AVAILABLE = bool(configurations.redis_url) or DEBUG
+CELERY_BROKER_URL = configurations.redis_url.reveal() or ("filesystem://" if DEBUG else "memory://")
+_BROKER_FOLDER = str(BASE_DIR / ".celery_broker")
+if DEBUG and not configurations.redis_url:
+    (BASE_DIR / ".celery_broker" / "control").mkdir(parents=True, exist_ok=True)  # the development queue is this folder
+CELERY_BROKER_TRANSPORT_OPTIONS = (
+    {"visibility_timeout": 900} if configurations.redis_url
+    else {
+        "data_folder_in": _BROKER_FOLDER, "data_folder_out": _BROKER_FOLDER, "store_processed": False,
+        "control_folder": _BROKER_FOLDER + "/control",
+    }
+)
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_TASK_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TIMEZONE = "UTC"
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False  # keep our LOGGING (request ids, no payloads)
+# Delivery is at least once: a task is acknowledged after it finishes, a lost worker's task is redelivered, and every
+# task is idempotent (it claims its step in the database first). One task at a time per worker slot.
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_TASK_SOFT_TIME_LIMIT = 90
+CELERY_TASK_TIME_LIMIT = 120
+CELERY_TASK_DEFAULT_QUEUE = "research_interactive"
+CELERY_BEAT_SCHEDULE = {
+    "research-sweep": {"task": "research.sweep", "schedule": 60.0, "options": {"queue": "research_bulk"}},
+}
+
 CORS_ALLOWED_ORIGINS = configurations.cors_allowed_origins
 CORS_ALLOW_HEADERS = (*default_headers, Constants.request_id_header)
 CORS_EXPOSE_HEADERS = [Constants.request_id_header]

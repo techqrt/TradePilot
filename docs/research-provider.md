@@ -6,24 +6,34 @@ Slice R1 (2026-11-02). It adds the connection to Gemini and nothing else: no res
 
 ## 1. Model decision
 
-**Default choice: `gemini-2.5-flash-lite`.** It is set by `GEMINI_MODEL`, with no code change to switch.
+**Default choice: `gemini-3.5-flash-lite`** (changed on 2026-11-02 after the first real call). It is set by `GEMINI_MODEL`, with no code change to switch.
 
-Figures below were read from Google's pricing, deprecations and rate-limit pages on 2026-11-02 (through a page summariser, so confirm them in Google AI Studio and your billing console before relying on a budget). Prices are per 1 million tokens on the paid tier.
+What happened: the first choice, `gemini-2.5-flash-lite`, was the cheapest on paper, but Google answers a real call with 404 "no longer available to new users" and points to `gemini-3.5-flash-lite`. The model list for the owner's key (46 models that accept `generateContent`) confirms 3.5 Flash-Lite is available. A plain call on it works, so the key is valid.
 
-| Model | Input / output | Google Search grounding (paid) | Shutdown |
+Prices below were read from Google's pricing and deprecations pages on 2026-11-02 (through a page summariser, so confirm them in Google AI Studio and your billing console before relying on a budget). Per 1 million tokens, paid tier.
+
+| Model | Input / output | Google Search grounding (paid) | Status |
 |---|---|---|---|
-| `gemini-2.5-flash-lite` | $0.10 / $0.40 | 1,500 grounded requests a day free, then $35 per 1,000 | none announced |
-| `gemini-3.5-flash-lite` | $0.30 / $2.50 | 5,000 a month free (shared by Gemini 3 and newer), then $14 per 1,000 | none announced |
-| `gemini-3.1-flash-lite` | $0.25 / $1.50 | same as 3.5 | **7 May 2027** (rejected for that reason) |
+| `gemini-3.5-flash-lite` | $0.30 / $2.50 | 5,000 a month free (shared by Gemini 3 and newer), then $14 per 1,000 | **chosen**, no shutdown announced |
+| `gemini-3.1-flash-lite` | $0.25 / $1.50 | same | shutdown **7 May 2027**, rejected |
+| `gemini-2.5-flash-lite` | $0.10 / $0.40 | 1,500 a day free, then $35 per 1,000 | **404 for this key** (closed to new users) |
 
-Why `gemini-2.5-flash-lite`:
+What it costs, and what to change (2026-11-03). The earlier figure of about $1,000 a month assumed 100 companies a day with 20 grounded searches each. That design is too expensive and is dropped. Measured on the owner's key: an extraction call over a page of text costs about **$0.0006** in tokens (1,196 tokens in, 84 out on `gemini-3.5-flash-lite`), so tokens are almost free. The price is the grounded search, **$14 per 1,000 searches** after the first 5,000 a month. Therefore **the model is not the lever; the number of grounded searches is.** The other cheap models give almost nothing: `gemini-3.1-flash-lite` saves about $0.0001 a call and shuts down on 7 May 2027; `gemma-4-26b-a4b-it` answered a plain call but missed one of two countries and has no search tool, so it stays an option for plain extraction only, after a quality test.
 
-- Research is dominated by the cost of grounded search, not tokens. A first pass is about 20 grounded calls per company.
-- Under about 1,500 grounded calls a day, 2.5 Flash-Lite grounding is free and its tokens are the cheapest listed. A rough call of 3,000 tokens in and 1,000 out costs about $0.0007.
-- Above roughly 3,500 to 4,000 grounded calls a day, `gemini-3.5-flash-lite` becomes cheaper because its grounding price is lower. At 100 researches a day (about 2,000 calls) the 2.5 model is cheaper. Revisit if volume grows past that.
-- It is the lowest tier, so answers are the least capable. R3 onward judges quality on real companies; if identity resolution is poor, step up to a larger model by changing `GEMINI_MODEL` only.
+The cheaper design (Phase E, from R3):
 
-Paid tier only. On the free tier Google may use prompts to improve its products; on the paid tier it does not (current terms: Google's pricing page, "Used to improve our products" column). Do not run real customer research on a free-tier key.
+1. **Read the company's own website first** (a plain page fetch, free), and have the model extract fields from that text. This covers most of identity, company profile, products and contacts, and the cited URL is the real page (no redirect link).
+2. **Use grounded search only for what a website cannot say** (retail partners, news, trade data, registry): at most `MAX_GROUNDED_CALLS_PER_RUN` (default 4) per company.
+
+Estimate per company, with 5 plain calls (about $0.003 each) and 4 grounded searches (about $0.014 each, more if one prompt runs several searches): **about $0.08 to $0.14**, nothing at all for the grounded part while inside the free 5,000 searches a month (about 1,250 companies a month at 4 each). Rough monthly cost: 10 companies a day is about $8 (tokens only); 100 companies a day is about $180. These are estimates; the call log keeps the counts so the first real runs give the true figure.
+
+**Right now grounded search is blocked on the owner's key** (429 on both `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`, retested 2026-11-03) while plain calls work, so the project has no grounding quota (free tier or no billing linked). The website-first design can be built and tested before that is fixed. The free tier may use prompts for product improvement, so test it only with public company data, never with customer data, until the key is on the paid tier.
+
+If answers are poor in R3, step up to a larger model by changing `GEMINI_MODEL` only.
+
+Paid tier only. On the free tier Google may use prompts to improve its products; on the paid tier it does not (Google's pricing page, "Used to improve our products" column). Do not run real customer research on a free-tier key.
+
+**Open blocker found on 2026-11-02:** with grounding switched on, `gemini-3.5-flash-lite` returns 429 `RESOURCE_EXHAUSTED` ("exceeded your current quota") on the owner's key, while the same call without grounding succeeds. The pricing page says Google Search grounding is not available on the free tier for these models, so the project behind this key is probably on the free tier or has no billing account linked. Until grounded calls work, `check_research_provider` fails with `RATE_LIMITED` and nothing can be researched for real. Fix on Google's side: link a billing account to the project in Google AI Studio (Tier 1), then run the probe again.
 
 ## 2. Limits to plan around
 
