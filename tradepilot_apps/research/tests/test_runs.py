@@ -7,7 +7,7 @@ from tradepilot_apps.common.models import AgentType, QueryOutcome
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.research.models import ProviderCallLog, ResearchRun, ResearchStep, RunLane, RunStatus, StepStatus
 from tradepilot_apps.research.providers.base import GroundedAnswer
-from tradepilot_apps.research.services.handlers import RetryLater
+from tradepilot_apps.research.services.handlers import BudgetExhausted, GroundedBudgetExhausted, RetryLater
 from tradepilot_apps.research.services.queue import InMemoryRunQueue, use_run_queue
 from tradepilot_apps.research.services.runs import ResearchRuns
 from tradepilot_apps.research.tests.helpers import ResearchTestCase
@@ -357,3 +357,92 @@ class RetryAndFailureTests(ResearchTestCase):
 class RetryLaterTests(ResearchTestCase):
     def test_retry_later_carries_the_seconds(self) -> None:
         self.assertEqual(RetryLater(7).seconds, 7)
+
+
+class GroundedBudgetTests(ResearchTestCase):
+    """The paid searches have their own small budget inside the total one; plain calls and page reads do not use it."""
+
+    def start(self, **options):
+        handler = self.register(AgentType.IDENTITY, **options)
+        run = ResearchRuns.start(self.company.pk, self.user.pk)
+        return run, handler
+
+    def test_the_run_gets_its_grounded_allowance_from_the_settings(self) -> None:
+        self.configure(max_grounded_calls_per_run=7)
+        run, _ = self.start()
+        self.assertEqual((run.max_source_queries, run.max_grounded_queries, run.grounded_queries_used), (20, 7, 0))
+
+    def test_spending_says_which_budget_is_used_up(self) -> None:
+        run, _ = self.start()
+        ResearchRun.objects.filter(pk=run.pk).update(max_source_queries=3, max_grounded_queries=1)
+        self.assertEqual(ResearchRuns.spend_query(run.pk, grounded=True), "OK")
+        self.assertEqual(ResearchRuns.spend_query(run.pk, grounded=True), "GROUNDED")
+        self.assertEqual(ResearchRuns.spend_query(run.pk, grounded=False), "OK")
+        self.assertEqual(ResearchRuns.spend_query(run.pk, grounded=False), "OK")
+        self.assertEqual(ResearchRuns.spend_query(run.pk, grounded=False), "TOTAL")
+        self.assertEqual(ResearchRuns.spend_query(run.pk, grounded=True), "TOTAL")  # the total wins when both are used up
+        run.refresh_from_db()
+        self.assertEqual((run.queries_used, run.grounded_queries_used), (3, 1))
+
+    def test_a_refused_grounded_search_costs_nothing(self) -> None:
+        run, _ = self.start()
+        ResearchRun.objects.filter(pk=run.pk).update(max_grounded_queries=0)
+        before = ResearchRun.objects.get(pk=run.pk).queries_used
+        self.assertEqual(ResearchRuns.spend_query(run.pk, grounded=True), "GROUNDED")
+        self.assertEqual(ResearchRun.objects.get(pk=run.pk).queries_used, before)
+
+    def test_the_database_keeps_the_grounded_counts_in_order(self) -> None:
+        run, _ = self.start()
+        for fields in ({"grounded_queries_used": 5, "queries_used": 5, "max_grounded_queries": 4},  # over its own budget
+                       {"grounded_queries_used": 2, "queries_used": 1}):  # more grounded than total
+            with self.subTest(fields=fields), self.assertRaises(IntegrityError), transaction.atomic():
+                ResearchRun.objects.filter(pk=run.pk).update(**fields)
+
+    def test_a_handler_sees_the_grounded_limit_and_can_carry_on_without_the_search(self) -> None:
+        self.configure(max_grounded_calls_per_run=1)
+        seen = []
+
+        def search_twice(context):
+            context.ask("first", label="test.search")
+            try:
+                context.ask("second", label="test.search")
+            except GroundedBudgetExhausted:
+                seen.append("limit")
+            context.generate("a plain call still works", label="test.text")
+
+        run, _ = self.start(before=search_twice)
+        self.deliver_all()
+        run.refresh_from_db()
+        self.assertEqual((seen, run.grounded_queries_used, run.queries_used, run.status), (["limit"], 1, 2, RunStatus.STOPPED_THRESHOLDS_MET))
+        self.assertEqual(len(self.provider.prompts), 1)  # one search reached the provider
+        self.assertEqual(len(self.provider.text_prompts), 1)
+
+    def test_a_handler_that_does_not_expect_the_limit_ends_its_step_quietly(self) -> None:
+        self.configure(max_grounded_calls_per_run=0)
+        run, handler = self.start(asks=1)
+        self.deliver_all()
+        run.refresh_from_db()
+        step = run.steps.get()
+        self.assertEqual((step.status, step.failure_code, step.queries_used, run.status), ("DONE", "", 0, RunStatus.STOPPED_THRESHOLDS_MET))
+
+    def test_a_plain_call_counts_in_the_total_but_not_as_grounded(self) -> None:
+        run, _ = self.start(before=lambda context: context.generate("plain", label="test.text"))
+        self.deliver_all()
+        run.refresh_from_db()
+        self.assertEqual((run.queries_used, run.grounded_queries_used), (1, 0))
+        self.assertEqual(ProviderCallLog.objects.get().endpoint_name, "fake:fake-model:text")
+
+    def test_the_limiter_and_the_total_budget_apply_to_plain_calls_too(self) -> None:
+        self.configure(max_source_queries_per_run=1)
+        run, _ = self.start(before=lambda context: (context.generate("one", label="test.text"), context.generate("two", label="test.text")))
+        self.deliver_all()
+        run.refresh_from_db()
+        self.assertEqual((run.status, run.queries_used), (RunStatus.STOPPED_BUDGET, 1))
+        self.guard = type(self.guard)(self.store, 1)
+        self.runner = type(self.runner)(self.gateway, self.guard)
+        self.guard.seconds_to_wait()
+        other = Company.create("Other Co", self.user.pk)
+        self.register(AgentType.IDENTITY, before=lambda context: context.generate("held back", label="test.text"))
+        step = ResearchRuns.start(other.pk, self.user.pk).steps.get()
+        self.assertGreater(self.runner.run(step.step_id).retry_after, 0)
+        self.assertEqual(len(self.provider.text_prompts), 1)  # the held-back call never reached the provider

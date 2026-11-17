@@ -33,6 +33,8 @@ class ConfigurationsTests(SimpleTestCase):
         self.assertEqual(values.identity_confidence_threshold, 95)
         self.assertEqual(values.max_source_queries_per_run, 20)
         self.assertFalse(values.redis_url)
+        self.assertFalse(values.research_auto_on_create)  # automatic research on create is off unless someone switches it on
+        self.assertEqual((values.max_grounded_calls_per_run, values.website_fetch_timeout_seconds, values.website_fetch_user_agent), (4, 10, "TradePilotResearch/1.0"))
         self.assertEqual((values.gemini_max_calls_per_minute, values.research_step_max_attempts), (30, 3))
         self.assertEqual(values.log_level, "INFO")
         self.assertEqual(values.gleif_base_url, "")

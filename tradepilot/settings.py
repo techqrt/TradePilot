@@ -229,5 +229,9 @@ LOGGING = {
     "root": {"handlers": ["console"], "level": configurations.log_level},
     "loggers": {
         "django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        # These log the full address of every request they make (a company's pages, the provider's endpoint): keep them quiet.
+        "httpx": {"level": "WARNING"},
+        "httpcore": {"level": "WARNING"},
+        "google_genai": {"level": "WARNING"},
     },
 }

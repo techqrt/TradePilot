@@ -41,6 +41,24 @@ class GroundedAnswer:
         return self.outcome == QueryOutcome.FOUND and bool(self.text.strip()) and bool(self.citations)
 
 
+@dataclass(frozen=True)
+class TextAnswer:
+    """What a plain model call (no web search) returned. Cheap: only tokens are paid for. It is never evidence by itself:
+    whatever it says is checked by our own code against the pages we fetched."""
+
+    outcome: str
+    text: str = ""
+    model: str = ""
+    status_code: int | None = None
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    detail: str = field(default="", repr=False)
+
+    @property
+    def usable(self) -> bool:
+        return self.outcome == QueryOutcome.FOUND and bool(self.text.strip())
+
+
 class ResearchProvider(ABC):
     """A web-research backend. One call asks one question and returns text plus the pages it relied on."""
 
@@ -50,3 +68,7 @@ class ResearchProvider(ABC):
     @abstractmethod
     def search(self, prompt: str) -> GroundedAnswer:
         """Never raises for provider-side problems (rate limit, timeout, block): those come back as the outcome."""
+
+    @abstractmethod
+    def generate(self, prompt: str) -> TextAnswer:
+        """A plain call with JSON output and no search tool. Same rule: failures come back as the outcome."""

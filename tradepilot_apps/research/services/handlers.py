@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from tradepilot_apps.common.models import AgentType, QueryOutcome
-from tradepilot_apps.research.providers.base import GroundedAnswer
+from tradepilot_apps.research.providers.base import GroundedAnswer, TextAnswer
 
 
 class RetryLater(Exception):
@@ -15,6 +15,11 @@ class RetryLater(Exception):
 
 class BudgetExhausted(Exception):
     """The run has used all of its provider calls."""
+
+
+class GroundedBudgetExhausted(Exception):
+    """The run used all of its grounded searches (the paid ones). Plain calls and page reads can still go on, so a handler
+    should catch this and carry on without the search."""
 
 
 class ProviderFailed(Exception):
@@ -32,22 +37,52 @@ class StepResult:
 
 
 class StepContext:
-    """What a handler gets: the run's company and one method, `ask`, that is the only way to reach the provider. `ask`
-    applies the shared limiter and the run's budget, makes the call through the gateway, and feeds the circuit breaker."""
+    """What a handler gets: the run's company and the only ways to reach outside: `ask` (a grounded Google search, paid),
+    `generate` (a plain model call, tokens only) and `read_page` (a page of a website). Each applies the shared limiter and
+    the run's budget, goes through the logged gateway, and feeds the circuit breaker."""
 
-    def __init__(self, run, step, gateway, guard, spend) -> None:
+    def __init__(self, run, step, gateway, guard, spend, reader=None) -> None:
         self.run, self.step, self.company_id = run, step, run.company_id
-        self._gateway, self._guard, self._spend = gateway, guard, spend
+        self._gateway, self._guard, self._spend, self._reader = gateway, guard, spend, reader
         self.queries = 0
+        self.pages = 0
+        self.model = ""
 
-    def ask(self, prompt: str, *, research_question=None, fields_asked: int = 0) -> GroundedAnswer:
+    def ask(self, prompt: str, *, label: str, research_question=None, fields_asked: int = 0) -> GroundedAnswer:
+        """A grounded search. `label` names the prompt in the cost report (a fixed word such as 'identity.extract', never
+        company data). Raises `GroundedBudgetExhausted` when the run's searches are used."""
+        self._admit(grounded=True)
+        answer = self._gateway.ask(prompt, research_question=research_question, fields_asked=fields_asked,
+                                   run=self.run, step=self.step, label=label)
+        return self._finish(answer)
+
+    def generate(self, prompt: str, *, label: str, research_question=None, fields_asked: int = 0) -> TextAnswer:
+        """A plain call (no search). Its answer is only a claim by the model; the caller checks it against what was read."""
+        self._admit(grounded=False)
+        answer = self._gateway.ask_text(prompt, research_question=research_question, fields_asked=fields_asked,
+                                        run=self.run, step=self.step, label=label)
+        return self._finish(answer)
+
+    def read_page(self, url: str, *, label: str = "website.page"):
+        from tradepilot_apps.research.providers.website import WebsiteReader
+
+        self._reader = self._reader or WebsiteReader()
+        self.pages += 1
+        return self._reader.read(url, run=self.run, step=self.step, label=label)
+
+    def _admit(self, grounded: bool) -> None:
         wait = self._guard.seconds_to_wait()
         if wait:
             raise RetryLater(wait)
-        if not self._spend():
+        spent = self._spend(grounded)
+        if spent == "TOTAL":
             raise BudgetExhausted()
+        if spent == "GROUNDED":
+            raise GroundedBudgetExhausted()
         self.queries += 1
-        answer = self._gateway.ask(prompt, research_question=research_question, fields_asked=fields_asked)
+
+    def _finish(self, answer):
+        self.model = answer.model or self.model
         self._guard.record(answer.outcome)
         if answer.outcome in (QueryOutcome.RATE_LIMITED, QueryOutcome.UNAVAILABLE, QueryOutcome.ERROR):
             raise ProviderFailed(answer.outcome)

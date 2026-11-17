@@ -1,7 +1,9 @@
 from dataclasses import replace
+from urllib.parse import urlsplit
 from unittest import mock
 
 from django.test import TestCase
+from django.utils import timezone
 
 from tradepilot.config import configurations
 from tradepilot_apps.accounts.models import User, UserRole
@@ -9,6 +11,7 @@ from tradepilot_apps.common.models import AgentType
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.research.providers.fake import FakeProvider, found
 from tradepilot_apps.research.providers.gateway import ResearchGateway
+from tradepilot_apps.research.providers.website import FetchedPage, FetchRefused, PageResult
 from tradepilot_apps.research.services import runner as runner_module
 from tradepilot_apps.research.services import runs as runs_module
 from tradepilot_apps.research.services import sweeper as sweeper_module
@@ -34,7 +37,7 @@ class ScriptedHandler(StepHandler):
         if self.before is not None:
             self.before(context)
         for number in range(self.asks):
-            context.ask(f"question {number}", fields_asked=1)
+            context.ask(f"question {number}", label="test.search", fields_asked=1)
         return StepResult(added_evidence=self.added_evidence, stop_reason=self.stop_reason)
 
 
@@ -80,3 +83,25 @@ class ResearchTestCase(TestCase):
             self.runner.run(step_id)
             delivered += 1
         return delivered
+
+
+def make_page(url: str, title: str = "", text: str = "", headings=(), links=()) -> FetchedPage:
+    return FetchedPage(
+        url=url, host=urlsplit(url).hostname or "", title=title, headings=tuple(headings), text=text, links=tuple(links),
+        content_hash="a" * 64, fetched_at=timezone.now(), bytes_read=len(text),
+    )
+
+
+class FakeReader:
+    """Stands in for the website reader: pages by address; anything else is a 404. A value can be a FetchRefused to simulate a refusal."""
+
+    def __init__(self, pages: dict | None = None) -> None:
+        self.pages = pages or {}
+        self.requested: list[str] = []
+
+    def read(self, url: str, **_ignored) -> PageResult:
+        self.requested.append(url)
+        item = self.pages.get(url)
+        if item is None:
+            return PageResult(refusal=FetchRefused("HTTP_404", "NO_MATCH"))
+        return PageResult(refusal=item) if isinstance(item, FetchRefused) else PageResult(page=item)

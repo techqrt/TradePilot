@@ -62,11 +62,17 @@ celery -A tradepilot beat   -s /var/lib/tradepilot/celerybeat-schedule     # exa
 
 With `REDIS_URL` set, Django's cache also uses Redis, so the login, register and password-change throttle counters are shared by every web process (before, each process counted alone).
 
-## 4. How to add a research step (R3 onward)
+## 4. Testing one company on demand (R3)
 
-Subclass `StepHandler` (`research/services/handlers.py`), set its `agent_type`, and implement `run(context)`. The only way to reach Gemini is `context.ask(prompt)`: it applies the shared ceiling and the run's budget, makes the call through the gateway, and feeds the circuit breaker. Return a `StepResult` (did it add evidence; optionally a reason to stop the run). Register the handler; it is then added to every new run in the agent order. Never hold a database transaction open across `ask`.
+`python manage.py research_company <company_id>` runs one company in the current process with the real provider and prints a report; see [research-provider.md](research-provider.md) section 6. Automatic research when a company is created is switched off by `RESEARCH_AUTO_ON_CREATE=false` (the default) and also needs an ADMIN to enable the provider; the on-create hook from R2 does nothing until both are on.
 
-## 5. Not verified
+Settings added in R3: `MAX_GROUNDED_CALLS_PER_RUN` (4, the paid searches), `RESEARCH_AUTO_ON_CREATE` (false), `WEBSITE_FETCH_TIMEOUT_SECONDS` (10), `WEBSITE_FETCH_MAX_BYTES` (1000000), `WEBSITE_FETCH_USER_AGENT` (put a contact address in it before real use).
+
+## 5. How to add a research step
+
+Subclass `StepHandler` (`research/services/handlers.py`), set its `agent_type`, and implement `run(context)`. The only way to reach Gemini is `context.ask(prompt)`: it applies the shared ceiling and the run's budget, makes the call through the gateway, and feeds the circuit breaker. `context.generate(prompt)` is a plain model call (tokens only), `context.ask(prompt)` is a grounded Google search (paid, limited by `MAX_GROUNDED_CALLS_PER_RUN`; catch `GroundedBudgetExhausted`), and `context.read_page(url)` reads a web page through the safe reader. Return a `StepResult` (did it add evidence; optionally a reason to stop the run). Register the handler; it is then added to every new run in the agent order. Never hold a database transaction open across `ask`.
+
+## 6. Not verified
 
 - **Real Redis.** Nothing here has run against a Redis server (none is installed on the development machine, by decision). Tested instead: the Redis counters against `fakeredis`, the whole lifecycle against a stand-in queue, and one end-to-end run with a real Celery worker and beat on the local-folder queue (two runs of three steps; the beat sweeper rescued a step that had never been sent).
 - **Parallel workers.** The 100-company simulation (`research/tests/test_load.py`) takes messages in random order in one thread, with messages delivered twice, workers killed mid-step, provider failures and a tight shared ceiling. It proves the claim, retry, lease and sweeper logic, not real parallelism.

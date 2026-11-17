@@ -43,6 +43,9 @@ class ResearchRun(TimestampedModel):
     # No default: the budget comes from MAX_SOURCE_QUERIES_PER_RUN, which the brief leaves undefined.
     max_source_queries = models.PositiveIntegerField(verbose_name="Maximum source queries")
     queries_used = models.PositiveIntegerField(default=0, verbose_name="Queries used")
+    # The paid calls (Google Search grounding) have their own, smaller budget inside the total one.
+    max_grounded_queries = models.PositiveIntegerField(default=4, verbose_name="Maximum grounded searches")
+    grounded_queries_used = models.PositiveIntegerField(default=0, verbose_name="Grounded searches used")
     lane = models.CharField(max_length=12, choices=RunLane.choices, default=RunLane.INTERACTIVE, verbose_name="Lane")
     requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="research_runs", verbose_name="Requested by"
@@ -62,6 +65,8 @@ class ResearchRun(TimestampedModel):
             models.UniqueConstraint(fields=["company"], condition=Q(status__in=list(ACTIVE_STATUSES)), name="research_run_one_active_per_company"),
             models.CheckConstraint(condition=Q(max_source_queries__gte=1), name="research_run_budget_positive"),
             models.CheckConstraint(condition=Q(queries_used__lte=F("max_source_queries")), name="research_run_within_budget"),
+            models.CheckConstraint(condition=Q(grounded_queries_used__lte=F("max_grounded_queries")), name="research_run_grounded_within_budget"),
+            models.CheckConstraint(condition=Q(grounded_queries_used__lte=F("queries_used")), name="research_run_grounded_part_of_total"),
             models.CheckConstraint(
                 condition=Q(started_at__isnull=True) | Q(finished_at__isnull=True) | Q(finished_at__gte=F("started_at")),
                 name="research_run_finish_after_start",

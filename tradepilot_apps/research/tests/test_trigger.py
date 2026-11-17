@@ -33,7 +33,7 @@ class ResearchOnCreateTests(CompaniesApiTestCase):
         self.switch_on()
 
     def switch_on(self, **changes) -> None:
-        values = replace(configurations, gemini_api_key=Secret("synthetic-key"), gemini_model="gemini-test-model", **changes)
+        values = replace(configurations, gemini_api_key=Secret("synthetic-key"), gemini_model="gemini-test-model", research_auto_on_create=True, **changes)
         for module in (trigger_module, runs_module, runner_module):
             patcher = mock.patch.object(module, "configurations", values)
             patcher.start()
@@ -48,8 +48,16 @@ class ResearchOnCreateTests(CompaniesApiTestCase):
         with self.captureOnCommitCallbacks(execute=True):
             return self.post("companies-company-create", {"display_name": name})
 
-    def test_it_is_ready_only_when_all_four_things_are_in_place(self) -> None:
+    def test_it_is_ready_only_when_all_five_things_are_in_place(self) -> None:
         self.assertIsNone(not_ready_reason())
+
+    def test_the_automatic_switch_is_off_by_default_and_then_creating_a_company_starts_nothing(self) -> None:
+        off = replace(trigger_module.configurations, research_auto_on_create=False)
+        with mock.patch.object(trigger_module, "configurations", off), mock.patch.object(runs_module, "configurations", off):
+            self.assertIn("RESEARCH_AUTO_ON_CREATE", not_ready_reason())
+            response = self.create("Quiet Co")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual((ResearchRun.objects.count(), self.queue.sent), (0, []))
 
     def test_creating_a_company_starts_a_run_after_the_commit(self) -> None:
         response = self.create()

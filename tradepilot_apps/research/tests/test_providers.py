@@ -19,7 +19,7 @@ from tradepilot_apps.evidence.services.evidence_intake import EvidenceIntake
 from tradepilot_apps.evidence.tests.factories import make_definition, make_source
 from tradepilot_apps.notes_actions.models import Note
 from tradepilot_apps.research.models import ProviderCallLog, ProviderConfig
-from tradepilot_apps.research.providers.base import Citation, GroundedAnswer
+from tradepilot_apps.research.providers.base import Citation, GroundedAnswer, TextAnswer
 from tradepilot_apps.research.providers.fake import FakeProvider, found
 from tradepilot_apps.research.providers.gateway import PROVIDER_CODE, ResearchDisabled, ResearchGateway, build_provider
 from tradepilot_apps.research.providers.gemini import GeminiProvider
@@ -133,6 +133,39 @@ class GeminiProviderTests(SimpleTestCase):
         self.assertNotIn(KEY, repr(answer))
 
 
+class GeminiPlainCallTests(SimpleTestCase):
+    def test_a_plain_call_asks_for_json_with_no_search_tool(self) -> None:
+        provider, stub = provider_with(response(candidate(text='{"a": 1}', chunks=())))
+        answer = provider.generate("extract")
+        config = stub.calls[0]["config"]
+        self.assertEqual((answer.outcome, answer.text, answer.tokens_in, answer.tokens_out), (QueryOutcome.FOUND, '{"a": 1}', 120, 40))
+        self.assertTrue(answer.usable)
+        self.assertIsNone(config.tools)  # no search: this call is billed in tokens only
+        self.assertEqual(config.response_mime_type, "application/json")
+        self.assertEqual(config.temperature, 0.0)
+        self.assertEqual(stub.calls[0]["contents"], "extract")
+
+    def test_a_plain_answer_needs_no_cited_page(self) -> None:
+        self.assertEqual(provider_with(response(candidate(text="hello", chunks=())))[0].generate("q").outcome, QueryOutcome.FOUND)
+
+    def test_empty_blocked_and_failed_plain_calls_are_outcomes(self) -> None:
+        self.assertEqual(provider_with(response(candidate(text="", chunks=())))[0].generate("q").outcome, QueryOutcome.NO_MATCH)
+        self.assertEqual(provider_with(response())[0].generate("q").outcome, QueryOutcome.NO_MATCH)
+        self.assertEqual(provider_with(response(block_reason="SAFETY"))[0].generate("q").outcome, QueryOutcome.UNAVAILABLE)
+        for error, outcome, code in ((errors.ClientError(429, {"error": {}}), QueryOutcome.RATE_LIMITED, 429),
+                                     (errors.ServerError(503, {"error": {}}), QueryOutcome.UNAVAILABLE, 503),
+                                     (errors.ClientError(400, {"error": {"message": "echo SECRET-PROMPT"}}), QueryOutcome.ERROR, 400),
+                                     (httpx.ReadTimeout("slow"), QueryOutcome.UNAVAILABLE, None)):
+            with self.subTest(code=code):
+                answer = provider_with(error=error)[0].generate("q")
+                self.assertEqual((answer.outcome, answer.status_code, answer.text), (outcome, code, ""))
+                self.assertNotIn("SECRET-PROMPT", answer.detail)
+
+    def test_a_programming_error_is_not_swallowed(self) -> None:
+        with self.assertRaises(TypeError):
+            provider_with(error=TypeError("bug"))[0].generate("q")
+
+
 class CitationTests(SimpleTestCase):
     def test_the_domain_comes_from_the_title_or_the_link(self) -> None:
         self.assertEqual(Citation("https://redirect.example/x", "WWW.Example.com").domain, "example.com")
@@ -205,7 +238,7 @@ class GatewayTests(TestCase):
         answer = ResearchGateway(provider).ask("PROMPT-TEXT about Example Co", fields_asked=3)
         self.assertTrue(answer.usable)
         row = ProviderCallLog.objects.get()
-        self.assertEqual((row.provider_code, row.outcome, row.endpoint_name), ("LLM_WEB_SEARCH", "FOUND", "fake:fake-model"))
+        self.assertEqual((row.provider_code, row.outcome, row.endpoint_name), ("LLM_WEB_SEARCH", "FOUND", "fake:fake-model:search"))
         self.assertIn("fields_asked=3", row.request_summary)
         self.assertIn("citations=1", row.request_summary)
         self.assertGreaterEqual(row.duration_ms, 0)
@@ -221,6 +254,24 @@ class GatewayTests(TestCase):
         self.assertFalse(answer.usable)
         row = ProviderCallLog.objects.get()
         self.assertEqual((row.outcome, row.status_code), ("RATE_LIMITED", 429))
+
+    def test_a_plain_call_is_logged_as_text_with_sizes_only(self) -> None:
+        self.enable()
+        provider = FakeProvider(texts=[TextAnswer(outcome=QueryOutcome.FOUND, text="ANSWER-TEXT", model="fake-model", tokens_in=900, tokens_out=80)])
+        answer = ResearchGateway(provider).ask_text("PROMPT-TEXT", fields_asked=2)
+        self.assertTrue(answer.usable)
+        row = ProviderCallLog.objects.get()
+        self.assertEqual((row.endpoint_name, row.outcome), ("fake:fake-model:text", "FOUND"))
+        self.assertIn("tokens_in=900 tokens_out=80", row.request_summary)
+        self.assertIn("citations=0", row.request_summary)
+        for private in ("PROMPT-TEXT", "ANSWER-TEXT"):
+            self.assertNotIn(private, row.request_summary)
+        self.assertEqual(provider.text_prompts, ["PROMPT-TEXT"])
+        self.assertEqual(provider.prompts, [])  # a plain call is not a search
+
+    def test_a_plain_call_also_waits_for_the_admin_switch(self) -> None:
+        with self.assertRaises(ResearchDisabled):
+            ResearchGateway(FakeProvider()).ask_text("q")
 
     def test_the_server_log_has_no_prompt_and_no_answer(self) -> None:
         self.enable()
@@ -307,6 +358,27 @@ class CheckResearchProviderCommandTests(TestCase):
             with self.subTest(outcome=answer.outcome), self.assertRaises(CommandError):
                 self.run_command(FakeProvider([answer]))
             self.assertFalse(ProviderConfig.objects.filter(access_verified=True).exists())
+
+    def test_a_search_quota_problem_is_told_apart_from_a_bad_key(self) -> None:
+        limited = GroundedAnswer(outcome=QueryOutcome.RATE_LIMITED, status_code=429)
+        works = FakeProvider([limited], texts=[TextAnswer(outcome=QueryOutcome.FOUND, text='{"ok": true}', model="fake-model")])
+        with self.assertRaises(CommandError) as raised:
+            self.run_command(works)
+        self.assertIn("RATE_LIMITED", str(raised.exception))
+        self.assertIn("Google Search grounding has no quota", str(raised.exception))
+        self.assertIn("Cloud Billing", str(raised.exception))
+        broken = FakeProvider([limited], texts=[TextAnswer(outcome=QueryOutcome.RATE_LIMITED, status_code=429)])
+        with self.assertRaises(CommandError) as raised:  # plain calls fail too: the key or the whole quota is the problem
+            self.run_command(broken)
+        self.assertNotIn("grounding has no quota", str(raised.exception))
+        self.assertFalse(ProviderConfig.objects.filter(access_verified=True).exists())
+
+    def test_both_probe_calls_are_labelled_in_the_log(self) -> None:
+        limited = GroundedAnswer(outcome=QueryOutcome.RATE_LIMITED, status_code=429)
+        with self.assertRaises(CommandError):
+            self.run_command(FakeProvider([limited], texts=[TextAnswer(outcome=QueryOutcome.FOUND, text="{}", model="fake-model")]))
+        self.assertEqual(list(ProviderCallLog.objects.order_by("call_id").values_list("prompt_label", "kind")),
+                         [("probe.grounded", "SEARCH"), ("probe.plain", "TEXT")])
 
     def test_without_a_key_it_says_what_to_set(self) -> None:
         values = Configurations.from_reader({"SECRET_KEY": "k" * 40}.get)

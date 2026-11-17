@@ -1,4 +1,4 @@
-from tradepilot_apps.research.models.provider_call_log import ProviderCallLog
+from tradepilot_apps.research.models.provider_call_log import CallKind, ProviderCallLog
 from tradepilot_apps.research.models.provider_config import ProviderConfig
 from tradepilot_apps.research.models.research_gap import GapReason, GapStatus, ResearchGap
 from tradepilot_apps.research.models.research_question import QuestionStatus, ResearchQuestion
@@ -14,6 +14,7 @@ from tradepilot_apps.research.models.research_step import FINISHED_STEP_STATUSES
 from tradepilot_apps.research.models.source_query import SourceQuery
 
 __all__ = [
+    "CallKind",
     "ACTIVE_STATUSES",
     "FINISHED_STEP_STATUSES",
     "QUEUE_FOR_LANE",

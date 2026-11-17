@@ -14,6 +14,8 @@ logger = logging.getLogger(__name__)
 
 def not_ready_reason() -> str | None:
     """Why research cannot start right now, or None when it can. Checked on every company create, so it is cheap."""
+    if not configurations.research_auto_on_create:
+        return "automatic research on create is switched off (RESEARCH_AUTO_ON_CREATE)"
     if not configurations.gemini_api_key or not configurations.gemini_model:
         return "GEMINI_API_KEY and GEMINI_MODEL are not set"
     if not getattr(settings, "RESEARCH_QUEUE_AVAILABLE", False):

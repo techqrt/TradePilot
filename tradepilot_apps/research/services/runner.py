@@ -13,6 +13,7 @@ from tradepilot_apps.research.providers.gateway import ResearchDisabled, Researc
 from tradepilot_apps.research.services.handlers import (
     HANDLERS,
     BudgetExhausted,
+    GroundedBudgetExhausted,
     ProviderFailed,
     RetryLater,
     StepContext,
@@ -37,9 +38,10 @@ class RunnerOutcome:
 class StepRunner:
     """Runs one step. The Celery task is a thin wrapper around `run`, so everything that matters is tested without a broker."""
 
-    def __init__(self, gateway: ResearchGateway | None = None, guard: ProviderGuard | None = None) -> None:
+    def __init__(self, gateway: ResearchGateway | None = None, guard: ProviderGuard | None = None, reader=None) -> None:
         self._gateway = gateway
         self._guard = guard
+        self._reader = reader
 
     def run(self, step_id: int) -> RunnerOutcome:
         step = self._claim(step_id)
@@ -55,7 +57,7 @@ class StepRunner:
             return self._fail_for_good(step, run, "NO_HANDLER")
         context = StepContext(
             run, step, self._gateway or ResearchGateway(), self._guard or default_guard(),
-            spend=lambda: ResearchRuns.spend_one_query(run.run_id),
+            spend=lambda grounded: ResearchRuns.spend_query(run.run_id, grounded), reader=self._reader,
         )
         try:
             result = handler.run(context)
@@ -66,6 +68,8 @@ class StepRunner:
             self._finish_step(step, StepStatus.SKIPPED, queries=context.queries)
             ResearchRuns.finish(run.run_id, RunStatus.STOPPED_BUDGET, "the run used all of its provider calls")
             return RunnerOutcome()
+        except GroundedBudgetExhausted:  # a handler that did not expect the limit: the step ends without it
+            return self._complete(step, run, StepResult(), context)
         except ResearchDisabled:
             return self._fail_for_good(step, run, "RESEARCH_OFF", queries=context.queries)
         except ProviderFailed as failure:
@@ -73,7 +77,7 @@ class StepRunner:
         except Exception:  # noqa: BLE001 - a handler bug must not take the worker down; it is a failed attempt
             logger.exception("Research step crashed: step_id=%s agent=%s", step.step_id, step.agent_type)
             return self._failed_attempt(step, run, "EXCEPTION", context.queries)
-        return self._complete(step, run, result, context.queries)
+        return self._complete(step, run, result, context)
 
     # ---- state changes (each is a conditional update) ----
 
@@ -107,8 +111,8 @@ class StepRunner:
             attempts=F("attempts") if attempt_counts else F("attempts") - 1, queries_used=F("queries_used") + queries,
         )
 
-    def _complete(self, step: ResearchStep, run: ResearchRun, result: StepResult, queries: int) -> RunnerOutcome:
-        self._finish_step(step, StepStatus.DONE, queries=queries, added_evidence=result.added_evidence)
+    def _complete(self, step: ResearchStep, run: ResearchRun, result: StepResult, context) -> RunnerOutcome:
+        self._finish_step(step, StepStatus.DONE, queries=context.queries, added_evidence=result.added_evidence)
         if result.stop_reason:
             ResearchRuns.finish(run.run_id, RunStatus.STOPPED_NO_PROGRESS, result.stop_reason)
         else:

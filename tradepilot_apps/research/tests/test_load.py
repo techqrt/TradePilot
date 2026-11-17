@@ -77,7 +77,7 @@ class LoadSimulationTests(ResearchTestCase):
 
         self.runner.run = run_step
         users = [User.objects.create_user(f"user{n}@example.com", PASSWORD, name=f"User {n}") for n in range(5)]
-        self.configure(research_max_runs_per_day=1000, research_max_runs_per_user_per_day=1000)
+        self.configure(research_max_runs_per_day=1000, research_max_runs_per_user_per_day=1000, max_grounded_calls_per_run=50)
         runs = []
         for number in range(COMPANIES):
             company = Company.create(f"Company {number}", users[number % 5].pk)

@@ -145,6 +145,8 @@ erDiagram
         int max_source_queries
         int queries_used
         string lane "INTERACTIVE BULK"
+        int max_grounded_queries
+        int grounded_queries_used
     }
     RESEARCH_STEP {
         bigint step_id PK

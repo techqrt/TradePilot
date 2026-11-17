@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
 from tradepilot_apps.common.models import QueryOutcome
-from tradepilot_apps.research.providers.base import Citation, GroundedAnswer, ResearchProvider
+from tradepilot_apps.research.providers.base import Citation, GroundedAnswer, ResearchProvider, TextAnswer
 
 
 class FakeProvider(ResearchProvider):
@@ -11,10 +11,24 @@ class FakeProvider(ResearchProvider):
     name = "fake"
     model = "fake-model"
 
-    def __init__(self, answers: list[GroundedAnswer] | None = None, respond: Callable[[str], GroundedAnswer] | None = None) -> None:
+    def __init__(
+        self, answers: list[GroundedAnswer] | None = None, respond: Callable[[str], GroundedAnswer] | None = None,
+        texts: list[TextAnswer] | None = None, respond_text: Callable[[str], TextAnswer] | None = None,
+    ) -> None:
         self._answers = list(answers or [])
         self._respond = respond
-        self.prompts: list[str] = []
+        self._texts = list(texts or [])
+        self._respond_text = respond_text
+        self.prompts: list[str] = []  # prompts of grounded searches
+        self.text_prompts: list[str] = []  # prompts of plain calls
+
+    def generate(self, prompt: str) -> TextAnswer:
+        self.text_prompts.append(prompt)
+        if self._respond_text is not None:
+            return self._respond_text(prompt)
+        if not self._texts:
+            return TextAnswer(outcome=QueryOutcome.NO_MATCH, model=self.model)
+        return self._texts.pop(0) if len(self._texts) > 1 else self._texts[0]
 
     def search(self, prompt: str) -> GroundedAnswer:
         self.prompts.append(prompt)
@@ -31,3 +45,8 @@ def found(text: str, *pages: tuple[str, str], model: str = FakeProvider.model) -
         outcome=QueryOutcome.FOUND, text=text, citations=tuple(Citation(url, title) for url, title in pages), model=model,
         search_queries=("example query",), tokens_in=100, tokens_out=50,
     )
+
+
+def text(body: str, model: str = FakeProvider.model) -> TextAnswer:
+    """A plain-call answer holding `body` (usually JSON)."""
+    return TextAnswer(outcome=QueryOutcome.FOUND, text=body, model=model, tokens_in=1000, tokens_out=100)

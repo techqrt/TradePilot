@@ -5,7 +5,7 @@ from google import genai
 from google.genai import errors, types
 
 from tradepilot_apps.common.models import QueryOutcome
-from tradepilot_apps.research.providers.base import Citation, GroundedAnswer, ResearchProvider
+from tradepilot_apps.research.providers.base import Citation, GroundedAnswer, ResearchProvider, TextAnswer
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +21,8 @@ class GeminiProvider(ResearchProvider):
         self.model = model
         self._client = client or genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=timeout_seconds * 1000))
         self._config = types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())], temperature=0.0)
+        # Plain extraction: no search tool, so JSON output mode is allowed here.
+        self._text_config = types.GenerateContentConfig(temperature=0.0, response_mime_type="application/json", max_output_tokens=2048)
 
     def search(self, prompt: str) -> GroundedAnswer:
         try:
@@ -30,6 +32,23 @@ class GeminiProvider(ResearchProvider):
         except (httpx.TimeoutException, httpx.TransportError) as error:
             return self._failure(QueryOutcome.UNAVAILABLE, None, type(error).__name__)
         return self._read(response)
+
+    def generate(self, prompt: str) -> TextAnswer:
+        try:
+            response = self._client.models.generate_content(model=self.model, contents=prompt, config=self._text_config)
+        except errors.APIError as error:
+            return TextAnswer(outcome=self._outcome_for_status(error.code), model=self.model, status_code=error.code, detail=f"api error {error.code}")
+        except (httpx.TimeoutException, httpx.TransportError) as error:
+            return TextAnswer(outcome=QueryOutcome.UNAVAILABLE, model=self.model, detail=type(error).__name__)
+        tokens = self._tokens(response)
+        if getattr(getattr(response, "prompt_feedback", None), "block_reason", None):
+            return TextAnswer(outcome=QueryOutcome.UNAVAILABLE, model=self.model, detail="blocked by the provider", **tokens)
+        candidates = getattr(response, "candidates", None) or []
+        parts = getattr(getattr(candidates[0], "content", None), "parts", None) or [] if candidates else []
+        text = "".join(part.text or "" for part in parts if getattr(part, "text", None))
+        if not text.strip():
+            return TextAnswer(outcome=QueryOutcome.NO_MATCH, model=self.model, detail="no text", **tokens)
+        return TextAnswer(outcome=QueryOutcome.FOUND, text=text, model=self.model, **tokens)
 
     @staticmethod
     def _outcome_for_status(code: int | None) -> str:
@@ -45,8 +64,7 @@ class GeminiProvider(ResearchProvider):
         return GroundedAnswer(outcome=outcome, model=self.model, status_code=status_code, detail=detail)
 
     def _read(self, response) -> GroundedAnswer:
-        usage = getattr(response, "usage_metadata", None)
-        tokens = {"tokens_in": getattr(usage, "prompt_token_count", None), "tokens_out": getattr(usage, "candidates_token_count", None)}
+        tokens = self._tokens(response)
         feedback = getattr(response, "prompt_feedback", None)
         if getattr(feedback, "block_reason", None):
             return GroundedAnswer(outcome=QueryOutcome.UNAVAILABLE, model=self.model, detail="blocked by the provider", **tokens)
@@ -65,6 +83,19 @@ class GeminiProvider(ResearchProvider):
                 detail="no text" if not text.strip() else "answer has no cited page", **tokens,
             )
         return GroundedAnswer(outcome=QueryOutcome.FOUND, text=text, citations=citations, search_queries=queries, model=self.model, **tokens)
+
+    @staticmethod
+    def _tokens(response) -> dict:
+        """What Google bills: input = the prompt plus any search results fed back to the model; output = the answer plus the
+        model's hidden 'thinking' tokens (billed as output)."""
+        usage = getattr(response, "usage_metadata", None)
+        prompt, answer = getattr(usage, "prompt_token_count", None), getattr(usage, "candidates_token_count", None)
+        if prompt is None and answer is None:
+            return {"tokens_in": None, "tokens_out": None}
+        return {
+            "tokens_in": (prompt or 0) + (getattr(usage, "tool_use_prompt_token_count", None) or 0),
+            "tokens_out": (answer or 0) + (getattr(usage, "thoughts_token_count", None) or 0),
+        }
 
     @staticmethod
     def _citations(metadata) -> tuple[Citation, ...]:

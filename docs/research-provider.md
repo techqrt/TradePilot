@@ -63,3 +63,90 @@ Decisions confirmed while building:
 - **No real Gemini call has been made**: there is no key in this environment. The SDK calls and the response shape are covered by tests with a stand-in client. First real run: put `GEMINI_API_KEY` and `GEMINI_MODEL` in your local `.env`, then run `python manage.py check_research_provider`. If it fails, send me the one-line output (it contains no key).
 - **Citation links.** Google normally returns a redirect link (a `vertexaisearch` URL) for each grounding source with the site's domain as the title. R1 keeps both. Whether the redirect should be resolved to the real page URL before it is stored as a `Source` is decided in R3 after the first real answer is seen.
 - Current prices and limits (section 1 and 2) were read from Google's pages through a summariser and are dated 2026-11-02.
+
+## 6. R3: reading the website and the identity step (2026-11-03)
+
+R3 is for testing. It does not switch on research when a company is created (`RESEARCH_AUTO_ON_CREATE` is off by default). Run one company on demand:
+
+```
+python manage.py load_field_dictionary tradepilot_apps/dictionary/data/field_dictionary_draft.csv   # once
+python manage.py research_company <company_id>
+```
+
+It needs `GEMINI_API_KEY` and `GEMINI_MODEL`. It does not need the queue, a worker, Redis, or the ADMIN "enabled" switch; the daily run caps still apply. It prints the run, the steps, the calls used, what was found (with the page and the quote for each fact), the open gaps, and an estimated cost.
+
+What the identity step does, in order:
+
+1. If the company has a domain, read its home page (https, then http if the site is down) and up to two more pages that look useful (about, contact, products, stores). If it has no domain, ask the model for at most three domains it is confident about, ignore any that do not look like the company name, and accept one only if a page on it mentions the name.
+2. One plain model call extracts the company name and the head-office country. **Every fact must come with a quote that really appears on the page it names, or it is dropped.** Page text is given to the model as untrusted data.
+3. The identity confidence is computed by our code from fixed points (name in the page title or headings 30, name in the text 10, a person-given domain that matches 25, a domain that looks like the name 15, the model agrees 10, country matches 10). **One website alone is capped at 85, below the 95 that means "confirmed"**, so the run stops after identity and records a gap until a second independent source or a person confirms. These points are a proposal for the owner to confirm (sign-off S-3). A weaker result never lowers an existing confidence.
+4. Evidence is written through the normal evidence service: source type `OFFICIAL_COMPANY`, the fetched page as the source (public source, content hash, retrieval time), status `UNVERIFIED`, flagged as AI-generated with `extracted_by = gemini:<model>`. Fields: `identity.website_domain`, `identity.company_name`, `company.country`. The company's own columns (name, domain, country, kind) are never changed; only `identity_confidence` is set, by the system. Whether it is a company, a brand or both is always left as a gap for a person.
+5. Gaps are kept one per company, field and reason; a later run that answers a gap closes it and links the claim that answered it.
+
+The website reader (`research/providers/website.py`) is a security boundary because the domain is typed by a person or named by a model: http and https on ports 80 and 443 only; no user name or password in the address; every address the name resolves to must be public (loopback, private, link-local, cloud-metadata, multicast and reserved ranges are refused) and the connection goes to that checked address, so the name cannot be re-pointed after the check; the same checks on each of at most 3 redirects; robots.txt is read and obeyed; no cookies, no proxy from the environment, a size limit (1 MB), a time limit (10 s) and text pages only. Each page read is logged by outcome and size, never by address or text, and the HTTP libraries are kept from logging addresses.
+
+Real runs on 2026-11-03 (plain calls only, the grounded search is still blocked on the key):
+
+| Company | Domain | Result | Calls | Tokens | Estimated cost |
+|---|---|---|---|---|---|
+| Park Life Designs | not given; the model named `parklifedesigns.com`, the site mentioned the name | confidence 55; domain and name claims | 2 model calls, 3 pages | 2,920 in / 72 out | about $0.001 |
+| Patagonia | `patagonia.com` given | confidence 65; domain and name claims | 1 model call, 3 pages | 2,100 in / 72 out | about $0.0008 |
+
+The head-office country was not stated on the home pages read, so it stayed a gap; the next steps (R4) can look at contact pages. The cost of the identity step is a fraction of a cent. Free tier note: these runs used a key that appears to be on the free tier, so only public companies were used.
+
+## 7. Cost of every prompt (2026-11-03)
+
+Every model call and every page read is logged in `provider_call_log` with the run and step it belongs to, a fixed **prompt label** (for example `identity.find_domain`, `identity.extract_facts`; a label names the prompt, never the company), the input and output tokens, the number of grounded searches, and the estimated cost in micro-dollars (1 dollar = 1,000,000, so sums are exact). Failed calls cost nothing. Page reads are free and are listed so a report shows the whole run.
+
+- **Input tokens** are the prompt plus any search results Google fed back to the model; **output tokens** are the answer plus the model's hidden "thinking" tokens, because Google bills both. (Checked in the SDK's usage fields; the search part is not proven until grounded search works on the key.)
+- **A grounded search is charged per search the model actually ran** (a prompt can run several or none), not per prompt.
+- **Prices** are built in for `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite` (read from Google's price page on 2026-11-02). For another model, or when Google changes prices or your plan changes, set all three in the environment: `GEMINI_PRICE_INPUT_PER_MILLION`, `GEMINI_PRICE_OUTPUT_PER_MILLION`, `GEMINI_PRICE_PER_THOUSAND_SEARCHES`. A model with no known price is shown as "price unknown" and costs `$0` in the totals with a warning; it is never given an invented price. Setting only some of the three is refused at startup.
+- **These are list-price estimates.** They ignore free allowances and discounts. `GEMINI_FREE_SEARCHES_PER_MONTH` (default 5000) is used only by the month-to-date report.
+
+Where to see it:
+
+```
+python manage.py research_company <company_id>     # ends with the cost of each prompt of that run
+python manage.py research_costs                    # last 7 days: by day, by prompt, by run, and this month's searches vs the free allowance
+python manage.py research_costs --days 30
+python manage.py research_costs --run <run_id>     # one run's prompts
+```
+
+The admin site's "Provider call logs" page lists the same rows with the run, label, tokens and cost.
+
+Real figures (2026-11-03, plain calls only): finding a domain from the model's memory cost about $0.00003 to $0.00004 per call (55 tokens in); the fact-extraction prompt over three web pages cost about **$0.0008** (2,100 tokens in, 68 out). Page reads cost nothing. Neither identity prompt is where the money goes; the grounded searches will be.
+
+Two things the real runs showed, for the next steps:
+- The model's memory of a company's domain is not reliable. The same question gave `parklifedesigns.com` in one run and an empty answer in another. A grounded search (needs the plan upgrade) is the dependable way to find a website; it will cost about $0.014 per search beyond the free allowance.
+- A site can refuse a repeated visit (one returned HTTP 4xx on a later run). That is recorded as a gap, never retried in a loop. Put a contact address in `WEBSITE_FETCH_USER_AGENT`.
+
+## 8. Grounded search retest after credits were added (2026-11-17)
+
+Credits were added to the Gemini account and grounded search was retested on the owner's key. **It still fails.** Every grounded call returns `429 RESOURCE_EXHAUSTED` ("You exceeded your current quota"), on all eight Flash models that exist for the key (`gemini-3.5-flash-lite`, `3.5-flash`, `3.1-flash-lite`, `3-flash-preview`, `flash-latest`, `flash-lite-latest`, `3.6-flash`, `3.7-flash`, `3.8-flash`); the 2.5 models are closed to new users (404). Plain calls on the same key and models work. Failed calls cost nothing. So the project behind the key still has no Google Search grounding quota, which is how a project on the free tier behaves.
+
+Likely reasons (cannot be checked from here, because it needs the owner's Google account):
+- Credits alone may not switch a project to the paid tier. In Google AI Studio, open **API keys** and check the **Plan** shown for the project this key belongs to. If it says "Free tier", use **Set up billing** and link a Cloud Billing account to that project (Tier 1). The credits then apply to that billing account.
+- The key may belong to a different project than the one that was funded. Create a key inside the billing-enabled project and put it in `.env`.
+- A change from Free to Tier 1 normally takes effect at once, but a later upgrade can take up to 10 minutes.
+
+When the plan shows as paid, rerun `python manage.py check_research_provider`. It passes only if a grounded call returns text with cited pages. Then run a real test (`research_company`, `research_costs`) to confirm what is still unproven: the shape of real grounding data (whether the cited links are redirect links, how many pages come back), the token fields of a grounded response (tool-use and thinking tokens), and that the cost estimate matches Google's usage page.
+
+## 9. Grounded search works: real results (2026-11-17)
+
+The owner's project now has search quota (`check_research_provider` passes). Real calls on `gemini-3.5-flash-lite`:
+
+| Question | Result | Searches | Tokens in / out | Logged cost |
+|---|---|---|---|---|
+| Official domain of Park Life Designs | `parklifedesigns.com`, cited | 1 | 30 / 13 | $0.014042 |
+| Which retailers sell Park Life Designs | Chewy, Wayfair, Walmart, Target, Faire, Everything But The Dog, its own site; cited | 1 to 2 (varied between runs) | 22 / 149 | $0.014379 |
+
+What the real responses showed (this settles the "not verified" items of sections 3 and 7):
+
+- **A search costs about $0.014; tokens are a rounding error** (tens to a few hundred tokens). The logged cost is the list price of the searches the model ran plus tokens, and matches the one-search price. The invoice is still the truth: compare Google's usage page with `research_costs` once.
+- **The model may answer without searching.** Asked "what is Patagonia's domain" it answered from memory, with no grounding data. Our provider treats text with no cited page as `NO_MATCH` (never evidence) and nothing is billed for a search that did not run. Wording such as "Search the web and ..." makes it search more often but does not guarantee it.
+- **Cited pages come as Google redirect links** (`vertexaisearch.cloud.google.com/grounding-api-redirect/...`) with the real site's domain as the title (`chewy.com`). The domain is reliable and is what the source category is decided from. The link itself is not the page's own address. Storing the redirect as the source address is acceptable for now; resolving it to the real page (a safe fetch that follows the redirect) is a later choice, because it costs a request per citation and the first hop is Google's own server.
+- **Token extras.** `tool_use_prompt_token_count` and `thoughts_token_count` were empty for this model and these prompts. The code adds them when present.
+- **Search finds the domain reliably** where the model's memory did not (see section 7): both phrasings returned `parklifedesigns.com` with a cited page. Using one search for domain discovery costs about $0.014 per company without a domain, and the first 5,000 searches a month are free according to Google's price page (check the usage page; this is unverified here).
+- The month-to-date figure in `research_costs` counts the searches logged in the database it runs against, so check Google's usage page for the true total across all databases and keys.
+
+Suggested next change (not built, waiting for a decision): when a company has no domain, the identity step asks one grounded search for the domain (instead of the model's memory), keeps the cited domain only if it looks like the company name and a page on it mentions the name (the existing checks), and counts the search against `MAX_GROUNDED_CALLS_PER_RUN`.

@@ -55,9 +55,15 @@ class SourceQueryAdmin(ReadOnlyAdmin):
 
 @admin.register(ProviderCallLog)
 class ProviderCallLogAdmin(ReadOnlyAdmin):
-    list_display = ("call_id", "provider_code", "endpoint_name", "outcome", "status_code", "duration_ms", "created_at")
-    list_filter = ("provider_code", "outcome")
-    raw_id_fields = ("research_question",)
+    list_display = ("call_id", "run", "prompt_label", "kind", "outcome", "tokens_in", "tokens_out", "searches", "cost", "created_at")
+    list_filter = ("provider_code", "kind", "outcome", "prompt_label")
+    raw_id_fields = ("research_question", "run", "step")
+
+    @admin.display(description="Estimated cost")
+    def cost(self, obj) -> str:
+        from tradepilot_apps.research.providers.pricing import dollars
+
+        return dollars(obj.cost_micros) if obj.is_priced else "price unknown"
 
 
 @admin.register(ResearchGap)

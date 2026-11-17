@@ -46,7 +46,8 @@ class ResearchRuns:
             with transaction.atomic():
                 run = ResearchRun.objects.create(
                     company_id=company_id, objective="First research pass on a new company", lane=lane,
-                    max_source_queries=configurations.max_source_queries_per_run, requested_by_id=requested_by_id,
+                    max_source_queries=configurations.max_source_queries_per_run,
+                    max_grounded_queries=configurations.max_grounded_calls_per_run, requested_by_id=requested_by_id,
                 )
                 ResearchStep.objects.bulk_create(
                     [ResearchStep(run=run, agent_type=agent, position=index) for index, agent in enumerate(agents, start=1)]
@@ -118,9 +119,19 @@ class ResearchRuns:
         return ResearchRuns.finish(run_id, RunStatus.CANCELLED, "cancelled by a person")
 
     @staticmethod
+    def spend_query(run_id: int, grounded: bool = False) -> str:
+        """Takes one call from the run's budget: 'OK', or 'TOTAL' / 'GROUNDED' for the budget that is used up. One
+        conditional update, so two workers cannot spend the same last call; the database checks are the last line of defence."""
+        conditions = {"pk": run_id, "queries_used__lt": F("max_source_queries")}
+        changes = {"queries_used": F("queries_used") + 1, "updated_at": timezone.now()}
+        if grounded:
+            conditions["grounded_queries_used__lt"] = F("max_grounded_queries")
+            changes["grounded_queries_used"] = F("grounded_queries_used") + 1
+        if ResearchRun.objects.filter(**conditions).update(**changes):
+            return "OK"
+        run = ResearchRun.objects.get(pk=run_id)
+        return "TOTAL" if run.queries_used >= run.max_source_queries else "GROUNDED"
+
+    @staticmethod
     def spend_one_query(run_id: int) -> bool:
-        """Takes one call from the run's budget. False when none is left. One conditional update: two workers cannot
-        spend the same last call, and the database check 'queries_used <= max' is the last line of defence."""
-        return bool(ResearchRun.objects.filter(pk=run_id, queries_used__lt=F("max_source_queries")).update(
-            queries_used=F("queries_used") + 1, updated_at=timezone.now()
-        ))
+        return ResearchRuns.spend_query(run_id, grounded=False) == "OK"

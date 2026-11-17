@@ -91,3 +91,11 @@ class CelerySettingsTests(SimpleTestCase):
 
     def test_only_json_is_accepted(self) -> None:
         self.assertEqual((celery_app.conf.task_serializer, list(celery_app.conf.accept_content)), ("json", ["json"]))
+
+
+class QuietLibrariesTests(SimpleTestCase):
+    def test_the_http_libraries_do_not_log_the_addresses_they_visit(self) -> None:
+        import logging
+
+        for name in ("httpx", "httpcore", "google_genai"):
+            self.assertGreaterEqual(logging.getLogger(name).getEffectiveLevel(), logging.WARNING, name)

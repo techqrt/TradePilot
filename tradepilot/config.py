@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Callable
 
@@ -54,10 +55,19 @@ class Configurations:
     gemini_api_key: Secret
     gemini_model: str
     gemini_timeout_seconds: int
+    gemini_price_input_per_million: Decimal | None
+    gemini_price_output_per_million: Decimal | None
+    gemini_price_per_thousand_searches: Decimal | None
+    gemini_free_searches_per_month: int
     apollo_api_key: Secret
     gleif_base_url: str
     identity_confidence_threshold: int
     max_source_queries_per_run: int
+    max_grounded_calls_per_run: int
+    research_auto_on_create: bool
+    website_fetch_timeout_seconds: int
+    website_fetch_max_bytes: int
+    website_fetch_user_agent: str
     redis_url: Secret
     gemini_max_calls_per_minute: int
     research_max_runs_per_user_per_day: int
@@ -90,12 +100,21 @@ class Configurations:
             gemini_api_key=Secret(loader.optional("GEMINI_API_KEY", default="")),
             gemini_model=loader.optional("GEMINI_MODEL", default=""),
             gemini_timeout_seconds=loader.integer("GEMINI_TIMEOUT_SECONDS", default=60, minimum=5, maximum=300),
+            gemini_price_input_per_million=loader.decimal("GEMINI_PRICE_INPUT_PER_MILLION"),
+            gemini_price_output_per_million=loader.decimal("GEMINI_PRICE_OUTPUT_PER_MILLION"),
+            gemini_price_per_thousand_searches=loader.decimal("GEMINI_PRICE_PER_THOUSAND_SEARCHES"),
+            gemini_free_searches_per_month=loader.integer("GEMINI_FREE_SEARCHES_PER_MONTH", default=5000, minimum=0, maximum=100_000_000),
             apollo_api_key=Secret(loader.optional("APOLLO_API_KEY", default="")),
             gleif_base_url=loader.optional("GLEIF_BASE_URL", default=""),
             identity_confidence_threshold=loader.integer(
                 "IDENTITY_CONFIDENCE_THRESHOLD", default=95, minimum=0, maximum=100
             ),
             max_source_queries_per_run=loader.integer("MAX_SOURCE_QUERIES_PER_RUN", default=20, minimum=1, maximum=500),
+            max_grounded_calls_per_run=loader.integer("MAX_GROUNDED_CALLS_PER_RUN", default=4, minimum=0, maximum=100),
+            research_auto_on_create=loader.boolean("RESEARCH_AUTO_ON_CREATE", default=False),
+            website_fetch_timeout_seconds=loader.integer("WEBSITE_FETCH_TIMEOUT_SECONDS", default=10, minimum=2, maximum=60),
+            website_fetch_max_bytes=loader.integer("WEBSITE_FETCH_MAX_BYTES", default=1_000_000, minimum=10_000, maximum=10_000_000),
+            website_fetch_user_agent=loader.optional("WEBSITE_FETCH_USER_AGENT", default="TradePilotResearch/1.0"),
             redis_url=Secret(loader.optional("REDIS_URL", default="")),
             gemini_max_calls_per_minute=loader.integer("GEMINI_MAX_CALLS_PER_MINUTE", default=30, minimum=1, maximum=100000),
             research_max_runs_per_user_per_day=loader.integer("RESEARCH_MAX_RUNS_PER_USER_PER_DAY", default=50, minimum=1, maximum=100000),
@@ -105,6 +124,7 @@ class Configurations:
             log_level=loader.choice("LOG_LEVEL", default="INFO", choices=LOG_LEVELS),
             media_root=loader.optional("MEDIA_ROOT", default=str(BASE_DIR / "media")),
         )
+        loader.require_prices_together(values)
         loader.raise_if_invalid()
         return values
 
@@ -174,6 +194,29 @@ class _Loader:
         if value is None or value == "":
             return default
         return self._parse_integer(name, value, default, minimum, maximum)
+
+    def decimal(self, name: str) -> Decimal | None:
+        """A price such as 0.30. Unset = None. Must be a plain number, zero or more."""
+        value = self._value(name)
+        if value is None or value == "":
+            return None
+        try:
+            number = Decimal(value)
+        except InvalidOperation:
+            self._problems.append(f"{name} must be a number")
+            return None
+        if not number.is_finite() or number < 0:
+            self._problems.append(f"{name} must be zero or more")
+            return None
+        return number
+
+    def require_prices_together(self, values: "Configurations") -> None:
+        """The three Gemini prices are set together or not at all: a half-set price list would price calls wrongly."""
+        prices = (values.gemini_price_input_per_million, values.gemini_price_output_per_million, values.gemini_price_per_thousand_searches)
+        if any(price is not None for price in prices) and any(price is None for price in prices):
+            self._problems.append(
+                "GEMINI_PRICE_INPUT_PER_MILLION, GEMINI_PRICE_OUTPUT_PER_MILLION and GEMINI_PRICE_PER_THOUSAND_SEARCHES must all be set together"
+            )
 
     def optional_integer(self, name: str, minimum: int) -> int | None:
         value = self._value(name)
