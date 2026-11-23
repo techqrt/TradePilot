@@ -98,6 +98,18 @@ class ResearchCompanyCommandTests(ResearchTestCase):
         self.assertEqual(ResearchRun.objects.get().max_grounded_queries, 0)
         self.assertEqual(configurations.max_grounded_calls_per_run, 4)
 
+    def test_a_reason_lets_the_run_continue_past_the_identity_check_and_is_shown(self) -> None:
+        report = self.run_command(self.target.pk, continue_despite_identity="Testing the profile steps")
+        self.assertIn("Continued past the identity check on a person's reason: Testing the profile steps", report)
+        self.assertEqual(ResearchRun.objects.get().identity_override_reason, "Testing the profile steps")
+        self.assertIn("STOPPED_THRESHOLDS_MET", report)  # without the reason it stops: "identity not confirmed"
+
+    def test_the_reason_may_not_be_blank(self) -> None:
+        for blank in ("", "   "):
+            with self.assertRaisesMessage(CommandError, "needs a reason"):
+                self.run_command(self.target.pk, continue_despite_identity=blank)
+        self.assertEqual(ResearchRun.objects.count(), 0)
+
     def test_it_refuses_clearly_when_it_cannot_run(self) -> None:
         with self.assertRaisesMessage(CommandError, "No active company has id 999999"):
             self.run_command(999999)

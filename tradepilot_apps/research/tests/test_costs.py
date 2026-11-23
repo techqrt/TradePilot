@@ -318,16 +318,18 @@ class IdentityCostsEndToEndTests(ResearchTestCase):
         self.provider.model = MODEL
         answers = [text('{"domains": ["parklifedesigns.com"]}'), text(reply())]
         self.provider._respond_text = lambda prompt: answers.pop(0)
+        self.provider._respond = lambda prompt: GroundedAnswer(outcome=QueryOutcome.NO_MATCH, model=MODEL)  # the search finds nothing
         reader = FakeReader({HOME: home_page(), ABOUT: make_page(ABOUT, title="About", text="Founded in 2012.")})
         runner = StepRunner(ResearchGateway(self.provider, require_enabled=False), self.guard, reader=reader)
         run = ResearchRuns.start(company.pk, self.user.pk)
         while self.queue.sent:
             runner.run(self.queue.sent.pop(0)[0])
         rows = list(ProviderCallLog.objects.filter(run=run).order_by("call_id"))
-        self.assertEqual([(r.kind, r.prompt_label) for r in rows], [("TEXT", "identity.find_domain"), ("TEXT", "identity.extract_facts")])
+        self.assertEqual([(r.kind, r.prompt_label) for r in rows],
+                         [("SEARCH", "identity.find_domain_search"), ("TEXT", "identity.find_domain"), ("TEXT", "identity.extract_facts")])
         step = ResearchStep.objects.get(run=run)
         self.assertTrue(all(r.step_id == step.pk for r in rows))
         self.assertEqual(run_cost(run.pk).total_micros, sum(r.cost_micros for r in rows))
-        self.assertEqual(sum(r.cost_micros for r in rows), 2 * 550)  # two fake answers of 1000 in / 100 out at the 3.5 price
+        self.assertEqual(sum(r.cost_micros for r in rows), 2 * 550)  # two plain answers of 1000 in / 100 out at the 3.5 price; the search ran none
         for row in rows:
             self.assertNotIn("Park Life", f"{row.prompt_label}{row.request_summary}")

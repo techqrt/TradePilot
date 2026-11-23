@@ -46,6 +46,8 @@ class ResearchRun(TimestampedModel):
     # The paid calls (Google Search grounding) have their own, smaller budget inside the total one.
     max_grounded_queries = models.PositiveIntegerField(default=4, verbose_name="Maximum grounded searches")
     grounded_queries_used = models.PositiveIntegerField(default=0, verbose_name="Grounded searches used")
+    # A person's reason for letting the run go on although the identity is below the threshold (kept on record).
+    identity_override_reason = models.TextField(null=True, blank=True, verbose_name="Identity override reason")
     lane = models.CharField(max_length=12, choices=RunLane.choices, default=RunLane.INTERACTIVE, verbose_name="Lane")
     requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="research_runs", verbose_name="Requested by"

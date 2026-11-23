@@ -18,7 +18,7 @@ from tradepilot_apps.research.agents.identity import (
     name_core, parse_domains, parse_reply, score_identity,
 )
 from tradepilot_apps.research.models import GapReason, GapStatus, ResearchGap, ResearchRun, RunStatus, StepStatus
-from tradepilot_apps.research.providers.base import TextAnswer
+from tradepilot_apps.research.providers.base import Citation, GroundedAnswer, TextAnswer
 from tradepilot_apps.research.providers.fake import text
 from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts, public_facts
 from tradepilot_apps.research.providers.website import FetchRefused
@@ -193,6 +193,8 @@ class IdentityStepTests(ResearchTestCase):
         self.reader = FakeReader({HOME: home_page(), ABOUT: make_page(ABOUT, title="About", text="Founded in 2012.")})
         self.replies = [text(reply())]
         self.provider._respond_text = lambda prompt: self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+        # By default the search finds nothing, so a company without a domain falls back to the model's memory (the older tests).
+        self.provider._respond = lambda prompt: GroundedAnswer(outcome=QueryOutcome.NO_MATCH, model="fake-model")
         self.runner = StepRunner(self.gateway, self.guard, reader=self.reader)
 
     def go(self, company=None):
@@ -266,7 +268,7 @@ class IdentityStepTests(ResearchTestCase):
         self.assertEqual(self.reader.requested, [HOME, ABOUT])  # evil.example does not look like the name: never fetched
         # name in title 30 + domain looks like the name 15 + the model agrees 10 (no country on file to match)
         self.assertEqual(self.company.identity_confidence, 55)
-        self.assertEqual(run.queries_used, 2)
+        self.assertEqual(run.queries_used, 3)  # the search that found nothing, the memory question, the extraction
         self.assertEqual(len(self.claims("identity.website_domain")), 1)
 
     def test_a_remembered_domain_that_does_not_look_like_the_name_is_never_fetched(self) -> None:
@@ -288,6 +290,92 @@ class IdentityStepTests(ResearchTestCase):
         # The remembered domain is rejected at the first check (no site was found), not left to the later name check.
         self.assertEqual(self.gaps(field_definition=self.domain_def).get().reason, GapReason.UNKNOWN)
         self.assertEqual(self.provider.text_prompts.__len__(), 1)  # only the question about domains; the page was never given to the model
+
+    # ---- finding the site with one grounded search ----
+
+    def searched(self, text, *domains, queries=("q",)):
+        return GroundedAnswer(outcome=QueryOutcome.FOUND, text=text, model="fake-model", search_queries=tuple(queries),
+                              citations=tuple(Citation(f"https://redirect.example/{d}", d) for d in domains), tokens_in=30, tokens_out=13)
+
+    def test_a_search_names_the_site_and_the_model_memory_is_not_asked(self) -> None:
+        Company.update(self.company.pk, {"primary_domain": None, "country_code": None})
+        self.provider._respond = lambda prompt: self.searched("parklifedesigns.com", "parklifedesigns.com", "chewy.com")
+        self.replies[:] = [text(reply())]
+        run = self.go()
+        self.assertEqual(self.reader.requested, [HOME, ABOUT])
+        self.assertEqual(len(self.provider.text_prompts), 1)  # only the fact extraction; no memory question
+        self.assertEqual((run.grounded_queries_used, run.queries_used), (1, 2))
+        self.assertEqual(len(self.claims("identity.website_domain")), 1)
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.identity_confidence, 55)  # title 30 + domain looks like the name 15 + the model agrees 10
+
+    def test_a_domain_the_answer_names_is_tried_even_when_no_cited_page_has_that_name(self) -> None:
+        Company.update(self.company.pk, {"primary_domain": None})
+        self.provider._respond = lambda prompt: self.searched("parklifedesigns.com", "chewy.com")
+        self.replies[:] = [text(reply())]
+        self.go()
+        self.assertEqual(self.reader.requested, [HOME, ABOUT])
+
+    def test_domains_cited_by_the_search_are_tried_only_if_they_look_like_the_company_name(self) -> None:
+        Company.update(self.company.pk, {"primary_domain": None})
+        self.provider._respond = lambda prompt: self.searched("UNKNOWN", "chewy.com", "wayfair.com", "parklifedesigns.com")
+        self.replies[:] = [text(reply())]
+        self.go()
+        self.assertEqual(self.reader.requested, [HOME, ABOUT])  # chewy and wayfair are shops that sell it, not the company's own site
+
+    def test_a_search_that_found_nothing_that_looks_like_the_name_does_not_fall_back_to_guessing(self) -> None:
+        Company.update(self.company.pk, {"primary_domain": None})
+        self.provider._respond = lambda prompt: self.searched("UNKNOWN", "chewy.com")
+        run = self.go()
+        self.assertEqual((self.reader.requested, self.provider.text_prompts), ([], []))
+        self.assertEqual((EvidenceClaim.objects.count(), run.grounded_queries_used, run.queries_used), (0, 1, 1))
+
+    def test_if_the_model_answers_without_searching_its_memory_is_asked_instead(self) -> None:
+        Company.update(self.company.pk, {"primary_domain": None})
+        self.provider._respond = lambda prompt: GroundedAnswer(outcome=QueryOutcome.FOUND, text="parklifedesigns.com", model="fake-model")  # no cited page
+        self.replies[:] = [text(json.dumps({"domains": ["parklifedesigns.com"]})), text(reply())]
+        run = self.go()
+        self.assertEqual(len(self.provider.text_prompts), 2)
+        self.assertEqual((run.grounded_queries_used, run.queries_used), (1, 3))
+        self.assertEqual(len(self.claims("identity.website_domain")), 1)
+
+    def test_with_no_grounded_searches_left_the_model_memory_is_used(self) -> None:
+        self.configure(max_grounded_calls_per_run=0)
+        Company.update(self.company.pk, {"primary_domain": None})
+        self.replies[:] = [text(json.dumps({"domains": ["parklifedesigns.com"]})), text(reply())]
+        run = self.go()
+        self.assertEqual((run.grounded_queries_used, len(self.provider.text_prompts)), (0, 2))
+        self.assertEqual(len(self.claims("identity.website_domain")), 1)
+
+    def test_a_given_domain_never_costs_a_search(self) -> None:
+        run = self.go()
+        self.assertEqual((run.grounded_queries_used, self.provider.prompts), (0, []))
+
+    def test_a_failed_search_is_a_retry_not_a_guess(self) -> None:
+        Company.update(self.company.pk, {"primary_domain": None})
+        self.provider._respond = lambda prompt: GroundedAnswer(outcome=QueryOutcome.RATE_LIMITED, status_code=429)
+        run = ResearchRuns.start(self.company.pk, self.user.pk)
+        outcome = self.runner.run(self.queue.sent.pop(0)[0])
+        self.assertEqual((outcome.retry_after, run.steps.get().status, self.provider.text_prompts), (60, "READY", []))
+
+    # ---- a person lets the run go on below the threshold ----
+
+    def test_a_person_can_let_the_run_continue_below_the_threshold_with_a_reason_that_is_kept(self) -> None:
+        self.register_extra = None
+        from tradepilot_apps.research.models import ResearchRun as Run
+
+        run = ResearchRuns.start(self.company.pk, self.user.pk, identity_override_reason="  Testing the next steps  ")
+        self.assertEqual(run.identity_override_reason, "Testing the next steps")
+        self.deliver_all()
+        run = Run.objects.get(pk=run.pk)
+        self.assertEqual((run.status, run.stop_reason), (RunStatus.STOPPED_THRESHOLDS_MET, "all planned steps finished"))
+        self.assertTrue(self.gaps(reason=GapReason.BELOW_THRESHOLD).exists())  # the gap is still recorded
+
+    def test_a_blank_reason_is_no_override(self) -> None:
+        for reason in (None, "", "   "):
+            run = ResearchRuns.start(self.company.pk, self.user.pk, identity_override_reason=reason)
+            self.assertIsNone(run.identity_override_reason)
+            ResearchRuns.cancel(run.pk)
 
     # ---- what can go wrong ----
 

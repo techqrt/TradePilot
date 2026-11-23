@@ -5,22 +5,20 @@ itself: every fact must come with a quote that really appears on a page we read,
 confidence is computed here from fixed rules, never taken from the model. One website alone can never reach the 95 needed to
 call an identity confirmed (the cap is 85): that needs a second independent source or a person."""
 
-import json
 import logging
 import re
 from dataclasses import dataclass
 
 from tradepilot.config import configurations
-from tradepilot_apps.common.models import AgentType, ComplianceStatus, ProviderCode, QueryOutcome, SourceType
+from tradepilot_apps.common.models import AgentType
 from tradepilot_apps.common.normalizers import is_valid_domain, normalize_domain, normalize_name
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.dictionary.models import FieldDefinition
-from tradepilot_apps.evidence.models import Source
-from tradepilot_apps.evidence.services.evidence_intake import EvidenceIntake
-from tradepilot_apps.research.models import GapReason, GapStatus, ResearchGap
+from tradepilot_apps.research.agents.common import ClaimWriter, Fact, checked_fact, open_gap, page_text, parse_json, read_site
+from tradepilot_apps.research.models import GapReason
 from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts, public_facts
-from tradepilot_apps.research.providers.website import FetchedPage, pick_pages
-from tradepilot_apps.research.services.handlers import StepContext, StepHandler, StepResult, register
+from tradepilot_apps.research.providers.website import FetchedPage
+from tradepilot_apps.research.services.handlers import GroundedBudgetExhausted, StepContext, StepHandler, StepResult, register
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +31,6 @@ FIELD_KEYS = (FIELD_NAME, FIELD_DOMAIN, FIELD_COUNTRY)
 POINTS = {"name_in_title": 30, "name_in_text": 10, "domain_given_and_page_matches": 25, "domain_name_matches": 15,
           "model_says_this_company": 10, "country_matches": 10}
 WEBSITE_ONLY_CAP = 85
-MAX_PAGES = 3
 MAX_DOMAIN_CANDIDATES = 3
 LEGAL_WORDS = {"ltd", "limited", "llc", "inc", "incorporated", "corp", "corporation", "co", "company", "gmbh", "ag", "plc", "sa",
                "srl", "bv", "nv", "pty", "pvt", "llp", "lp", "the"}
@@ -99,13 +96,11 @@ def build_domain_prompt(facts: PublicCompanyFacts) -> str:
     )
 
 
-def parse_json(text: str) -> dict | None:
-    cleaned = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
-    try:
-        data = json.loads(cleaned)
-    except ValueError:
-        return None
-    return data if isinstance(data, dict) else None
+def build_search_domain_prompt(facts: PublicCompanyFacts) -> str:
+    return (
+        "Search the web and tell me the official website domain of the company below. Answer with the domain only (for example "
+        "example.com). If you cannot find it, answer with the word UNKNOWN.\n\n" + facts.as_prompt_block()
+    )
 
 
 def parse_domains(text: str) -> list[str]:
@@ -119,36 +114,10 @@ def parse_domains(text: str) -> list[str]:
 
 
 @dataclass(frozen=True)
-class Fact:
-    value: str
-    page: FetchedPage
-    quote: str
-
-
-@dataclass(frozen=True)
 class Reply:
     is_this_company: bool | None
     company_name: Fact | None
     country_code: Fact | None
-
-
-def _page_text(page: FetchedPage) -> str:
-    return " ".join([page.title, *page.headings, page.text])
-
-
-def _checked(item, pages: list[FetchedPage]) -> Fact | None:
-    """A fact counts only if its quote really is on the page it names."""
-    if not isinstance(item, dict):
-        return None
-    value, quote, number = item.get("value"), item.get("quote"), item.get("page")
-    if not isinstance(value, str) or not isinstance(quote, str) or isinstance(number, bool) or not isinstance(number, int):
-        return None
-    if not value.strip() or len(quote.strip()) < 6 or not 1 <= number <= len(pages):
-        return None
-    page = pages[number - 1]
-    if " ".join(quote.casefold().split()) not in " ".join(_page_text(page).casefold().split()):
-        return None
-    return Fact(value.strip(), page, quote.strip())
 
 
 def parse_reply(text: str, pages: list[FetchedPage]) -> Reply | None:
@@ -156,33 +125,11 @@ def parse_reply(text: str, pages: list[FetchedPage]) -> Reply | None:
     if data is None:
         return None
     verdict = data.get("is_this_company")
-    country = _checked(data.get("country_code"), pages)
+    country = checked_fact(data.get("country_code"), pages)
     if country is not None:
         code = country.value.upper()
         country = Fact(code, country.page, country.quote) if re.fullmatch(r"[A-Z]{2}", code) else None
-    return Reply(verdict if isinstance(verdict, bool) else None, _checked(data.get("company_name"), pages), country)
-
-
-# ---- gaps ----
-
-def open_gap(company: Company, definition: FieldDefinition | None, reason: str, description: str, run) -> None:
-    """One open gap per company, field and reason: asking again refreshes the text instead of piling up rows."""
-    existing = ResearchGap.objects.filter(company=company, field_definition=definition, reason=reason, status=GapStatus.OPEN).first()
-    if existing is not None:
-        ResearchGap.objects.filter(pk=existing.pk).update(description=description[:2000], run=run)
-        return
-    ResearchGap.objects.create(
-        company=company, field_definition=definition, reason=reason, description=description[:2000], run=run,
-        recommended_research="Check the company's website and a second independent source.",
-    )
-
-
-def close_gaps(company: Company, definition: FieldDefinition, claim) -> None:
-    """A claim answers the open gaps of its own field: they are marked resolved by that claim (and stay on record)."""
-    for gap in ResearchGap.objects.filter(company=company, field_definition=definition, status=GapStatus.OPEN):
-        gap.status = GapStatus.RESOLVED
-        gap.resolved_by_claim = claim
-        gap.save()
+    return Reply(verdict if isinstance(verdict, bool) else None, checked_fact(data.get("company_name"), pages), country)
 
 
 # ---- the handler ----
@@ -208,15 +155,19 @@ class IdentityHandler(StepHandler):
 
         threshold = configurations.identity_confidence_threshold
         previous = company.identity_confidence or 0
-        Company.record_identity(company.pk, max(previous, confidence), resolved=max(previous, confidence) >= threshold)
         final = max(previous, confidence)
+        Company.record_identity(company.pk, final, resolved=final >= threshold)
         if not self._has_claim(company, definitions[FIELD_COUNTRY]):
             open_gap(company, definitions[FIELD_COUNTRY], GapReason.UNKNOWN, "The country of the head office is not confirmed.", context.run)
         stop = None
         if final < threshold:
-            stop = f"identity not confirmed ({final} of {threshold})"
             open_gap(company, None, GapReason.BELOW_THRESHOLD,
                      f"Identity confidence is {final}; at least {threshold} is needed. A second independent source or a person must confirm it.", context.run)
+            override = (context.run.identity_override_reason or "").strip()
+            if override:
+                logger.info("Identity below the threshold; the run continues on a person's override: run_id=%s", context.run.run_id)
+            else:
+                stop = f"identity not confirmed ({final} of {threshold})"
         open_gap(company, None, GapReason.AMBIGUOUS, "Whether this is a company, a brand or both is for a person to confirm.", context.run)
         logger.info("Identity step done: company_id=%s confidence=%s pages=%s", company.pk, final, len(pages))
         return StepResult(added_evidence=added, stop_reason=stop)
@@ -232,33 +183,32 @@ class IdentityHandler(StepHandler):
 
     def _find_site(self, context, facts, core, given) -> tuple[list[FetchedPage], str]:
         if given:
-            return self._read_site(context, given), given
-        answer = context.generate(build_domain_prompt(facts), label="identity.find_domain", fields_asked=1)
-        for domain in parse_domains(answer.text) if answer.usable else []:
+            return read_site(context, given), given
+        for domain in self._candidate_domains(context, facts, core):
             if not domain_matches_name(domain, core):
-                continue  # a remembered domain is only a guess: it must look like the name AND the page must mention the name
-            pages = self._read_site(context, domain)
-            if pages and any(mentions(_page_text(page), core) for page in pages):
+                continue  # a suggested domain is only a guess: it must look like the name AND a page must mention the name
+            pages = read_site(context, domain)
+            if pages and any(mentions(page_text(page), core) for page in pages):
                 return pages, domain
         return [], ""
 
-    def _read_site(self, context, domain: str) -> list[FetchedPage]:
-        home = None
-        for scheme in ("https", "http"):
-            result = context.read_page(f"{scheme}://{domain}/", label="identity.home_page")
-            if result.page is not None:
-                home = result.page
-                break
-            if result.refusal is not None and result.refusal.outcome != QueryOutcome.UNAVAILABLE:
-                return []  # refused (robots, address rules, missing page): do not try another way in
-        if home is None:
-            return []
-        pages = [home]
-        for url in pick_pages(home, MAX_PAGES - 1):
-            result = context.read_page(url, label="identity.extra_page")
-            if result.page is not None:
-                pages.append(result.page)
-        return pages
+    def _candidate_domains(self, context, facts, core) -> list[str]:
+        """Domains worth trying, best first. One grounded search (about $0.014) names the site and cites the pages it found; if
+        the model answers without searching, or the run has no searches left, the model's own memory is asked instead."""
+        found: list[str] = []
+        try:
+            answer = context.ask(build_search_domain_prompt(facts), label="identity.find_domain_search", fields_asked=1)
+        except GroundedBudgetExhausted:
+            answer = None
+        if answer is not None and answer.usable:
+            named = normalize_domain(answer.text.strip().split()[0]) if answer.text.strip() else ""
+            for domain in [named, *[citation.domain for citation in answer.citations]]:
+                if domain and is_valid_domain(domain) and domain not in found:
+                    found.append(domain)
+        if found:
+            return found[:MAX_DOMAIN_CANDIDATES]
+        remembered = context.generate(build_domain_prompt(facts), label="identity.find_domain", fields_asked=1)
+        return parse_domains(remembered.text) if remembered.usable else []
 
     # -- judging and storing --
 
@@ -283,40 +233,15 @@ class IdentityHandler(StepHandler):
         if reply.is_this_company is False:
             open_gap(company, definitions[FIELD_NAME], GapReason.AMBIGUOUS, "The website describes a different company.", context.run)
             return 0, False
-        extracted_by = f"gemini:{context.model or 'unknown'}"
+        writer = ClaimWriter(company, context.run, f"gemini:{context.model or 'unknown'}")
         home = pages[0]
-        stored = 0
-        sources: dict[str, Source] = {}
-
-        def source_for(page: FetchedPage) -> Source:
-            if page.url not in sources:
-                sources[page.url] = Source.objects.create(
-                    source_type=SourceType.OFFICIAL_COMPANY, url=page.url, title=page.title or page.host, publisher=page.host,
-                    provider=ProviderCode.WEBSITE_FETCH, retrieved_at=page.fetched_at, content_hash=page.content_hash,
-                    compliance_status=ComplianceStatus.PUBLIC_SOURCE,
-                )
-            return sources[page.url]
-
-        def claim(key: str, value: str, page: FetchedPage, quote: str) -> None:
-            nonlocal stored
-            definition = definitions[key]
-            if definition is None:
-                open_gap(company, None, GapReason.UNAVAILABLE, f"The dictionary field {key} is not loaded.", context.run)
-                return
-            added = EvidenceIntake.add_claim(
-                company=company, definition=definition, value=value, source_type=SourceType.OFFICIAL_COMPANY, source=source_for(page),
-                research_run=context.run, supporting_evidence=quote, last_verified_at=page.fetched_at, is_ai_generated=True,
-                extracted_by=extracted_by,
-            )
-            close_gaps(company, definition, added)
-            stored += 1
-
-        claim(FIELD_DOMAIN, f"https://{domain}", home, home.title or "".join(home.headings[:1]) or home.text[:80])
+        writer.claim(definitions[FIELD_DOMAIN], FIELD_DOMAIN, f"https://{domain}", home,
+                     home.title or "".join(home.headings[:1]) or home.text[:80])
         if reply.company_name:
-            claim(FIELD_NAME, reply.company_name.value, reply.company_name.page, reply.company_name.quote)
+            writer.claim(definitions[FIELD_NAME], FIELD_NAME, reply.company_name.value, reply.company_name.page, reply.company_name.quote)
         if reply.country_code:
-            claim(FIELD_COUNTRY, reply.country_code.value, reply.country_code.page, reply.country_code.quote)
-        return confidence, stored > 0
+            writer.claim(definitions[FIELD_COUNTRY], FIELD_COUNTRY, reply.country_code.value, reply.country_code.page, reply.country_code.quote)
+        return confidence, writer.stored > 0
 
 
 def register_identity() -> None:

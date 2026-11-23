@@ -28,7 +28,7 @@ class ResearchRuns:
     in the state I read'), so two workers or a worker and the sweeper can never both win."""
 
     @staticmethod
-    def start(company_id: int, requested_by_id: int, lane: str = RunLane.INTERACTIVE) -> ResearchRun | None:
+    def start(company_id: int, requested_by_id: int, lane: str = RunLane.INTERACTIVE, identity_override_reason: str | None = None) -> ResearchRun | None:
         """One run for a company, or None when it must not run: the company is gone, a daily cap is reached, or there is
         nothing to do. Asking again while a run is active returns that run. Never raises for those cases."""
         if not Company.objects.filter(pk=company_id, is_active=True).exists():
@@ -48,6 +48,7 @@ class ResearchRuns:
                     company_id=company_id, objective="First research pass on a new company", lane=lane,
                     max_source_queries=configurations.max_source_queries_per_run,
                     max_grounded_queries=configurations.max_grounded_calls_per_run, requested_by_id=requested_by_id,
+                    identity_override_reason=(identity_override_reason or "").strip() or None,
                 )
                 ResearchStep.objects.bulk_create(
                     [ResearchStep(run=run, agent_type=agent, position=index) for index, agent in enumerate(agents, start=1)]

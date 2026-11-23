@@ -150,3 +150,47 @@ What the real responses showed (this settles the "not verified" items of section
 - The month-to-date figure in `research_costs` counts the searches logged in the database it runs against, so check Google's usage page for the true total across all databases and keys.
 
 Suggested next change (not built, waiting for a decision): when a company has no domain, the identity step asks one grounded search for the domain (instead of the model's memory), keeps the cited domain only if it looks like the company name and a page on it mentions the name (the existing checks), and counts the search against `MAX_GROUNDED_CALLS_PER_RUN`.
+
+## 10. R4: company profile and business model steps (2026-11-17)
+
+Three research steps now run in order for a company, each reading only the company's own website (testing only; nothing starts automatically): **IDENTITY** (R3), **COMPANY**, **BUSINESS_MODEL**.
+
+```
+python manage.py research_company <company_id> --continue-despite-identity "why you are letting it go on"
+```
+
+**Why the flag.** One website alone is capped at 85 identity confidence, below the 95 that counts as confirmed, so without the flag the run stops after the identity step (the handover's stop rule) and the other steps are skipped. With it, a person lets the run continue on a stated reason, which is stored on the run (`identity_override_reason`) and printed in the report. Every claim stays `UNVERIFIED`. The reason may not be blank.
+
+**What each step writes** (all `OFFICIAL_COMPANY` source, `UNVERIFIED`, the page and the quote shown next to the claim):
+
+| Step | Fields | How |
+|---|---|---|
+| IDENTITY | `identity.website_domain`, `identity.company_name`, `company.country` | R3 |
+| COMPANY | `company.corporate_office_address`, `company.city`, `company.state_province`, `company.business_type` | one plain model call over the pages |
+| COMPANY | `digital.company_linkedin_page`, `digital.online_store_url` | read from **links on the page**, no model; flagged as not AI-generated (`extracted_by` = "TradePilot website reader") |
+| BUSINESS_MODEL | `company.business_model`, `channels.distribution_model`, `brand.private_label_own_brand` | one plain model call; stays below `VERIFIED` because the business model wants three independent source categories and one site is one |
+
+What it does not write: estimated company size and revenue (estimates are not stated on a home page), the status field (its meaning is unclear in the dictionary), the sales-owned fields (never), and the company's own columns (never; only `identity_confidence`, set by the system).
+
+**Checks on what the model says** (all in our code, never trusting the model):
+1. The quote must be on the page it names.
+2. The answer must be made of the quote's own words (at least half the words; any number such as a year or postcode must match exactly). This caught "sells its own brand" under a quote that only said the company offers pet bowls.
+3. A quote must show a cue word for the question (for a location: "head office", "based in", "located", "studio in" and similar; for the brand question: "own brand", "private label"; and so on). This caught a shipping origin ("ships from MA") being taken for the head-office state, and a sentence about what Patagonia makes being taken as an answer to "own brand or private label".
+4. The value must pass the dictionary field's own validation.
+These checks trade recall for honesty: fewer claims and more gaps, and each gap says why ("The pages read did not say.", "No website of the company is known.", "The website could not be read.").
+
+**The site is visited once per run.** Pages read are kept for an hour per run (in Redis when it is configured), so the second and third steps do not visit the site again. A refusal (robots, a 4xx) is kept for ten minutes so a site that said no is not asked again straight away.
+
+**Finding the site with one search.** When a company has no domain, the identity step asks one grounded search for it. The model sometimes answers without searching (then nothing is billed and the model's memory is asked instead), and the domain is only used if it looks like the company name and a page on it mentions the name.
+
+Real runs, 2026-11-17 (`gemini-3.5-flash-lite`, public companies, throwaway database):
+
+| Company | Claims | Calls | Estimated cost |
+|---|---|---|---|
+| Park Life Designs, no domain | domain, name, online store link, "wholesale" | 1 search, 3 plain calls, 3 pages | $0.0159 (the search is $0.014) |
+| Park Life Designs, search skipped by the model | domain, name, store link | 3 plain calls, memory fallback | $0.0028 |
+| Patagonia, domain given | domain, name ("Patagonia, Inc." from the copyright line), business type, shop link | 3 plain calls | $0.0026 |
+
+Without any search a whole company costs about a quarter of a cent; with one search about a cent and a half. Each plain prompt is $0.0005 to $0.001.
+
+Not verified: sites that need JavaScript show little text (the reader sees the raw page), so a company with a thin home page gets mostly gaps; R5 uses grounded search for what a site cannot say (retail partners, news, trade).

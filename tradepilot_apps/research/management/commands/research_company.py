@@ -30,8 +30,13 @@ class Command(BaseCommand):
         parser.add_argument("company_id", type=int)
         parser.add_argument("--user-email", help="Who the run is requested by. Default: the first active ADMIN.")
         parser.add_argument("--max-grounded", type=int, help="Grounded (paid) searches allowed for this run. Default from settings.")
+        parser.add_argument(
+            "--continue-despite-identity", metavar="REASON",
+            help="Let the run go on to the next steps although the identity is below the threshold (one website alone can never reach "
+                 "it). The reason is kept on the run. Without it the run stops after the identity step.",
+        )
 
-    def handle(self, *args, company_id: int, user_email: str | None, max_grounded: int | None, **options) -> None:
+    def handle(self, *args, company_id: int, user_email: str | None, max_grounded: int | None, continue_despite_identity: str | None, **options) -> None:
         try:
             build_provider()
         except BusinessRuleError as error:
@@ -52,9 +57,14 @@ class Command(BaseCommand):
         use_run_queue(queue)
         started = time.time()
         try:
-            run = ResearchRuns.start(company.pk, user.pk)
+            reason = (continue_despite_identity or "").strip()
+            if continue_despite_identity is not None and not reason:
+                raise CommandError("--continue-despite-identity needs a reason")
+            run = ResearchRuns.start(company.pk, user.pk, identity_override_reason=reason or None)
             if run is None:
                 raise CommandError("No run was started (a daily cap is reached, or the company is not active). See the log.")
+            if reason and not run.identity_override_reason:  # a run left over from before: record the reason on it
+                ResearchRun.objects.filter(pk=run.pk, status__in=ACTIVE_STATUSES).update(identity_override_reason=reason)
             if max_grounded is not None:
                 ResearchRun.objects.filter(pk=run.pk, status__in=ACTIVE_STATUSES).update(max_grounded_queries=max_grounded)
             for step in run.steps.filter(status=StepStatus.READY):  # a run left over from before: send its ready step again
@@ -103,6 +113,8 @@ class Command(BaseCommand):
         write(f"Run {run.run_id}: {run.status}" + (f" ({run.stop_reason})" if run.stop_reason else ""))
         write(f"Identity confidence: {company.identity_confidence if company.identity_confidence is not None else 'not set'} "
               f"(needs {configurations.identity_confidence_threshold})")
+        if run.identity_override_reason:
+            write(f"Continued past the identity check on a person's reason: {run.identity_override_reason}")
         write("Steps:")
         for step in run.steps.all():
             write(f"  {step.position}. {step.agent_type}: {step.status}, attempts {step.attempts}, calls {step.queries_used}"

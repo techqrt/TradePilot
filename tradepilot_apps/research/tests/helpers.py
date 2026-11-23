@@ -2,6 +2,7 @@ from dataclasses import replace
 from urllib.parse import urlsplit
 from unittest import mock
 
+from django.core.cache import cache
 from django.test import TestCase
 from django.utils import timezone
 
@@ -51,6 +52,7 @@ class ResearchTestCase(TestCase):
         cls.company = Company.create("Example Co", cls.user.pk)
 
     def setUp(self) -> None:
+        cache.clear()  # pages cached by an earlier test must not leak into this one
         handlers = mock.patch.dict(HANDLERS, clear=True)
         handlers.start()
         self.addCleanup(handlers.stop)

@@ -64,11 +64,18 @@ class StepContext:
         return self._finish(answer)
 
     def read_page(self, url: str, *, label: str = "website.page"):
+        """A page of a website, read through the safe reader. A page already read in this run comes from the cache (no visit)."""
+        from tradepilot_apps.research.providers import page_cache
         from tradepilot_apps.research.providers.website import WebsiteReader
 
-        self._reader = self._reader or WebsiteReader()
         self.pages += 1
-        return self._reader.read(url, run=self.run, step=self.step, label=label)
+        cached = page_cache.get(self.run.run_id, url)
+        if cached is not None:
+            return cached
+        self._reader = self._reader or WebsiteReader()
+        result = self._reader.read(url, run=self.run, step=self.step, label=label)
+        page_cache.put(self.run.run_id, url, result)
+        return result
 
     def _admit(self, grounded: bool) -> None:
         wait = self._guard.seconds_to_wait()
