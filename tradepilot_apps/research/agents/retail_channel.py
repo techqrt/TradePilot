@@ -1,0 +1,112 @@
+"""The RETAIL_CHANNEL agent: which retailers and marketplaces sell the company's products. A website seldom lists them, so this step
+uses ONE grounded search. The evidence for each retailer is a line of the search answer and the page Google cites for that line
+(Google ties each line to its page). An online listing proves an online listing only: it never becomes proof of physical stores."""
+
+import logging
+import re
+from dataclasses import dataclass
+
+from tradepilot_apps.common.models import AgentType, EvidenceScope, SourceType
+from tradepilot_apps.common.normalizers import normalize_domain
+from tradepilot_apps.companies.models import Company
+from tradepilot_apps.dictionary.models import FieldDefinition
+from tradepilot_apps.research.agents.common import ClaimWriter, known_domain, open_gap
+from tradepilot_apps.research.agents.identity import spaceless
+from tradepilot_apps.research.models import GapReason
+from tradepilot_apps.research.providers.base import Citation, GroundedAnswer
+from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts, public_facts
+from tradepilot_apps.research.services.handlers import GroundedBudgetExhausted, StepContext, StepHandler, StepResult, register
+
+logger = logging.getLogger(__name__)
+
+FIELD_RETAILERS = "channels.key_retail_customers"
+FIELD_MARKETPLACES = "channels.marketplaces"
+FIELD_STORES = "channels.retail_store_presence"
+FIELD_STORE_COUNT = "channels.number_of_stores"
+MARKETPLACES = {"amazon", "etsy", "ebay", "aliexpress", "temu", "wish", "faire", "alibaba"}
+B2B_MARKETPLACES = {"faire", "alibaba", "indiamart", "tradeindia", "thomasnet"}
+MAX_SELLERS = 12
+
+
+@dataclass(frozen=True)
+class Seller:
+    name: str
+    where: str  # what the answer line says: online, in stores, ...
+    line: str
+    citation: Citation
+
+
+def build_retail_prompt(facts: PublicCompanyFacts) -> str:
+    return (
+        "Search the web: which retailers or marketplaces sell the products of the company below? Reply with ONE short line per "
+        "retailer in the form `Retailer name: online`, `Retailer name: in stores` or `Retailer name: online and in stores`, saying "
+        "where you found it sold. Only list retailers you found a page for. Do not list the company's own website.\n\n"
+        + facts.as_prompt_block()
+    )
+
+
+def label_matches_name(domain: str, name: str) -> bool:
+    """The cited site is that retailer's own site: its first domain label and the retailer's name contain one another."""
+    label = normalize_domain(domain).split(".")[0].replace("-", "")
+    core = spaceless(name)
+    return len(label) >= 3 and len(core) >= 3 and (label in core or core in label)
+
+
+def parse_sellers(answer: GroundedAnswer, own_domain: str) -> list[Seller]:
+    """One seller per answer line that Google ties to a page of that same retailer. A line with no support, or supported only by
+    pages of other sites, is not evidence and is dropped."""
+    found: list[Seller] = []
+    seen: set[str] = set()
+    for support in answer.supports:
+        for raw_line in support.text.splitlines():
+            line = raw_line.strip(" \t*-•")
+            name, separator, where = line.partition(":")
+            name = re.sub(r"\s+", " ", name).strip()
+            if not separator or not 2 <= len(name) <= 60 or "http" in name.casefold():
+                continue
+            citation = next((answer.citations[i] for i in support.citations
+                             if i < len(answer.citations) and label_matches_name(answer.citations[i].domain, name)), None)
+            if citation is None or normalize_domain(citation.domain) == normalize_domain(own_domain):
+                continue
+            key = spaceless(name)
+            if key in seen:
+                continue
+            seen.add(key)
+            found.append(Seller(name, where.strip().lower(), line, citation))
+    return found[:MAX_SELLERS]
+
+
+class RetailChannelHandler(StepHandler):
+    agent_type = AgentType.RETAIL_CHANNEL
+
+    def run(self, context: StepContext) -> StepResult:
+        company = Company.objects.get(pk=context.company_id)
+        definitions = {key: FieldDefinition.get_live(key) for key in (FIELD_RETAILERS, FIELD_MARKETPLACES, FIELD_STORES, FIELD_STORE_COUNT)}
+        writer = ClaimWriter(company, context.run, "")
+        sellers: list[Seller] = []
+        try:
+            answer = context.ask(build_retail_prompt(public_facts(company)), label="retail.find_retailers", fields_asked=2)
+            writer.extracted_by = f"gemini:{context.model or 'unknown'}"
+            sellers = parse_sellers(answer, known_domain(company)) if answer.usable else []
+            why = "The search found no retailer with a page of its own." if answer.usable else "The search returned no cited page."
+        except GroundedBudgetExhausted:
+            why = "No grounded search was left in this run."
+        for seller in sellers:
+            marketplace = spaceless(seller.name) in MARKETPLACES or seller.citation.domain.split(".")[0] in MARKETPLACES
+            key = FIELD_MARKETPLACES if marketplace else FIELD_RETAILERS
+            kind = SourceType.B2B_DIRECTORY if seller.citation.domain.split(".")[0] in B2B_MARKETPLACES else SourceType.RETAILER_WEBSITE
+            writer.claim_from_citation(definitions[key], key, seller.name, seller.citation, seller.line, kind, EvidenceScope.ONLINE_LISTING)
+        for key in (FIELD_RETAILERS, FIELD_MARKETPLACES):
+            if key not in writer.keys_stored:
+                open_gap(company, definitions[key], GapReason.UNKNOWN, why, context.run)
+        # A listing on a retailer's website is not proof of a physical store. These stay open until store-level evidence exists.
+        for key in (FIELD_STORES, FIELD_STORE_COUNT):
+            open_gap(company, definitions[key], GapReason.NEEDS_VERIFICATION,
+                     "Online listings do not prove physical stores; this needs store-level evidence (a store locator or a store visit).",
+                     context.run)
+        logger.info("Retail step done: company_id=%s sellers=%s", company.pk, len(sellers))
+        return StepResult(added_evidence=writer.stored > 0)
+
+
+def register_retail_channel() -> None:
+    register(RetailChannelHandler())

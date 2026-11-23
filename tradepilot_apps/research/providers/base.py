@@ -22,6 +22,14 @@ class Citation:
 
 
 @dataclass(frozen=True)
+class Support:
+    """A piece of the answer text and the cited pages Google says back it (indexes into `GroundedAnswer.citations`)."""
+
+    text: str
+    citations: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class GroundedAnswer:
     """What one provider call returned. A failure is data (`outcome`), never an exception and never a guess."""
 
@@ -29,6 +37,7 @@ class GroundedAnswer:
     text: str = ""
     citations: tuple[Citation, ...] = ()
     search_queries: tuple[str, ...] = ()
+    supports: tuple[Support, ...] = ()
     model: str = ""
     status_code: int | None = None
     tokens_in: int | None = None

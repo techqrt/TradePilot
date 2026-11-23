@@ -6,6 +6,8 @@ import logging
 import re
 from dataclasses import dataclass
 
+from django.utils import timezone
+
 from tradepilot_apps.common.exceptions import ValidationErrors
 from tradepilot_apps.common.models import ComplianceStatus, ProviderCode, QueryOutcome, SourceType
 from tradepilot_apps.common.normalizers import normalize_domain
@@ -65,6 +67,21 @@ def supported_by_quote(value: str, quote: str) -> bool:
     if not numbers <= available:
         return False  # a year, a number or a postcode in the answer must be in the quote exactly
     return not needed or len(needed & available) / len(needed) >= MIN_SUPPORT
+
+
+def checked_quote(item, pages: list[FetchedPage]) -> tuple[FetchedPage, str] | None:
+    """The page and quote of a model's answer, if the quote really is on the page it names."""
+    if not isinstance(item, dict):
+        return None
+    quote, number = item.get("quote"), item.get("page")
+    if not isinstance(quote, str) or isinstance(number, bool) or not isinstance(number, int):
+        return None
+    if len(quote.strip()) < 6 or not 1 <= number <= len(pages):
+        return None
+    page = pages[number - 1]
+    if " ".join(quote.casefold().split()) not in " ".join(page_text(page).casefold().split()):
+        return None
+    return page, quote.strip()
 
 
 def checked_fact(item, pages: list[FetchedPage], *, words_from_quote: bool = False) -> Fact | None:
@@ -157,8 +174,26 @@ class ClaimWriter:
         return self._sources[page.url]
 
     def claim(self, definition: FieldDefinition | None, key: str, value, page: FetchedPage, quote: str, *, by_model: bool = True):
-        """Stores one claim. Returns it, or None when the dictionary row is missing (a gap is opened) or the value is not valid.
-        `by_model` is False for a fact our own code read straight off a page (a link): it is then not flagged as AI-generated."""
+        """Stores one claim from a page we read. Returns it, or None when the dictionary row is missing (a gap is opened) or the
+        value is not valid. `by_model` is False for a fact our own code read straight off a page (a link): it is then not
+        flagged as AI-generated."""
+        return self._write(
+            definition, key, value, self.source_for(page), SourceType.OFFICIAL_COMPANY, quote, page.fetched_at,
+            by_model=by_model, scope=None,
+        )
+
+    def claim_from_citation(self, definition, key, value, citation, quote: str, source_type: str, scope: str | None = None):
+        """Stores one claim whose evidence is a page Google cited for a sentence of its answer (`quote`). We did not read that
+        page ourselves, so the source says who cited it (the search provider) and the claim stays UNVERIFIED."""
+        existing = Source.objects.filter(url=citation.url, provider=ProviderCode.LLM_WEB_SEARCH, source_type=source_type).first()
+        source = existing or Source.objects.create(
+            source_type=source_type, url=citation.url, title=(citation.domain or citation.title or "cited page")[:500],
+            publisher=citation.domain or None, provider=ProviderCode.LLM_WEB_SEARCH, retrieved_at=timezone.now(),
+            compliance_status=ComplianceStatus.PUBLIC_SOURCE,
+        )
+        return self._write(definition, key, value, source, source_type, quote, timezone.now(), by_model=True, scope=scope)
+
+    def _write(self, definition, key, value, source, source_type, quote, verified_at, *, by_model: bool, scope):
         if definition is None:
             open_gap(self.company, None, "UNAVAILABLE", f"The dictionary field {key} is not loaded.", self.run)
             return None
@@ -168,9 +203,9 @@ class ClaimWriter:
             logger.info("A researched value was not valid for its field: field_key=%s", key)
             return None
         added = EvidenceIntake.add_claim(
-            company=self.company, definition=definition, value=clean, source_type=SourceType.OFFICIAL_COMPANY, source=self.source_for(page),
-            research_run=self.run, supporting_evidence=quote, last_verified_at=page.fetched_at, is_ai_generated=by_model,
-            extracted_by=self.extracted_by if by_model else "TradePilot website reader",
+            company=self.company, definition=definition, value=clean, source_type=source_type, source=source,
+            research_run=self.run, supporting_evidence=quote, last_verified_at=verified_at, is_ai_generated=by_model,
+            extracted_by=self.extracted_by if by_model else "TradePilot website reader", evidence_scope=scope,
         )
         close_gaps(self.company, definition, added)
         self.stored += 1

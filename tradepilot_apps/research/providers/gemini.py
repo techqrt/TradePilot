@@ -5,7 +5,7 @@ from google import genai
 from google.genai import errors, types
 
 from tradepilot_apps.common.models import QueryOutcome
-from tradepilot_apps.research.providers.base import Citation, GroundedAnswer, ResearchProvider, TextAnswer
+from tradepilot_apps.research.providers.base import Citation, GroundedAnswer, ResearchProvider, Support, TextAnswer
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,8 @@ class GeminiProvider(ResearchProvider):
         candidate = candidates[0]
         text = "".join(part.text or "" for part in getattr(getattr(candidate, "content", None), "parts", None) or [] if getattr(part, "text", None))
         metadata = getattr(candidate, "grounding_metadata", None)
-        citations = self._citations(metadata)
+        citations, index_map = self._citations(metadata)
+        supports = self._supports(metadata, index_map)
         queries = tuple(getattr(metadata, "web_search_queries", None) or ())
         if not text.strip() or not citations:
             # Text with no cited page is an ungrounded claim: it can never become evidence, so it is not FOUND.
@@ -82,7 +83,7 @@ class GeminiProvider(ResearchProvider):
                 outcome=QueryOutcome.NO_MATCH, model=self.model, search_queries=queries,
                 detail="no text" if not text.strip() else "answer has no cited page", **tokens,
             )
-        return GroundedAnswer(outcome=QueryOutcome.FOUND, text=text, citations=citations, search_queries=queries, model=self.model, **tokens)
+        return GroundedAnswer(outcome=QueryOutcome.FOUND, text=text, citations=citations, search_queries=queries, supports=supports, model=self.model, **tokens)
 
     @staticmethod
     def _tokens(response) -> dict:
@@ -98,11 +99,28 @@ class GeminiProvider(ResearchProvider):
         }
 
     @staticmethod
-    def _citations(metadata) -> tuple[Citation, ...]:
-        seen: dict[str, Citation] = {}
-        for chunk in getattr(metadata, "grounding_chunks", None) or []:
+    def _citations(metadata) -> tuple[tuple[Citation, ...], dict[int, int]]:
+        """The cited pages without repeats, and where each of Google's own chunk numbers went (so a support can find its page)."""
+        seen: dict[str, int] = {}
+        found: list[Citation] = []
+        index_map: dict[int, int] = {}
+        for number, chunk in enumerate(getattr(metadata, "grounding_chunks", None) or []):
             web = getattr(chunk, "web", None)
             url = getattr(web, "uri", None)
-            if url and url not in seen:
-                seen[url] = Citation(url=url, title=getattr(web, "title", "") or "")
-        return tuple(seen.values())
+            if not url:
+                continue
+            if url not in seen:
+                seen[url] = len(found)
+                found.append(Citation(url=url, title=getattr(web, "title", "") or ""))
+            index_map[number] = seen[url]
+        return tuple(found), index_map
+
+    @staticmethod
+    def _supports(metadata, index_map: dict[int, int]) -> tuple[Support, ...]:
+        found = []
+        for support in getattr(metadata, "grounding_supports", None) or []:
+            text = getattr(getattr(support, "segment", None), "text", None) or ""
+            indexes = sorted({index_map[number] for number in (getattr(support, "grounding_chunk_indices", None) or []) if number in index_map})
+            if text.strip() and indexes:
+                found.append(Support(text=text.strip(), citations=tuple(indexes)))
+        return tuple(found)

@@ -457,10 +457,11 @@ class BusinessModelStepTests(ProfileStepsTestCase):
 
 
 class RegistrationTests(SimpleTestCase):
-    def test_the_app_registers_the_three_steps_when_it_starts(self) -> None:
+    def test_the_app_registers_the_research_steps_when_it_starts(self) -> None:
         from tradepilot_apps.research.services.handlers import planned_agents
 
-        self.assertEqual(planned_agents(), [AgentType.IDENTITY, AgentType.COMPANY, AgentType.BUSINESS_MODEL])
+        self.assertEqual(planned_agents(), [AgentType.IDENTITY, AgentType.COMPANY, AgentType.BUSINESS_MODEL, AgentType.PRODUCT,
+                                            AgentType.RETAIL_CHANNEL, AgentType.SOURCING])
 
 
 class PrivacyTests(ProfileStepsTestCase):

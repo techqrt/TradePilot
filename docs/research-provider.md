@@ -194,3 +194,31 @@ Real runs, 2026-11-17 (`gemini-3.5-flash-lite`, public companies, throwaway data
 Without any search a whole company costs about a quarter of a cent; with one search about a cent and a half. Each plain prompt is $0.0005 to $0.001.
 
 Not verified: sites that need JavaScript show little text (the reader sees the raw page), so a company with a thin home page gets mostly gaps; R5 uses grounded search for what a site cannot say (retail partners, news, trade).
+
+## 11. R5: product, retail channel and sourcing steps (2026-11-23)
+
+Three more steps, in this order after the first three: **PRODUCT**, **RETAIL_CHANNEL**, **SOURCING** (testing only; run with `research_company <id> --continue-despite-identity "reason"`).
+
+| Step | Fields | How |
+|---|---|---|
+| PRODUCT | `product.primary_product_category`, `product.product_categories` | the company's own pages, one plain model call |
+| RETAIL_CHANNEL | `channels.key_retail_customers`, `channels.marketplaces` | **one grounded search** |
+| SOURCING | `sourcing.sourcing_countries` (ISO codes), `sourcing.current_supplier_type`, `sourcing.certifications_compliance_requirements` | the company's own pages, one plain model call |
+
+**List fields.** A field that holds several values (categories, countries, retailers) gets one claim per item, and the profile shows the union. For a list answer the quote must be on the page, must show a cue word, and every item must be made of the quote's words (so an item the quote does not contain is dropped on its own). Countries are written as ISO codes from a built-in list of common countries (`common/countries.py`); a country name that is not in the list is dropped, never guessed.
+
+**How a retailer becomes evidence.** The search is asked for one short line per retailer ("Chewy: online"). Google ties each line of its answer to the page it cites for that line, and we keep that tie. A retailer is accepted only when the line is tied to a page **of that same retailer** (the cited site's name matches the retailer's name) and that page is not the company's own site. The claim's evidence is the answer line plus the cited page (a Google redirect link, with the retailer's domain as its title). The source is a retailer website (or a B2B directory for Faire and similar), the evidence scope is `ONLINE_LISTING`, and the claim stays `UNVERIFIED`. We did not read the cited page ourselves; the source row says it came from the search provider. Marketplaces (Amazon, Etsy, eBay, Faire and similar) go to `channels.marketplaces`.
+
+**What it will not do.**
+- An online listing is never a physical-store claim. Even when the answer says "in stores", nothing is written to `channels.retail_store_presence` or `channels.number_of_stores`; both stay open gaps with the reason "needs verification: store-level evidence".
+- It never creates a `CompanyRelationship` (a retail partner is a fact a person records; the claims are the evidence).
+- No trade or import data: there is no licensed provider yet, so the TRADE step does not exist.
+
+Real runs, 2026-11-23 (`gemini-3.5-flash-lite`, public companies, throwaway database):
+
+| Company | Retail evidence | Calls | Estimated cost |
+|---|---|---|---|
+| Park Life Designs, no domain | Target ("online and in stores"), Chewy, Faire (marketplace) | 2 search calls (1 answered without searching), 4 plain calls, 3 pages | $0.0172 |
+| Patagonia, domain given | REI, Dick's Sporting Goods, Backcountry | 1 search call that ran 3 searches, 4 plain calls, 3 pages | $0.0466 |
+
+The search is the whole cost and Google decides how many searches one question runs (one to three), so a company costs $0.015 to $0.05. `grounded searches used` in the report counts calls that were allowed to search; the cost counts the searches that really ran. Sourcing came back empty for both companies: a home page rarely says where products are made, so those fields are gaps, which is the honest result. Product categories read from a navigation menu include menu labels such as "Gift Guide" or "Activism"; each is shown with its quote so a person can discard them.

@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
 from tradepilot_apps.common.models import QueryOutcome
-from tradepilot_apps.research.providers.base import Citation, GroundedAnswer, ResearchProvider, TextAnswer
+from tradepilot_apps.research.providers.base import Citation, GroundedAnswer, ResearchProvider, Support, TextAnswer
 
 
 class FakeProvider(ResearchProvider):
@@ -39,11 +39,12 @@ class FakeProvider(ResearchProvider):
         return self._answers.pop(0) if len(self._answers) > 1 else self._answers[0]
 
 
-def found(text: str, *pages: tuple[str, str], model: str = FakeProvider.model) -> GroundedAnswer:
-    """A grounded answer with the given (url, title) pages."""
+def found(text: str, *pages: tuple[str, str], model: str = FakeProvider.model, supports: tuple[tuple[str, tuple[int, ...]], ...] = ()) -> GroundedAnswer:
+    """A grounded answer with the given (url, title) pages and, optionally, (text, page numbers) supports."""
     return GroundedAnswer(
         outcome=QueryOutcome.FOUND, text=text, citations=tuple(Citation(url, title) for url, title in pages), model=model,
-        search_queries=("example query",), tokens_in=100, tokens_out=50,
+        search_queries=("example query",), supports=tuple(Support(piece, indexes) for piece, indexes in supports),
+        tokens_in=100, tokens_out=50,
     )
 
 
