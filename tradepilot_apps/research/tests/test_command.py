@@ -67,7 +67,7 @@ class ResearchCompanyCommandTests(ResearchTestCase):
     def test_it_researches_one_company_and_prints_what_happened(self) -> None:
         report = self.run_command(self.target.pk)
         for expected in ("Company %d: Park Life Designs" % self.target.pk, "STOPPED_NO_PROGRESS (identity not confirmed (75 of 95))",
-                         "Identity confidence: 75 (needs 95)", "1. IDENTITY: DONE", "Calls used: 1 of 20 (grounded searches 0 of 4)",
+                         "Identity confidence: 75 (needs 95)", "1. IDENTITY: DONE", "Calls used: 1 of 20 (grounded searches 0 of 20)",
                          "Found (3 claims):", "identity.website_domain = https://parklifedesigns.com", "quote:", "Open gaps (",
                          "Cost of each prompt", "identity.home_page", "identity.extra_page", "identity.extract_facts", "TOTAL"):
             self.assertIn(expected, report)
@@ -96,7 +96,7 @@ class ResearchCompanyCommandTests(ResearchTestCase):
     def test_the_grounded_allowance_can_be_set_for_this_run_only(self) -> None:
         self.run_command(self.target.pk, max_grounded=0)
         self.assertEqual(ResearchRun.objects.get().max_grounded_queries, 0)
-        self.assertEqual(configurations.max_grounded_calls_per_run, 4)
+        self.assertIsNone(configurations.max_grounded_calls_per_run)
 
     def test_a_reason_lets_the_run_continue_past_the_identity_check_and_is_shown(self) -> None:
         report = self.run_command(self.target.pk, continue_despite_identity="Testing the profile steps")

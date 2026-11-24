@@ -48,7 +48,7 @@ class ResearchRuns:
                 run = ResearchRun.objects.create(
                     company_id=company_id, objective="First research pass on a new company", lane=lane,
                     max_source_queries=configurations.max_source_queries_per_run,
-                    max_grounded_queries=configurations.max_grounded_calls_per_run, requested_by_id=requested_by_id,
+                    max_grounded_queries=ResearchRuns._grounded_cap(), requested_by_id=requested_by_id,
                     identity_override_reason=(identity_override_reason or "").strip() or None,
                 )
                 ResearchStep.objects.bulk_create(
@@ -59,6 +59,13 @@ class ResearchRuns:
         logger.info("Research run started: run_id=%s company_id=%s steps=%s lane=%s", run.run_id, company_id, len(agents), lane)
         ResearchRuns.advance(run.run_id)
         return run
+
+    @staticmethod
+    def _grounded_cap() -> int:
+        """Paid searches one run may make. Unset means no separate limit (owner decision): they may use the whole call budget, and
+        that budget is then the only ceiling (the database also requires searches to be part of it)."""
+        configured = configurations.max_grounded_calls_per_run
+        return configurations.max_source_queries_per_run if configured is None else configured
 
     @staticmethod
     def _over_daily_cap(user_id: int) -> bool:

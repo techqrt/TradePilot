@@ -34,10 +34,19 @@ class ConfigurationsTests(SimpleTestCase):
         self.assertEqual(values.max_source_queries_per_run, 20)
         self.assertFalse(values.redis_url)
         self.assertFalse(values.research_auto_on_create)  # automatic research on create is off unless someone switches it on
-        self.assertEqual((values.max_grounded_calls_per_run, values.website_fetch_timeout_seconds, values.website_fetch_user_agent), (4, 10, "TradePilotResearch/1.0"))
+        self.assertEqual((values.max_grounded_calls_per_run, values.website_fetch_timeout_seconds, values.website_fetch_user_agent), (None, 10, "TradePilotResearch/1.0"))
         self.assertEqual((values.gemini_max_calls_per_minute, values.research_step_max_attempts), (30, 3))
         self.assertEqual(values.log_level, "INFO")
         self.assertEqual(values.gleif_base_url, "")
+
+    def test_the_grounded_search_limit_is_off_unless_it_is_set(self) -> None:
+        self.assertIsNone(build().max_grounded_calls_per_run)
+        self.assertIsNone(build(MAX_GROUNDED_CALLS_PER_RUN="").max_grounded_calls_per_run)
+        self.assertEqual(build(MAX_GROUNDED_CALLS_PER_RUN="6").max_grounded_calls_per_run, 6)
+        self.assertEqual(build(MAX_GROUNDED_CALLS_PER_RUN="0").max_grounded_calls_per_run, 0)  # 0 switches paid searches off
+        for bad in ("-1", "many"):
+            with self.assertRaises(ImproperlyConfigured, msg=bad):
+                build(MAX_GROUNDED_CALLS_PER_RUN=bad)
 
     def test_sqlite_is_the_default_and_needs_no_connection_details(self) -> None:
         values = Configurations.from_reader({"SECRET_KEY": LONG_KEY}.get)

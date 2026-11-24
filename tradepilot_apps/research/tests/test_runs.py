@@ -415,6 +415,21 @@ class GroundedBudgetTests(ResearchTestCase):
         run, _ = self.start()
         self.assertEqual((run.max_source_queries, run.max_grounded_queries, run.grounded_queries_used), (20, 7, 0))
 
+    def test_with_no_separate_limit_the_searches_may_use_the_whole_call_budget(self) -> None:
+        self.configure(max_grounded_calls_per_run=None, max_source_queries_per_run=12)
+        run, _ = self.start()
+        self.assertEqual((run.max_source_queries, run.max_grounded_queries), (12, 12))
+
+    def test_a_search_is_then_refused_only_when_the_whole_budget_is_spent(self) -> None:
+        self.configure(max_grounded_calls_per_run=None, max_source_queries_per_run=3)
+        run, _ = self.start()
+        self.assertEqual([ResearchRuns.spend_query(run.pk, grounded=True) for _ in range(4)], ["OK", "OK", "OK", "TOTAL"])
+
+    def test_a_limit_that_is_set_still_applies(self) -> None:
+        self.configure(max_grounded_calls_per_run=1, max_source_queries_per_run=12)
+        run, _ = self.start()
+        self.assertEqual([ResearchRuns.spend_query(run.pk, grounded=True) for _ in range(2)], ["OK", "GROUNDED"])
+
     def test_spending_says_which_budget_is_used_up(self) -> None:
         run, _ = self.start()
         ResearchRun.objects.filter(pk=run.pk).update(max_source_queries=3, max_grounded_queries=1)
