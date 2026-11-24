@@ -92,6 +92,22 @@ class DraftUpdateTests(LoaderTestCase):
         definition = FieldDefinition.objects.get(field_key="company.example")
         self.assertEqual((definition.label, definition.data_type, definition.version), ("Renamed", "LONG_TEXT", 1))
 
+    def test_the_draft_sets_one_source_category_everywhere_and_three_for_business_model(self) -> None:
+        self.load(DRAFT_CSV)
+        counts = Counter(FieldDefinition.objects.values_list("min_source_categories", flat=True))
+        self.assertEqual(counts, Counter({1: 145, 3: 1}))
+        self.assertEqual(FieldDefinition.objects.get(field_key="company.business_model").min_source_categories, 3)
+        self.assertFalse(FieldDefinition.objects.filter(required_confidence__isnull=False).exists())
+
+    def test_a_bad_min_source_categories_is_refused(self) -> None:
+        path = Path(self.folder.name) / "bad.csv"
+        with open(path, "w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=[*HEADER, "min_source_categories"])
+            writer.writeheader()
+            writer.writerow({**row(), "min_source_categories": "0"})
+        with self.assertRaises(CommandError):
+            self.load(path)
+
     def test_thresholds_set_by_the_business_survive_a_reload(self) -> None:
         self.load(self.write([row()]))
         FieldDefinition.objects.filter(field_key="company.example").update(min_source_categories=3, required_confidence=90)

@@ -72,6 +72,11 @@ def _parse_row(raw: dict, sort_order: int) -> dict:
         "description": (raw["notes"] or "").strip(),
         "sort_order": sort_order,
     }
+    minimum = (raw.get("min_source_categories") or "").strip()
+    if minimum:  # optional column: blank means "leave the stored value alone"
+        if not minimum.isdigit() or not 1 <= int(minimum) <= 12:
+            raise ValueError(f"min_source_categories '{minimum}' must be a whole number from 1 to 12")
+        row["min_source_categories"] = int(minimum)
     if not row["field_key"] or not row["label"]:
         raise ValueError("field_key and label are required")
     if row["data_type"] == DataType.ENUM and not row["enum_values"]:
