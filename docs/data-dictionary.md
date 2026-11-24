@@ -126,10 +126,10 @@ Nothing below has an answer in the documents. The build does not guess; each has
 
 | # | Sign-off | Why it matters | Blocks |
 |---|---|---|---|
-| S-1 | **Dictionary approval**: the module mapping of all 144 fields, the open 144 vs 180 to 200 question, and any new fields (Product assortment has none). | `APPROVED` is set by a person only. | profile reads in production |
-| S-2 | **Ownership per field**, especially the 36 `DERIVED` rows, the 10 `SALES` rows, and the beyond-the-prompt proposals in section 2. | A wrong `SALES` or `DERIVED` mark changes who may write. | S4 loader review |
-| S-3 | **`required_confidence` and `is_required_for_stop` per field.** Only identity at 95 is defined. | Research stop rules. | orchestrator |
-| S-4 | **`min_source_categories`**: business model is 3 "where available"; every other field is undefined. | `VERIFIED` is refused below it. | S4 values |
+| S-1 | **Dictionary approval**: the module mapping of all 144 fields, the open 144 vs 180 to 200 question, and any new fields (Product assortment has none). | `APPROVED` is set by a person only. | profile reads in production | **Status: closed 2026-11-24: all 146 rows approved as drafted; the 180 to 200 gap is filled later by new rows.**
+| S-2 | **Ownership per field**, especially the 36 `DERIVED` rows, the 10 `SALES` rows, and the beyond-the-prompt proposals in section 2. | A wrong `SALES` or `DERIVED` mark changes who may write. | S4 loader review | **Status: closed 2026-11-24: ownership accepted as drafted.**
+| S-3 | **`required_confidence` and `is_required_for_stop` per field.** Only identity at 95 is defined. | Research stop rules. | orchestrator | **Status: closed 2026-11-24: `required_confidence` empty, `is_required_for_stop` false.**
+| S-4 | **`min_source_categories`**: business model is 3 "where available"; every other field is undefined. | `VERIFIED` is refused below it. | S4 values | **Status: closed 2026-11-24: 1 everywhere, 3 for business model.**
 | S-5 | **Scoring**: weights, formula, minimum data per component, priority-tier thresholds; and the dimension mismatch (the UI's six scores and three overall scores are not the 11 mandated dimensions). | No `ScoringConfig` is ever seeded `ACTIVE`; no score exists until this is agreed. | scoring engine |
 | S-6 | **People fields**: 16 dictionary fields (executive, buying roles, seniority, influence, other decision makers and similar) overlap the `contact` table. Keep both, or make them `DERIVED` from `contact`? | Two stores for the same fact drift. | S4, S10 |
 | S-7 | Phone 1 to 3 and Email 1 to 3: keep six fields or one `MANY` field each? | Shape of the contact points. | S4 |
