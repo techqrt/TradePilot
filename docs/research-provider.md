@@ -257,3 +257,18 @@ Four endpoints under `api/v1/research/run/`: `create` (POST, 201), `get`, `get_a
 - **Privacy:** logs hold ids only; the override reason and the company name are never logged (tested, and in the sweep in `test_privacy_sweep.py`).
 - **Not built (owner to say):** queue position (the master prompt mentions it; Redis list length per run is not cheap or exact), re-running a finished run's failed step only, and a way to enable the provider through the API (still the admin site).
 - Real HTTP run on a throwaway server and database with a synthetic key and no worker: stranger 403, create 201 with the step list, second create 409, stranger cancel 403, cancel 200 with all steps SKIPPED, second cancel 409, nothing from the name or reason in the server log, activity log holds field names only. **Not verified:** a run that really executes after being created over HTTP (needs a worker; the steps themselves were run for real in R3 to R7).
+
+## 15. Suggestion source (R9, built 2026-11-24)
+
+`research/services/suggestion_source.py::ResearchSuggestionSource` (name `rules:research-v1`) is the first `SuggestionSource`. **Rules only: no model, no network, no cost.** It reads stored rows and returns drafts; `SuggestionIntake` stores them (INFERRED, deduplicated, identity gate applied). It never writes anything itself and never creates an action.
+
+1. **Open conflict** -> a RESEARCH_GAP suggestion "Decide the conflict on <field>" (priority HIGH), citing the conflicting claims that are not RESTRICTED. Key `rules:conflict:<id>`.
+2. **Open research gap** (reasons NEEDS_VERIFICATION, BELOW_THRESHOLD, AMBIGUOUS, UNAVAILABLE, UNKNOWN, in that order; RESTRICTED and CONFLICTING are left out) -> "Research: <field>" with the gap's description and recommended research as `missing_information`. At most 5. Key `rules:gap:<field id or 0>:<reason>`.
+3. **TOP_OPPORTUNITY rows of the company's newest run** (never WHITE_SPACE) -> a NEXT_ACTION "Prepare a pitch: <title>", citing the row's own non-restricted claims of the same company. At most 3, best rank first. Held back by the intake as a research gap while identity is below 95 or no evidence is cited.
+
+Run it for one company with `python manage.py suggest_for_company <company_id>` (prints counts and titles of the new ones; safe to repeat). **It is not run automatically:** not after a research run and not over HTTP. Owner to decide whether the end of a run should call it, and whether a button/endpoint is wanted.
+
+- **Choices of mine (owner to confirm):** the three rules above and their caps; priorities (HIGH for conflicts, MEDIUM for NEEDS_VERIFICATION gaps and pitches, LOW otherwise); the dedupe keys have no run id, so a suggestion dismissed once stays dismissed, and a gap that is resolved and later reopens does not make a new suggestion; no OPENING_MESSAGE, APPROACH or TIMING suggestions (they need written text or send-time evidence, which only a model or a person can supply; nothing is invented). CONTACT_TO_APPROACH suggestions already come from the people step.
+- **Privacy:** the log holds ids and counts only (the intake line), checked with a company name in the data.
+- Real run on a throwaway database (a gap on `channels.retail_store_presence`): one RESEARCH_GAP suggestion, INFERRED, SUGGESTED, no action; a second run stored nothing new. **Not verified:** the source on a company that a real research run has filled (the pieces were each tested with real data in R3 to R7, the combination only with test data).
+
