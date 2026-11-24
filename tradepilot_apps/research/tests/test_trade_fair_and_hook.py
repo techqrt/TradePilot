@@ -48,6 +48,47 @@ class TradeFairParseTests(MarketTestCase):
         self.assertNotIn("Reply with ONE", prompt)
 
 
+BOYCOTT = "Trade fair: Patagonia has famously maintained a long-standing boycott of major industry trade shows like Outdoor Retailer"
+BOYCOTT_2024 = "Trade fair: Park Life Designs no longer attends the Outdoor Retailer show in 2024"
+
+
+class TradeFairTruthTests(MarketTestCase):
+    """Real run, 2026-11-24: the model wrote a statement that the company stays away inside the `Trade fair:` format, and it was stored."""
+
+    def parse(self, *lines):
+        return parse_news(news_answer(*lines), "Park Life Designs", TODAY, prefixes=TradeFairHandler.prefixes,
+                          require_year=TradeFairHandler.require_year, refusals=TradeFairHandler.refusals)
+
+    def test_a_line_with_no_year_is_not_a_fair(self) -> None:
+        self.assertEqual(self.parse(("Trade fair: Park Life Designs has boycotted the big industry trade shows", 0)), [])
+        self.assertEqual(self.parse(("Trade fair: Park Life Designs exhibits at Atlanta Pet Expo", 0)), [])
+
+    def test_a_line_with_only_an_old_or_far_future_year_is_not_a_fair(self) -> None:
+        self.assertEqual(self.parse(("Trade fair: Park Life Designs exhibited at Atlanta Pet Expo in 1999", 0)), [])
+        self.assertEqual(self.parse(("Trade fair: Park Life Designs exhibited at Atlanta Pet Expo in 2019", 0)), [])
+        self.assertEqual(self.parse(("Trade fair: Park Life Designs will exhibit at Atlanta Pet Expo in 2031", 0)), [])
+
+    def test_a_year_from_three_years_ago_to_next_year_is_enough(self) -> None:
+        for year in (2023, 2025, 2027):
+            self.assertEqual(len(self.parse((f"Trade fair: Park Life Designs exhibits at Atlanta Pet Expo {year}", 0))), 1, year)
+
+    def test_a_line_that_says_the_company_stays_away_is_not_a_fair_even_with_a_year(self) -> None:
+        for line in (BOYCOTT_2024, "Trade fair: Park Life Designs withdrew from SuperZoo in 2025", "Trade fair: Park Life Designs has not exhibited at SuperZoo since 2024",
+                     "Trade fair: Park Life Designs skipped Atlanta Pet Expo in 2025", "Trade fair: Park Life Designs is absent from SuperZoo 2025"):
+            self.assertEqual(self.parse((line, 0)), [], line)
+
+    def test_each_refusal_word_alone_is_enough(self) -> None:
+        for word in ("boycotts", "withdrew from", "stopped exhibiting at", "declined", "ceased attending", "refuses to attend", "pulled out of", "instead of"):
+            self.assertEqual(self.parse((f"Trade fair: Park Life Designs {word} SuperZoo in 2025", 0)), [], word)
+
+    def test_the_real_boycott_line_gives_nothing(self) -> None:
+        self.assertEqual(parse_news(news_answer((BOYCOTT.replace("Patagonia", "Park Life Designs"), 0)), "Park Life Designs", TODAY,
+                                    prefixes=TradeFairHandler.prefixes, require_year=True, refusals=TradeFairHandler.refusals), [])
+
+    def test_news_lines_are_not_held_to_the_year_rule(self) -> None:
+        self.assertEqual(len(parse_news(news_answer(("Launch: Park Life Designs launches a slow feeder bowl", 0)), "Park Life Designs", TODAY)), 1)
+
+
 class TradeFairStepTests(MarketTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
@@ -71,6 +112,13 @@ class TradeFairStepTests(MarketTestCase):
         self.assertEqual((claim.field_definition.field_key, claim.source.url, claim.source_type, claim.supporting_evidence, claim.is_ai_generated),
                          (F_TRADE_FAIRS, NEWS, SourceType.NEWS_PRESS, FAIR, True))
         self.assertEqual(events[1].event_date, date(2024, 8, 13))
+
+    def test_a_boycott_statement_in_the_fair_format_leaves_a_gap_and_no_event(self) -> None:
+        self.fairs = news_answer((BOYCOTT.replace("Patagonia", "Park Life Designs"), 0), (BOYCOTT_2024, 1))
+        self.full_run()
+        self.assertEqual(BusinessEvent.objects.filter(event_type=EventType.TRADE_FAIR).count(), 0)
+        self.assertEqual(self.claims(F_TRADE_FAIRS), [])
+        self.assertEqual(self.gaps(F_TRADE_FAIRS).get().reason, GapReason.UNKNOWN)
 
     def test_a_page_of_the_companys_own_site_is_an_official_source(self) -> None:
         self.fairs = news_answer((FAIR, 2))

@@ -12,7 +12,7 @@ from tradepilot_apps.evidence.models import EvidenceClaim
 from tradepilot_apps.evidence.tests.factories import make_definition
 from tradepilot_apps.notes_actions.models import Note
 from tradepilot_apps.research.agents.extraction import FieldSpec, build_extraction_prompt, parse_list_extraction
-from tradepilot_apps.research.agents.product import ProductHandler
+from tradepilot_apps.research.agents.product import ProductHandler, product_category
 from tradepilot_apps.research.agents.retail_channel import RetailChannelHandler, build_retail_prompt, label_matches_name, parse_sellers
 from tradepilot_apps.research.agents.sourcing import SourcingHandler
 from tradepilot_apps.research.models import GapReason, ProviderCallLog, ResearchRun, RunStatus
@@ -84,6 +84,33 @@ class ProviderSupportTests(SimpleTestCase):
     def test_an_answer_with_no_support_data_has_none(self) -> None:
         provider, _ = (GeminiProvider(api_key="k", model="m", client=ClientStub(response(candidate()))), None)
         self.assertEqual(provider.search("q").supports, ())
+
+
+class ProductCategoryTests(SimpleTestCase):
+    """Real run, 2026-11-24 (Patagonia home page): customer groups and menu pages were stored as product categories."""
+
+    def test_customer_groups_and_menu_pages_are_not_product_categories(self) -> None:
+        for label in ("Women's", "Men's", "Kids'", "Gift Guide", "Activism", "Sports", "New Arrivals", "Sale", "Shop All", "Boys & Girls", "Baby", "Gifts"):
+            self.assertIsNone(product_category(label), label)
+
+    def test_a_label_with_a_word_that_names_a_product_is_kept_as_written(self) -> None:
+        for label in ("Packs & Gear", "Food & Beer", "Used Clothing", "Men's Jackets", "Pet Bowls", "Kids' Shoes", "Gift Cards", "Toy Baskets"):
+            self.assertEqual(product_category(label), label)
+
+    def test_the_possessive_mark_and_case_do_not_matter(self) -> None:
+        self.assertIsNone(product_category("WOMEN’S".replace("’", "'")))
+        self.assertIsNone(product_category("men"))
+
+    def test_the_product_step_applies_it_to_the_list_but_not_the_other_field(self) -> None:
+        from tradepilot_apps.research.agents.product import ProductHandler as Handler
+
+        spec = {s.key: s for s in Handler.specs}["product.product_categories"]
+        self.assertIs(spec.transform, product_category)
+        body = json.dumps({"product.product_categories": {"value": ["Women's", "Men's", "Packs & Gear", "Gift Guide", "Food & Beer"], "page": 1,
+                                                          "quote": "Women's Men's Kids' Packs & Gear Gift Guide Food & Beer"}})
+        pages = [make_page(HOME, title="Home", text="Women's Men's Kids' Packs & Gear Gift Guide Food & Beer collection of shop items", links=())]
+        got = parse_list_extraction(body, pages, (spec,))
+        self.assertEqual([f.value for f in got["product.product_categories"]], ["Packs & Gear", "Food & Beer"])
 
 
 class ListExtractionTests(SimpleTestCase):
@@ -191,8 +218,10 @@ class SellerParsingTests(SimpleTestCase):
 
     def test_the_prompt_asks_for_lines_and_not_the_own_site_and_holds_only_public_facts(self) -> None:
         prompt = build_retail_prompt(PublicCompanyFacts("Park Life Designs", ("PLD",), "parklifedesigns.com", "US"))
-        for expected in ("ONE short line per retailer", "Retailer name: online", "Do not list the company's own website", "Company name: Park Life Designs"):
+        for expected in ("Park Life Designs (parklifedesigns.com, also known as PLD)", "`online and in stores`", "Do not list the company's own website"):
             self.assertIn(expected, prompt)
+        self.assertTrue(prompt.startswith("Which retailers or marketplaces sell"))  # a question first: a command-style prompt made the model skip the search
+        self.assertNotIn("ONE short line", prompt)
 
 
 class MarketTestCase(ProfileStepsTestCase):
@@ -360,7 +389,7 @@ class RetailChannelStepTests(MarketTestCase):
         sent = "\n".join(self.provider.prompts)
         for private in ("Priya", "Privatename", "priya.private", "7700", "NOTE-BODY", "owner-private", "Private Ownername"):
             self.assertNotIn(private, sent)
-        self.assertIn("Company name: Park Life Designs", sent)
+        self.assertIn("Park Life Designs (parklifedesigns.com", sent)
         log = "\n".join(logged.output)
         for line in ("Chewy: online", "Walmart: online and in stores", "redirect.example", "made in China"):
             self.assertNotIn(line, log)

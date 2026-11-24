@@ -32,6 +32,7 @@ PREFIXES = {"launch": EventType.PRODUCT_LAUNCH, "expansion": EventType.EXPANSION
 MAX_EVENTS = 8
 MAX_AGE = timedelta(days=3 * 365)
 ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+YEAR = re.compile(r"\b(19|20)\d{2}\b")
 
 
 @dataclass(frozen=True)
@@ -66,8 +67,11 @@ def _date_in(line: str, today: date) -> tuple[date | None, str]:
     return (day if today - MAX_AGE <= day <= today else None), rest
 
 
-def parse_news(answer: GroundedAnswer, company_name: str, today: date | None = None, prefixes: dict | None = None) -> list[NewsItem]:
-    """One item per answer line that starts with a known kind, names the company and is tied by Google to a cited page."""
+def parse_news(answer: GroundedAnswer, company_name: str, today: date | None = None, prefixes: dict | None = None,
+               require_year: bool = False, refusals: tuple[str, ...] = ()) -> list[NewsItem]:
+    """One item per answer line that starts with a known kind, names the company and is tied by Google to a cited page.
+    `require_year`: the line must hold a year from the last three years to next year (a real entry says when; a statement that
+    the company does NOT attend has none). `refusals`: words that mark a line as saying the opposite of what the kind means."""
     today = today or timezone.now().date()
     core = spaceless(" ".join(company_name.split()[:2]))
     found: list[NewsItem] = []
@@ -79,6 +83,10 @@ def parse_news(answer: GroundedAnswer, company_name: str, today: date | None = N
             event_type = (prefixes or PREFIXES).get(kind_text.strip().casefold())
             citation = next((answer.citations[i] for i in support.citations if i < len(answer.citations)), None)
             if not separator or event_type is None or citation is None or len(core) < 3 or core not in spaceless(rest):
+                continue
+            if require_year and not any(today.year - 3 <= int(found_year.group(0)) <= today.year + 1 for found_year in YEAR.finditer(rest)):
+                continue
+            if any(word in rest.casefold() for word in refusals):
                 continue
             day, title = _date_in(rest.strip(), today)
             title = re.sub(r"\s+", " ", title).strip(" .,;-")[:255]
@@ -99,6 +107,8 @@ class NewsEventsHandler(StepHandler):
     field_of = FIELD_OF
     event_fields = (F_LAUNCHES, F_EXPANSION)
     judgement_fields = (F_TRIGGER, F_TRIGGER_EVIDENCE)  # always left to a person
+    require_year = False
+    refusals: tuple[str, ...] = ()
 
     @staticmethod
     def prompt(facts: PublicCompanyFacts) -> str:
@@ -112,7 +122,7 @@ class NewsEventsHandler(StepHandler):
         try:
             answer = context.ask(self.prompt(public_facts(company)), label=self.label, fields_asked=len(self.event_fields))
             writer.extracted_by = f"gemini:{context.model or 'unknown'}"
-            items = parse_news(answer, company.display_name, prefixes=self.prefixes) if answer.usable else []
+            items = parse_news(answer, company.display_name, prefixes=self.prefixes, require_year=self.require_year, refusals=self.refusals) if answer.usable else []
             why = "The search found no dated or described event with a page of its own." if answer.usable else "The search returned no cited page."
         except GroundedBudgetExhausted:
             why = "No grounded search was left in this run."

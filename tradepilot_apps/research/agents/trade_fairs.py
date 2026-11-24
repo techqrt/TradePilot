@@ -10,6 +10,10 @@ from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts
 from tradepilot_apps.research.services.handlers import register
 
 F_TRADE_FAIRS = "events.recent_trade_fairs"
+# A line that says the company stays away is the opposite of a fair it took part in. Real run, 2026-11-24: the model wrote
+# `Trade fair: Patagonia has famously maintained a long-standing boycott of major industry trade shows...` and it was stored.
+REFUSALS = ("boycott", "withdr", "no longer", "does not", "doesn't", "has not", "have not", "not attend", "not exhibit", "skipp",
+            "absent", "declin", "pulled out", "stopped", "ceased", "refus", "shifted away", "instead of")
 
 
 def build_trade_fair_prompt(facts: PublicCompanyFacts) -> str:
@@ -28,6 +32,8 @@ class TradeFairHandler(NewsEventsHandler):
     field_of = {EventType.TRADE_FAIR: F_TRADE_FAIRS}
     event_fields = (F_TRADE_FAIRS,)
     judgement_fields = ()
+    require_year = True  # a fair line says which year; a statement that the company stays away does not
+    refusals = REFUSALS
 
     @staticmethod
     def prompt(facts: PublicCompanyFacts) -> str:

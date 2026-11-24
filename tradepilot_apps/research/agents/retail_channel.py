@@ -37,11 +37,12 @@ class Seller:
 
 
 def build_retail_prompt(facts: PublicCompanyFacts) -> str:
+    """A plain question first, the format after: the same request worded as a command made the model answer without searching
+    (see `news_events.build_news_prompt`)."""
     return (
-        "Search the web: which retailers or marketplaces sell the products of the company below? Reply with ONE short line per "
-        "retailer in the form `Retailer name: online`, `Retailer name: in stores` or `Retailer name: online and in stores`, saying "
-        "where you found it sold. Only list retailers you found a page for. Do not list the company's own website.\n\n"
-        + facts.as_prompt_block()
+        f"Which retailers or marketplaces sell the products of {facts.as_subject()}? "
+        "Answer as a bulleted list, one bullet per retailer. Start each bullet with the retailer's name, then a colon and "
+        "`online`, `in stores` or `online and in stores`, saying where it is sold. Do not list the company's own website."
     )
 
 

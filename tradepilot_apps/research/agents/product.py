@@ -1,8 +1,24 @@
 """The PRODUCT agent: what the company sells, from its own website."""
 
+import re
+
 from tradepilot_apps.common.models import AgentType
 from tradepilot_apps.research.agents.extraction import FieldSpec, SiteExtractionHandler
 from tradepilot_apps.research.services.handlers import register
+
+
+# Words of website menus that name a customer group or a page, not a kind of product. An item made only of these is dropped
+# (real run, 2026-11-24: "Women's", "Men's", "Kids'", "Gift Guide", "Activism", "Sports" were stored as product categories).
+# "Food & Beer", "Packs & Gear" and "Used Clothing" are kept: each holds a word that names a product.
+MENU_WORDS = {"women", "womens", "woman", "men", "mens", "man", "kids", "kid", "boys", "boy", "girls", "girl", "baby", "babies", "toddler",
+              "toddlers", "youth", "unisex", "gift", "gifts", "guide", "guides", "sale", "sales", "shop", "new", "arrivals", "activism",
+              "sport", "sports", "collection", "collections", "all", "featured", "home", "stories", "story", "about", "the", "and", "for"}
+
+
+def product_category(raw: str) -> str | None:
+    """The item, or None when every word of it is a customer group or menu word."""
+    words = re.findall(r"[a-z]+", raw.casefold().replace("'", ""))
+    return raw if any(word not in MENU_WORDS for word in words) else None
 
 
 class ProductHandler(SiteExtractionHandler):
@@ -12,7 +28,7 @@ class ProductHandler(SiteExtractionHandler):
         FieldSpec("product.primary_product_category", "the main kind of product it sells, in at most 6 words",
                   cues=("collection", "product", "we make", "we design", "we sell", "offers", "shop", "makes", "designs", "sells")),
         FieldSpec("product.product_categories", "the product categories or collections the pages list, as short names (at most 10)",
-                  kind="list"),
+                  kind="list", transform=product_category),
     )
 
 
