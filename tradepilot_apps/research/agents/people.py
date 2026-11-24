@@ -1,9 +1,11 @@
-"""The PEOPLE agent: who leads the company and who buys, from the company's own team pages.
+"""The PEOPLE agent: who leads the company and who buys, from the company's own team pages and its published staff lists.
 
 Personal data, so the rules are strict:
-- Only a name and a job title that the company itself publishes on its own pages. Nothing from social networks or searches.
-- No email address and no phone number is collected, even though the dictionary has fields for them. A page may list one, but a
-  person must decide how contact details are gathered and kept; until then those fields stay open.
+- Only a name and a job title that the company itself publishes on its own pages or documents. Nothing from social networks, data
+  brokers or other sites. The search that points to a staff list only gives an address; the facts are read from the document.
+- A work email or phone number is stored only from a staff list on the company's own domain (see `staff_lists.py` for the checks),
+  never from a team page and never guessed. Owner decision 2026-11-24: store them, and collect everyone on the list. **No command
+  exists to erase a named person yet** (claims are append-only), so this step stays testing-only until the erasure rule is built.
 - Nobody who is marked "do not contact" on the company's contact list is stored or suggested.
 - A person found here is never created as a `Contact`. The finding is evidence (claims, each with its page and quote) and, at
   most, a suggestion to add them, which a person may accept or dismiss.
@@ -11,7 +13,7 @@ Personal data, so the rules are strict:
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from tradepilot_apps.common.models import AgentType
 from tradepilot_apps.companies.models import Company, Contact
@@ -23,6 +25,9 @@ from tradepilot_apps.research.agents.common import (
     ClaimWriter, FetchedPage, _words, checked_quote, known_domain, open_gap, parse_json, read_site, supported_by_quote,
 )
 from tradepilot_apps.research.agents.identity import name_core, spaceless
+from tradepilot_apps.research.agents.staff_lists import (
+    F_STAFF, STAFF_OUTPUT_TOKENS, build_staff_prompt, find_documents, parse_staff, staff_value,
+)
 from tradepilot_apps.research.models import GapReason
 from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts, public_facts
 from tradepilot_apps.research.providers.website import TEAM_PAGE
@@ -37,7 +42,7 @@ F_EXEC_ROLE = "people.executive_role"
 F_OTHERS = "people.other_relevant_decision_makers"
 F_EMAIL = "people.decision_maker_public_email"
 F_PHONE = "people.decision_maker_public_phone"
-FIELD_KEYS = (F_BUYER, F_BUYER_ROLE, F_EXEC, F_EXEC_ROLE, F_OTHERS, F_EMAIL, F_PHONE)
+FIELD_KEYS = (F_BUYER, F_BUYER_ROLE, F_EXEC, F_EXEC_ROLE, F_OTHERS, F_EMAIL, F_PHONE, F_STAFF)
 
 MAX_PEOPLE = 8
 MAX_OTHERS = 6
@@ -45,7 +50,9 @@ MAX_SUGGESTIONS = 3
 BUYING = ("procurement", "purchasing", "buyer", "buying", "sourcing", "supply chain", "merchandis", "category manager", "category buyer")
 EXECUTIVE = ("founder", "co-founder", "owner", "ceo", "chief executive", "president", "managing director", "general manager", "chair")
 RELEVANT = ("chief", "head of", "vp", "vice president", "director", "product", "operations", "brand")
-NOT_NAMES = {"team", "our", "customer", "service", "support", "contact", "careers", "inc", "llc", "ltd", "the", "us", "meet", "about"}
+NOT_NAMES = {"team", "our", "customer", "service", "support", "contact", "careers", "inc", "llc", "ltd", "the", "us", "meet", "about",
+             # headings of a staff or sales-rep list (a real run read the title "Sales Reps" as a person)
+             "sales", "rep", "reps", "representative", "representatives", "staff", "regional", "manager", "accounts", "united", "states", "directory"}
 NAME_TOKEN = re.compile(r"^[^\W\d_][\w'’.\-]*$", re.UNICODE)
 PARTICLES = {"de", "la", "le", "van", "von", "der", "den", "di", "da", "du", "bin", "al", "el"}  # lower case inside a name
 
@@ -81,6 +88,8 @@ class Person:
     title: str
     page: FetchedPage
     quote: str
+    email: str = ""  # only from a staff list, and only when it passed the checks of `staff_lists.parse_staff`
+    phone: str = ""
 
     @property
     def rank(self) -> int:
@@ -139,12 +148,54 @@ class PeopleHandler(StepHandler):
             answer = context.generate(build_people_prompt(public_facts(company), pages), label="people.extract_people", fields_asked=len(FIELD_KEYS))
             writer.extracted_by = f"gemini:{context.model or 'unknown'}"
             people = parse_people(answer.text, pages, company.display_name) if answer.usable else []
+        staff, staff_why = self._staff_list(context, company, domain, writer)
         people, held_back = self._without_do_not_contact(company, people)
-        claims = self._write_claims(writer, definitions, people)
-        suggested = self._suggest(context, company, people, claims)
-        self._gaps(company, definitions, writer, bool(domain), bool(pages), bool(people), context.run)
-        logger.info("People step done: company_id=%s people=%s held_back=%s suggestions=%s", company.pk, len(people), held_back, suggested)
+        staff, held_staff = self._without_do_not_contact(company, staff)
+        listed = {spaceless(person.name): person for person in staff}
+        # A person who is on a team page AND on a staff list keeps the team page's title and gains the list's email and phone.
+        people = [replace(person, email=listed[key].email, phone=listed[key].phone) if (key := spaceless(person.name)) in listed else person
+                  for person in people]
+        known = {spaceless(person.name) for person in people}
+        everyone = sorted(people + [person for person in staff if spaceless(person.name) not in known], key=lambda person: person.rank)
+        claims = self._write_claims(writer, definitions, everyone)
+        self._write_staff(writer, definitions, staff, claims)
+        self._write_contact_fields(writer, definitions, everyone)
+        suggested = self._suggest(context, company, everyone, claims)
+        self._gaps(company, definitions, writer, bool(domain), bool(pages), bool(people), context.run, staff_why)
+        logger.info("People step done: company_id=%s people=%s staff=%s held_back=%s suggestions=%s", company.pk, len(people), len(staff),
+                    held_back + held_staff, suggested)
         return StepResult(added_evidence=writer.stored > 0)
+
+    @staticmethod
+    def _staff_list(context: StepContext, company, domain: str | None, writer: ClaimWriter) -> tuple[list[Person], str]:
+        """The people of the staff lists the company publishes (web page or PDF), and why there are none when there are none."""
+        documents, why = find_documents(context, company, domain)
+        if not documents:
+            return [], why
+        answer = context.generate(build_staff_prompt(public_facts(company), documents), label="people.extract_staff", fields_asked=3,
+                                  max_output_tokens=STAFF_OUTPUT_TOKENS)
+        writer.extracted_by = f"gemini:{context.model or 'unknown'}"
+        staff = parse_staff(answer.text, documents, company.display_name, domain) if answer.usable else []
+        return staff, ("" if staff else "The documents read held no person with a name, a quote on the page and contact details.")
+
+    @staticmethod
+    def _write_staff(writer: ClaimWriter, definitions, staff: list[Person], claims: dict[str, list[int]]) -> None:
+        """Everyone on the list, one claim each (`Name, Title | email | phone`), with the entry of the document as its quote."""
+        for person in staff:
+            claim = writer.claim(definitions[F_STAFF], F_STAFF, staff_value(person), person.page, person.quote)
+            if claim is not None:
+                claims.setdefault(spaceless(person.name), []).append(claim.pk)
+
+    @staticmethod
+    def _write_contact_fields(writer: ClaimWriter, definitions, people: list[Person]) -> None:
+        """The public email and phone of the best buying or executive person who has them (the single-person fields)."""
+        best = next((person for person in people if person.rank <= 1 and (person.email or person.phone)), None)
+        if best is None:
+            return
+        if best.email:
+            writer.claim(definitions[F_EMAIL], F_EMAIL, best.email, best.page, best.quote)
+        if best.phone:
+            writer.claim(definitions[F_PHONE], F_PHONE, best.phone, best.page, best.quote)
 
     @staticmethod
     def _without_do_not_contact(company, people: list[Person]) -> tuple[list[Person], int]:
@@ -201,7 +252,7 @@ class PeopleHandler(StepHandler):
         return made
 
     @staticmethod
-    def _gaps(company, definitions, writer: ClaimWriter, has_domain: bool, has_pages: bool, has_people: bool, run) -> None:
+    def _gaps(company, definitions, writer: ClaimWriter, has_domain: bool, has_pages: bool, has_people: bool, run, staff_why: str = "") -> None:
         why = ("No website of the company is known." if not has_domain else "The website could not be read." if not has_pages
                else "No named person with a job title was found on the pages read." if not has_people else "The pages read did not say.")
         for key in (F_BUYER, F_BUYER_ROLE, F_EXEC, F_EXEC_ROLE):
@@ -211,8 +262,11 @@ class PeopleHandler(StepHandler):
         if F_OTHERS not in writer.keys_stored:
             open_gap(company, definitions[F_OTHERS], GapReason.UNKNOWN, why, run)
         for key in (F_EMAIL, F_PHONE):
-            open_gap(company, definitions[key], GapReason.NEEDS_VERIFICATION,
-                     "Contact details are not collected automatically; a person decides how they are gathered and kept.", run)
+            if key not in writer.keys_stored:
+                open_gap(company, definitions[key], GapReason.UNKNOWN,
+                         "No public email or phone number was found for a buying or executive person on the pages and staff lists read.", run)
+        if F_STAFF not in writer.keys_stored:
+            open_gap(company, definitions[F_STAFF], GapReason.UNKNOWN, staff_why or "No staff list with contact details was found.", run)
 
 
 def register_people() -> None:

@@ -45,11 +45,12 @@ class ResearchGateway:
                   citations=len(answer.citations), searches=len(answer.search_queries))
         return answer
 
-    def ask_text(self, prompt: str, *, research_question=None, fields_asked: int = 0, run=None, step=None, label: str = "") -> TextAnswer:
+    def ask_text(self, prompt: str, *, research_question=None, fields_asked: int = 0, run=None, step=None, label: str = "",
+                 max_output_tokens: int | None = None) -> TextAnswer:
         """A plain call with no web search (tokens only)."""
         provider = self._ready()
         started = time.monotonic()
-        answer = provider.generate(prompt)
+        answer = provider.generate(prompt) if max_output_tokens is None else provider.generate(prompt, max_output_tokens)
         self._log(provider, CallKind.TEXT, answer, started, prompt, research_question, fields_asked, run, step, label, citations=0, searches=0)
         return answer
 

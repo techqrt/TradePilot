@@ -2,6 +2,7 @@
 
 from tradepilot_apps.common.models import AgentType
 from tradepilot_apps.research.agents.extraction import FieldSpec, SiteExtractionHandler
+from tradepilot_apps.research.agents.headquarters import find_headquarters
 from tradepilot_apps.research.agents.links import find_linkedin_company, find_online_store
 from tradepilot_apps.research.services.handlers import register
 
@@ -25,16 +26,17 @@ class CompanyHandler(SiteExtractionHandler):
     link_keys = (FIELD_LINKEDIN, FIELD_STORE)
 
     def from_links(self, context, company, domain, pages, definitions, writer) -> None:
-        if not pages:
-            return
-        linkedin = find_linkedin_company(pages)
-        if linkedin:
-            url, page = linkedin
-            writer.claim(definitions[FIELD_LINKEDIN], FIELD_LINKEDIN, url, page, f"link on the page: {url}", by_model=False)
-        store = find_online_store(pages, domain)
-        if store:
-            url, page = store
-            writer.claim(definitions[FIELD_STORE], FIELD_STORE, url, page, f"link on the page: {url}", by_model=False)
+        if pages:
+            linkedin = find_linkedin_company(pages)
+            if linkedin:
+                url, page = linkedin
+                writer.claim(definitions[FIELD_LINKEDIN], FIELD_LINKEDIN, url, page, f"link on the page: {url}", by_model=False)
+            store = find_online_store(pages, domain)
+            if store:
+                url, page = store
+                writer.claim(definitions[FIELD_STORE], FIELD_STORE, url, page, f"link on the page: {url}", by_model=False)
+        # What the company's own pages did not say (head office city, state, address, country, LinkedIn): one cited search.
+        find_headquarters(context, company, writer, domain)
 
 
 def register_company() -> None:

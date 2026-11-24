@@ -12,12 +12,12 @@ PAGE_TTL_SECONDS = 3600
 REFUSAL_TTL_SECONDS = 600
 
 
-def _key(run_id: int, url: str) -> str:
-    return f"research:page:{run_id}:{hashlib.sha256(url.encode()).hexdigest()[:32]}"
+def _key(run_id: int, url: str, pdf: bool = False) -> str:
+    return f"research:page:{run_id}:{hashlib.sha256(url.encode()).hexdigest()[:32]}" + (":pdf" if pdf else "")
 
 
-def get(run_id: int, url: str) -> PageResult | None:
-    stored = cache.get(_key(run_id, url))
+def get(run_id: int, url: str, pdf: bool = False) -> PageResult | None:
+    stored = cache.get(_key(run_id, url, pdf))
     if stored is None:
         return None
     if stored["page"] is not None:
@@ -26,8 +26,8 @@ def get(run_id: int, url: str) -> PageResult | None:
     return PageResult(refusal=FetchRefused(code, outcome))
 
 
-def put(run_id: int, url: str, result: PageResult) -> None:
+def put(run_id: int, url: str, result: PageResult, pdf: bool = False) -> None:
     if result.page is not None:
-        cache.set(_key(run_id, url), {"page": result.page, "refusal": None}, PAGE_TTL_SECONDS)
+        cache.set(_key(run_id, url, pdf), {"page": result.page, "refusal": None}, PAGE_TTL_SECONDS)
     elif result.refusal is not None:
-        cache.set(_key(run_id, url), {"page": None, "refusal": (result.refusal.code, result.refusal.outcome)}, REFUSAL_TTL_SECONDS)
+        cache.set(_key(run_id, url, pdf), {"page": None, "refusal": (result.refusal.code, result.refusal.outcome)}, REFUSAL_TTL_SECONDS)

@@ -46,6 +46,7 @@ pycparser==3.12
 pydantic==2.14.2
 pydantic_core==2.50.2
 PyJWT==2.15.1
+pypdf==7.1.1
 python-dateutil==4.0.0
 PyYAML==6.0.3
 referencing==0.37.0

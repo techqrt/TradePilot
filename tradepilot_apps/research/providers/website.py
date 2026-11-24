@@ -7,9 +7,13 @@ security boundary: the server must never be made to fetch an internal address. R
 - the same checks run again on every redirect (at most 3);
 - robots.txt is read and obeyed (a missing robots.txt allows; if the site fails while it is read, nothing is fetched and the failure is reported);
 - no cookies, no credentials, no proxy from the environment, a size limit and a time limit;
-- only text pages (HTML or plain text) are read."""
+- only text pages (HTML or plain text) are read, and PDF documents when the caller asks for them (text only; encrypted, image-only and
+  broken files are refused).
+
+One narrow exception to robots.txt is `resolve_grounding_link`: see its description."""
 
 import hashlib
+import io
 import ipaddress
 import logging
 import re
@@ -33,6 +37,14 @@ ALLOWED_PORTS = {80, 443}
 MAX_REDIRECTS = 3
 TEXT_TYPES = ("text/html", "text/plain", "application/xhtml+xml")
 MAX_TEXT_CHARS = 12_000
+PDF_TYPE = "application/pdf"
+MAX_PDF_PAGES = 40
+MAX_PDF_CHARS = 40_000
+DEFAULT_ACCEPT = "text/html,text/plain;q=0.9"
+PDF_ACCEPT = DEFAULT_ACCEPT + ",application/pdf;q=0.8"
+GROUNDING_HOST = "vertexaisearch.cloud.google.com"
+GROUNDING_PATH = "/grounding-api-redirect/"
+MAX_REDIRECT_BODY = 50_000
 MAX_ROBOTS_BYTES = 200_000
 REDIRECTS = (301, 302, 303, 307, 308)
 SKIPPED_TAGS = {"script", "style", "noscript", "svg", "template", "head"}
@@ -167,10 +179,12 @@ class WebsiteFetcher:
 
     # ---- public ----
 
-    def fetch(self, url: str) -> FetchedPage:
+    def fetch(self, url: str, *, allow_pdf: bool = False) -> FetchedPage:
         started = time.monotonic()
-        response = self._get(url, check_robots=True, limit=self._max_bytes)
+        response = self._get(url, check_robots=True, limit=self._max_bytes, accept=PDF_ACCEPT if allow_pdf else DEFAULT_ACCEPT)
         content_type = response["headers"].get("content-type", "").split(";", 1)[0].strip().lower()
+        if allow_pdf and content_type == PDF_TYPE:
+            return self._read_pdf(response, started)
         if content_type not in TEXT_TYPES:
             raise _refused("NOT_TEXT")
         body = response["body"]
@@ -194,16 +208,66 @@ class WebsiteFetcher:
             content_hash=hashlib.sha256(text.encode()).hexdigest(), fetched_at=timezone.now(), bytes_read=len(body), status=response["status"],
         )
 
+    def resolve_grounding_link(self, url: str) -> str:
+        """The address a Google citation link forwards to. Google's robots.txt disallows fetching these links, and everything else
+        here obeys robots.txt, so this is a deliberate, narrow exception (owner decision, 2026-11-24; switch `RESOLVE_GROUNDING_LINKS`):
+        only a link on exactly that host and path, ONE request, never followed, nothing read from the body, only the `Location`
+        header. The page it points to is then read by `fetch` under every normal rule (its own robots.txt, public addresses only)."""
+        parts = self._validate(url)
+        if parts.scheme != "https" or (parts.hostname or "").lower() != GROUNDING_HOST or not parts.path.startswith(GROUNDING_PATH):
+            raise _refused("NOT_A_CITATION_LINK")
+        response = self._request(parts, self._public_addresses(parts), MAX_REDIRECT_BODY, DEFAULT_ACCEPT)
+        location = response["headers"].get("location", "")
+        if response["status"] not in REDIRECTS or not location:
+            raise _unavailable("NO_REDIRECT")
+        target = self._validate(urljoin(url, location))  # http or https, a public-looking address, nothing else
+        return target.geturl()
+
+    @staticmethod
+    def _read_pdf(response: dict, started: float) -> FetchedPage:
+        """Text of a PDF, with the same size limits as a page. Encrypted, image-only (no text) and broken files are refused; nothing
+        from inside the file ever reaches the log."""
+        from pypdf import PdfReader
+
+        body = response["body"]
+        try:
+            reader = PdfReader(io.BytesIO(body), strict=False)
+            if reader.is_encrypted:
+                raise _refused("PDF_ENCRYPTED")
+            pieces, total = [], 0
+            for page in list(reader.pages)[:MAX_PDF_PAGES]:
+                piece = page.extract_text() or ""
+                pieces.append(piece)
+                total += len(piece)
+                if total > MAX_PDF_CHARS:
+                    break
+            metadata_title = (reader.metadata.title if reader.metadata else "") or ""
+        except FetchRefused:
+            raise
+        except Exception as error:  # noqa: BLE001 - a hostile or broken file must never take the worker down
+            logger.info("A PDF could not be read: %s", type(error).__name__)
+            raise _refused("PDF_UNREADABLE") from error
+        text = " ".join(" ".join(pieces).split())[:MAX_PDF_CHARS]
+        if not text:
+            raise _refused("PDF_NO_TEXT")
+        url = response["url"]
+        title = " ".join(str(metadata_title).split()) or (urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1] or urlsplit(url).hostname or "")
+        logger.info("PDF read: duration_ms=%s bytes=%s", int((time.monotonic() - started) * 1000), len(body))
+        return FetchedPage(
+            url=url, host=urlsplit(url).hostname or "", title=title[:500], headings=(), text=text, links=(),
+            content_hash=hashlib.sha256(text.encode()).hexdigest(), fetched_at=timezone.now(), bytes_read=len(body), status=response["status"],
+        )
+
     # ---- the safe request loop ----
 
-    def _get(self, url: str, *, check_robots: bool, limit: int) -> dict:
+    def _get(self, url: str, *, check_robots: bool, limit: int, accept: str = DEFAULT_ACCEPT) -> dict:
         current = url
         for _ in range(MAX_REDIRECTS + 1):
             parts = self._validate(current)
             addresses = self._public_addresses(parts)
             if check_robots and not self._allowed_by_robots(parts, addresses):
                 raise _refused("ROBOTS")
-            response = self._request(parts, addresses, limit)
+            response = self._request(parts, addresses, limit, accept)
             if response["status"] in REDIRECTS and response["headers"].get("location"):
                 current = urljoin(current, response["headers"]["location"])
                 continue
@@ -238,7 +302,7 @@ class WebsiteFetcher:
             raise _refused("PRIVATE_ADDRESS")  # one internal address among the answers is enough to refuse
         return list(addresses)
 
-    def _request(self, parts, addresses: list[str], limit: int) -> dict:
+    def _request(self, parts, addresses: list[str], limit: int, accept: str = DEFAULT_ACCEPT) -> dict:
         port = parts.port or (443 if parts.scheme == "https" else 80)
         path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
         host_header = parts.hostname if port in ALLOWED_PORTS and parts.port is None else f"{parts.hostname}:{port}"
@@ -246,7 +310,7 @@ class WebsiteFetcher:
         for address in addresses[:3]:
             literal = f"[{address}]" if ":" in address else address
             target = f"{parts.scheme}://{literal}:{port}{path}"
-            headers = {"Host": host_header, "User-Agent": self._agent, "Accept": "text/html,text/plain;q=0.9", "Accept-Encoding": "identity"}
+            headers = {"Host": host_header, "User-Agent": self._agent, "Accept": accept, "Accept-Encoding": "identity"}
             try:
                 with httpx.Client(transport=self._transport, timeout=self._timeout, follow_redirects=False, trust_env=False) as client:
                     with client.stream("GET", target, headers=headers, extensions={"sni_hostname": parts.hostname}) as response:
@@ -256,6 +320,8 @@ class WebsiteFetcher:
                             if len(body) > limit:
                                 raise _refused("TOO_BIG")
                         return {"status": response.status_code, "headers": {k.lower(): v for k, v in response.headers.items()}, "body": bytes(body)}
+            except httpx.InvalidURL as error:  # a malformed Location header: httpx raises before we can look at it
+                raise _refused("BAD_URL") from error
             except httpx.TimeoutException as error:
                 raise _unavailable("TIMEOUT") from error
             except httpx.TransportError:
@@ -339,13 +405,13 @@ class WebsiteReader:
     def __init__(self, fetcher: WebsiteFetcher | None = None) -> None:
         self._fetcher = fetcher or WebsiteFetcher()
 
-    def read(self, url: str, *, run=None, step=None, label: str = "website.page") -> PageResult:
+    def read(self, url: str, *, run=None, step=None, label: str = "website.page", allow_pdf: bool = False) -> PageResult:
         from tradepilot_apps.research.models import CallKind, ProviderCallLog
 
         started = time.monotonic()
         result = PageResult()
         try:
-            result.page = self._fetcher.fetch(url)
+            result.page = self._fetcher.fetch(url, allow_pdf=allow_pdf)
             outcome, code, size = QueryOutcome.FOUND, 200, result.page.bytes_read
         except FetchRefused as refused:
             result.refusal = refused
@@ -357,3 +423,20 @@ class WebsiteReader:
             run=run, step=step, kind=CallKind.FETCH, prompt_label=label[:60], is_priced=True,  # reading a page costs nothing
         )
         return result
+
+    def resolve(self, url: str, *, run=None, step=None, label: str = "grounding.resolve") -> str | None:
+        """The real address behind a Google citation link, or None (then nothing is read). One call-log row, outcome only."""
+        from tradepilot_apps.research.models import CallKind, ProviderCallLog
+
+        started = time.monotonic()
+        address, reason = None, "ok"
+        try:
+            address = self._fetcher.resolve_grounding_link(url)
+        except FetchRefused as refused:
+            reason = refused.code
+        ProviderCallLog.objects.create(
+            provider_code=ProviderCode.WEBSITE_FETCH, endpoint_name="website:resolve-citation", status_code=302 if address else None,
+            outcome=QueryOutcome.FOUND if address else QueryOutcome.UNAVAILABLE, duration_ms=int((time.monotonic() - started) * 1000),
+            request_summary=f"reason={reason}", run=run, step=step, kind=CallKind.FETCH, prompt_label=label[:60], is_priced=True,
+        )
+        return address

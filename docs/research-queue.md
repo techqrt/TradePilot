@@ -66,7 +66,7 @@ With `REDIS_URL` set, Django's cache also uses Redis, so the login, register and
 
 `python manage.py research_company <company_id>` runs one company in the current process with the real provider and prints a report; see [research-provider.md](research-provider.md) section 6. Automatic research when a company is created is switched off by `RESEARCH_AUTO_ON_CREATE=false` (the default) and also needs an ADMIN to enable the provider; the on-create hook from R2 does nothing until both are on.
 
-Settings added in R3: `MAX_GROUNDED_CALLS_PER_RUN` (unset by default since 2026-11-24 = no separate limit on the paid searches; set a number to cap them, 0 to switch them off), `RESEARCH_AUTO_ON_CREATE` (false), `WEBSITE_FETCH_TIMEOUT_SECONDS` (10), `WEBSITE_FETCH_MAX_BYTES` (1000000), `WEBSITE_FETCH_USER_AGENT` (put a contact address in it before real use).
+Settings added in R3: `MAX_GROUNDED_CALLS_PER_RUN` (unset by default since 2026-11-24 = no separate limit on the paid searches; set a number to cap them, 0 to switch them off), `RESOLVE_GROUNDING_LINKS` (true, reads the real address behind Google's citation links; see `research-provider.md` section 20), `RESEARCH_AUTO_ON_CREATE` (false), `WEBSITE_FETCH_TIMEOUT_SECONDS` (10), `WEBSITE_FETCH_MAX_BYTES` (1000000), `WEBSITE_FETCH_USER_AGENT` (put a contact address in it before real use).
 
 Steps R4 added: COMPANY and BUSINESS_MODEL (see [research-provider.md](research-provider.md) section 10). R5 added PRODUCT, RETAIL_CHANNEL and SOURCING (section 11 of research-provider.md). A run stops after the identity step unless it was started with a reason to continue (`--continue-despite-identity`); pages read in a run are cached for that run so later steps do not visit the site again.
 

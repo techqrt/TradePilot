@@ -56,26 +56,37 @@ class StepContext:
                                    run=self.run, step=self.step, label=label)
         return self._finish(answer)
 
-    def generate(self, prompt: str, *, label: str, research_question=None, fields_asked: int = 0) -> TextAnswer:
+    def generate(self, prompt: str, *, label: str, research_question=None, fields_asked: int = 0, max_output_tokens: int | None = None) -> TextAnswer:
         """A plain call (no search). Its answer is only a claim by the model; the caller checks it against what was read."""
         self._admit(grounded=False)
         answer = self._gateway.ask_text(prompt, research_question=research_question, fields_asked=fields_asked,
-                                        run=self.run, step=self.step, label=label)
+                                        run=self.run, step=self.step, label=label, max_output_tokens=max_output_tokens)
         return self._finish(answer)
 
-    def read_page(self, url: str, *, label: str = "website.page"):
-        """A page of a website, read through the safe reader. A page already read in this run comes from the cache (no visit)."""
+    def read_page(self, url: str, *, label: str = "website.page", allow_pdf: bool = False):
+        """A page of a website, read through the safe reader. A page already read in this run comes from the cache (no visit).
+        `allow_pdf` also accepts a PDF document (read as text)."""
         from tradepilot_apps.research.providers import page_cache
         from tradepilot_apps.research.providers.website import WebsiteReader
 
         self.pages += 1
-        cached = page_cache.get(self.run.run_id, url)
+        cached = page_cache.get(self.run.run_id, url, allow_pdf)
         if cached is not None:
             return cached
         self._reader = self._reader or WebsiteReader()
-        result = self._reader.read(url, run=self.run, step=self.step, label=label)
-        page_cache.put(self.run.run_id, url, result)
+        result = self._reader.read(url, run=self.run, step=self.step, label=label, allow_pdf=allow_pdf)
+        page_cache.put(self.run.run_id, url, result, allow_pdf)
         return result
+
+    def resolve_citation(self, url: str, *, label: str = "grounding.resolve") -> str | None:
+        """The real address behind a Google citation link, or None when the setting is off or it could not be read."""
+        from tradepilot.config import configurations
+        from tradepilot_apps.research.providers.website import WebsiteReader
+
+        if not configurations.resolve_grounding_links:
+            return None
+        self._reader = self._reader or WebsiteReader()
+        return self._reader.resolve(url, run=self.run, step=self.step, label=label)
 
     def _admit(self, grounded: bool) -> None:
         wait = self._guard.seconds_to_wait()

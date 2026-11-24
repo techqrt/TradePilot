@@ -21,9 +21,11 @@ class FakeProvider(ResearchProvider):
         self._respond_text = respond_text
         self.prompts: list[str] = []  # prompts of grounded searches
         self.text_prompts: list[str] = []  # prompts of plain calls
+        self.text_limits: list[int | None] = []  # the output limit each plain call asked for
 
-    def generate(self, prompt: str) -> TextAnswer:
+    def generate(self, prompt: str, max_output_tokens: int | None = None) -> TextAnswer:
         self.text_prompts.append(prompt)
+        self.text_limits.append(max_output_tokens)
         if self._respond_text is not None:
             return self._respond_text(prompt)
         if not self._texts:

@@ -97,9 +97,15 @@ def make_page(url: str, title: str = "", text: str = "", headings=(), links=()) 
 class FakeReader:
     """Stands in for the website reader: pages by address; anything else is a 404. A value can be a FetchRefused to simulate a refusal."""
 
-    def __init__(self, pages: dict | None = None) -> None:
+    def __init__(self, pages: dict | None = None, redirects: dict | None = None) -> None:
         self.pages = pages or {}
+        self.redirects = redirects or {}  # a Google citation link -> the address it forwards to
         self.requested: list[str] = []
+        self.resolved: list[str] = []
+
+    def resolve(self, url: str, **_ignored) -> str | None:
+        self.resolved.append(url)
+        return self.redirects.get(url)
 
     def read(self, url: str, **_ignored) -> PageResult:
         self.requested.append(url)

@@ -79,5 +79,5 @@ class ResearchProvider(ABC):
         """Never raises for provider-side problems (rate limit, timeout, block): those come back as the outcome."""
 
     @abstractmethod
-    def generate(self, prompt: str) -> TextAnswer:
+    def generate(self, prompt: str, max_output_tokens: int | None = None) -> TextAnswer:
         """A plain call with JSON output and no search tool. Same rule: failures come back as the outcome."""

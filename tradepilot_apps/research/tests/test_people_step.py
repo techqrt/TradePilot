@@ -124,6 +124,7 @@ class PeopleTestCase(MarketTestCase):
         cls.defs["people.other_relevant_decision_makers"] = make_definition("people.other_relevant_decision_makers", **many)
         cls.defs["people.decision_maker_public_email"] = make_definition("people.decision_maker_public_email", data_type=DataType.EMAIL)
         cls.defs["people.decision_maker_public_phone"] = make_definition("people.decision_maker_public_phone", data_type=DataType.PHONE)
+        cls.defs["people.public_staff_contacts"] = make_definition("people.public_staff_contacts", **many)
 
     def setUp(self) -> None:
         super().setUp()
@@ -162,14 +163,14 @@ class PeopleStepTests(PeopleTestCase):
         self.full_run()
         self.assertEqual([c.value for c in self.claims("people.other_relevant_decision_makers")], [["Pat Lee, Director of Operations"]])
 
-    def test_no_email_or_phone_is_collected_even_though_the_page_has_both(self) -> None:
+    def test_no_email_or_phone_is_taken_from_a_team_page_even_though_it_has_both(self) -> None:
         self.full_run()
         self.assertFalse(EvidenceClaim.objects.filter(field_definition__field_key__in=("people.decision_maker_public_email", "people.decision_maker_public_phone")).exists())
         self.assertFalse(EvidenceClaim.objects.filter(supporting_evidence__contains="@").exists())
         for key in ("people.decision_maker_public_email", "people.decision_maker_public_phone"):
             gap = self.gaps(key).get()
-            self.assertEqual(gap.reason, GapReason.NEEDS_VERIFICATION)
-            self.assertIn("not collected automatically", gap.description)
+            self.assertEqual(gap.reason, GapReason.UNKNOWN)
+            self.assertIn("No public email or phone number was found", gap.description)
 
     def test_a_person_is_never_created_as_a_contact(self) -> None:
         self.full_run()

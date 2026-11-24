@@ -33,9 +33,13 @@ class GeminiProvider(ResearchProvider):
             return self._failure(QueryOutcome.UNAVAILABLE, None, type(error).__name__)
         return self._read(response)
 
-    def generate(self, prompt: str) -> TextAnswer:
+    def generate(self, prompt: str, max_output_tokens: int | None = None) -> TextAnswer:
+        """`max_output_tokens` raises the default limit for an answer that is long by nature (a list of 30 people); a reply cut off
+        by the limit is not valid JSON and would be lost whole."""
+        config = self._text_config if max_output_tokens is None else types.GenerateContentConfig(
+            temperature=0.0, response_mime_type="application/json", max_output_tokens=max_output_tokens)
         try:
-            response = self._client.models.generate_content(model=self.model, contents=prompt, config=self._text_config)
+            response = self._client.models.generate_content(model=self.model, contents=prompt, config=config)
         except errors.APIError as error:
             return TextAnswer(outcome=self._outcome_for_status(error.code), model=self.model, status_code=error.code, detail=f"api error {error.code}")
         except (httpx.TimeoutException, httpx.TransportError) as error:

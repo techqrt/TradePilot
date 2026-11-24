@@ -145,6 +145,14 @@ class GeminiPlainCallTests(SimpleTestCase):
         self.assertEqual(config.temperature, 0.0)
         self.assertEqual(stub.calls[0]["contents"], "extract")
 
+    def test_a_longer_answer_can_be_asked_for_and_the_default_stays_small(self) -> None:
+        provider, stub = provider_with(response(candidate(text='{"a": 1}', chunks=())))
+        provider.generate("q")
+        provider.generate("q", 8192)
+        self.assertEqual([call["config"].max_output_tokens for call in stub.calls], [2048, 8192])
+        self.assertEqual([call["config"].response_mime_type for call in stub.calls], ["application/json", "application/json"])
+        self.assertIsNone(stub.calls[1]["config"].tools)
+
     def test_a_plain_answer_needs_no_cited_page(self) -> None:
         self.assertEqual(provider_with(response(candidate(text="hello", chunks=())))[0].generate("q").outcome, QueryOutcome.FOUND)
 
