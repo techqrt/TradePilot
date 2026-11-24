@@ -9,10 +9,13 @@ class ResearchConfig(AppConfig):
         from tradepilot_apps.research.agents.business_model import register_business_model
         from tradepilot_apps.research.agents.company import register_company
         from tradepilot_apps.research.agents.identity import register_identity
+        from tradepilot_apps.research.agents.competition import register_competition
+        from tradepilot_apps.research.agents.news_events import register_news_events
         from tradepilot_apps.research.agents.people import register_people
         from tradepilot_apps.research.agents.product import register_product
         from tradepilot_apps.research.agents.retail_channel import register_retail_channel
         from tradepilot_apps.research.agents.sourcing import register_sourcing
+        from tradepilot_apps.research.agents.tanshu_fit import register_tanshu_fit
 
         register_identity()
         register_company()
@@ -21,3 +24,6 @@ class ResearchConfig(AppConfig):
         register_retail_channel()
         register_sourcing()
         register_people()
+        register_news_events()
+        register_competition()
+        register_tanshu_fit()

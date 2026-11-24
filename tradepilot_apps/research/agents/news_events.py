@@ -1,0 +1,132 @@
+"""The NEWS_TRIGGER agent: recent launches, expansion and new stores, from ONE grounded search. Each event is a line of the search
+answer and the page Google cites for that line. An event is a fact with a source, never a prediction: `is_buying_trigger` stays
+False here (whether something is a buying trigger is a person's judgement)."""
+
+import logging
+import re
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from django.utils import timezone
+
+from tradepilot_apps.common.models import AgentType, SourceType
+from tradepilot_apps.common.normalizers import normalize_domain
+from tradepilot_apps.companies.models import Company
+from tradepilot_apps.dictionary.models import FieldDefinition
+from tradepilot_apps.events.models import BusinessEvent, EventType
+from tradepilot_apps.research.agents.common import ClaimWriter, known_domain, open_gap
+from tradepilot_apps.research.agents.identity import spaceless
+from tradepilot_apps.research.models import GapReason
+from tradepilot_apps.research.providers.base import Citation, GroundedAnswer
+from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts, public_facts
+from tradepilot_apps.research.services.handlers import GroundedBudgetExhausted, StepContext, StepHandler, StepResult, register
+
+logger = logging.getLogger(__name__)
+
+F_LAUNCHES = "events.recent_product_launches"
+F_EXPANSION = "events.recent_expansion"
+F_TRIGGER = "events.buying_trigger"
+F_TRIGGER_EVIDENCE = "events.evidence_of_buying_trigger"
+FIELD_OF = {EventType.PRODUCT_LAUNCH: F_LAUNCHES, EventType.EXPANSION: F_EXPANSION, EventType.NEW_STORES: F_EXPANSION}
+PREFIXES = {"launch": EventType.PRODUCT_LAUNCH, "expansion": EventType.EXPANSION, "new stores": EventType.NEW_STORES}
+MAX_EVENTS = 8
+MAX_AGE = timedelta(days=3 * 365)
+ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+
+
+@dataclass(frozen=True)
+class NewsItem:
+    event_type: str
+    title: str
+    event_date: date | None
+    line: str
+    citation: Citation
+
+
+def build_news_prompt(facts: PublicCompanyFacts) -> str:
+    return (
+        "Use Google Search; do not answer from memory. Search the web for news from the last 12 months about the company below. Only these kinds: a product launch, an expansion, "
+        "new stores. Reply with ONE short line per item in the form `Launch: headline`, `Expansion: headline` or `New stores: "
+        "headline`, and put the date at the end as YYYY-MM-DD only if you know the exact day. Every headline must contain the "
+        "company's name. Only list items you found a page for.\n\n" + facts.as_prompt_block()
+    )
+
+
+def _date_in(line: str, today: date) -> tuple[date | None, str]:
+    """The exact day at the end of a line when it is a real day, not in the future and not older than three years."""
+    match = ISO_DATE.search(line)
+    if match is None:
+        return None, line
+    rest = re.sub(r"[\s(\[]*" + re.escape(match.group(0)) + r"[\s)\]]*", " ", line).strip()
+    try:
+        day = date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    except ValueError:
+        return None, rest
+    return (day if today - MAX_AGE <= day <= today else None), rest
+
+
+def parse_news(answer: GroundedAnswer, company_name: str, today: date | None = None) -> list[NewsItem]:
+    """One item per answer line that starts with a known kind, names the company and is tied by Google to a cited page."""
+    today = today or timezone.now().date()
+    core = spaceless(" ".join(company_name.split()[:2]))
+    found: list[NewsItem] = []
+    seen: set[tuple[str, str]] = set()
+    for support in answer.supports:
+        for raw in support.text.splitlines():
+            line = raw.strip(" \t*-•")
+            kind_text, separator, rest = line.partition(":")
+            event_type = PREFIXES.get(kind_text.strip().casefold())
+            citation = next((answer.citations[i] for i in support.citations if i < len(answer.citations)), None)
+            if not separator or event_type is None or citation is None or len(core) < 3 or core not in spaceless(rest):
+                continue
+            day, title = _date_in(rest.strip(), today)
+            title = re.sub(r"\s+", " ", title).strip(" .,;-")[:255]
+            key = (event_type, spaceless(title))
+            if len(spaceless(title).replace(spaceless(company_name), "").replace(core, "")) < 6 or key in seen:
+                continue
+            seen.add(key)
+            found.append(NewsItem(event_type, title, day, line, citation))
+    return found[:MAX_EVENTS]
+
+
+class NewsEventsHandler(StepHandler):
+    agent_type = AgentType.NEWS_TRIGGER
+
+    def run(self, context: StepContext) -> StepResult:
+        company = Company.objects.get(pk=context.company_id)
+        definitions = {key: FieldDefinition.get_live(key) for key in (F_LAUNCHES, F_EXPANSION, F_TRIGGER, F_TRIGGER_EVIDENCE)}
+        writer = ClaimWriter(company, context.run, "")
+        items: list[NewsItem] = []
+        try:
+            answer = context.ask(build_news_prompt(public_facts(company)), label="news.find_events", fields_asked=2)
+            writer.extracted_by = f"gemini:{context.model or 'unknown'}"
+            items = parse_news(answer, company.display_name) if answer.usable else []
+            why = "The search found no dated or described event with a page of its own." if answer.usable else "The search returned no cited page."
+        except GroundedBudgetExhausted:
+            why = "No grounded search was left in this run."
+        own = normalize_domain(known_domain(company) or "")
+        known = {(event.event_type, spaceless(event.title)) for event in BusinessEvent.objects.filter(company=company)}
+        created = 0
+        for item in items:
+            if (item.event_type, spaceless(item.title)) in known:
+                continue
+            kind = SourceType.OFFICIAL_COMPANY if own and normalize_domain(item.citation.domain) == own else SourceType.NEWS_PRESS
+            key = FIELD_OF[item.event_type]
+            claim = writer.claim_from_citation(definitions[key], key, item.title, item.citation, item.line, kind)
+            if claim is None:
+                continue
+            event = BusinessEvent.objects.create(company=company, event_type=item.event_type, title=item.title, event_date=item.event_date)
+            event.evidence_claims.add(claim)
+            created += 1
+        for key in (F_LAUNCHES, F_EXPANSION):
+            if key not in writer.keys_stored:
+                open_gap(company, definitions[key], GapReason.UNKNOWN, why, context.run)
+        for key in (F_TRIGGER, F_TRIGGER_EVIDENCE):
+            open_gap(company, definitions[key], GapReason.NEEDS_VERIFICATION,
+                     "Whether an event is a buying trigger is a judgement for a person; the events found are listed, not scored.", context.run)
+        logger.info("News step done: company_id=%s items=%s events_created=%s", company.pk, len(items), created)
+        return StepResult(added_evidence=writer.stored > 0)
+
+
+def register_news_events() -> None:
+    register(NewsEventsHandler())
