@@ -32,10 +32,10 @@ class Competitor:
 
 
 def build_competition_prompt(facts: PublicCompanyFacts) -> str:
+    """A plain question first, the format after (see `news_events.build_news_prompt` for why)."""
     return (
-        "Use Google Search; do not answer from memory. Search the web: who are the main competitor brands of the company below (brands selling similar products to similar "
-        "customers)? Reply with ONE brand name per line and nothing else. Only list brands you found a page for. Do not list the "
-        "company itself.\n\n" + facts.as_prompt_block()
+        f"Who are the main competitor brands of {facts.as_subject()}? Brands that sell similar products to similar customers. "
+        f"Answer as a bulleted list with one brand name per bullet and nothing else. Do not list {facts.name} itself."
     )
 
 

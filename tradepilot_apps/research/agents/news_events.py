@@ -44,11 +44,12 @@ class NewsItem:
 
 
 def build_news_prompt(facts: PublicCompanyFacts) -> str:
+    """A plain question first, the format after. Real tests (2026-11-24): the same request worded as 'Reply with ONE short line in
+    the form ...' made the model answer without searching 3 times out of 3; worded as a question it searched every time."""
     return (
-        "Use Google Search; do not answer from memory. Search the web for news from the last 12 months about the company below. Only these kinds: a product launch, an expansion, "
-        "new stores. Reply with ONE short line per item in the form `Launch: headline`, `Expansion: headline` or `New stores: "
-        "headline`, and put the date at the end as YYYY-MM-DD only if you know the exact day. Every headline must contain the "
-        "company's name. Only list items you found a page for.\n\n" + facts.as_prompt_block()
+        f"What product launches, expansions or new stores has {facts.as_subject()} announced in the last 12 months? "
+        "Answer as a bulleted list, one bullet per item. Start each bullet with `Launch:`, `Expansion:` or `New stores:`, then a "
+        "short headline that contains the company's name. Add the date at the end as YYYY-MM-DD only if you know the exact day."
     )
 
 

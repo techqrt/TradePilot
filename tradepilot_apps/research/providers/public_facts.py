@@ -11,6 +11,13 @@ class PublicCompanyFacts:
     domain: str | None
     country_code: str | None
 
+    def as_subject(self) -> str:
+        """The company as it is named inside a question: `Name (domain)`, with other names after it. Public facts only."""
+        details = [self.domain] if self.domain else []
+        if self.aliases:
+            details.append("also known as " + "; ".join(self.aliases))
+        return f"{self.name} ({', '.join(details)})" if details else self.name
+
     def as_prompt_block(self) -> str:
         lines = [f"Company name: {self.name}"]
         if self.aliases:

@@ -75,8 +75,10 @@ class NewsParseTests(SimpleTestCase):
 
     def test_the_prompt_asks_for_company_named_headlines_and_exact_days_only(self) -> None:
         prompt = build_news_prompt(PublicCompanyFacts("Park Life Designs", (), "parklifedesigns.com", "US"))
-        for expected in ("Use Google Search; do not answer from memory", "last 12 months", "contain the company's name", "only if you know the exact day", "found a page for"):
+        for expected in ("Park Life Designs (parklifedesigns.com)", "last 12 months", "contains the company's name", "only if you know the exact day", "`Launch:`"):
             self.assertIn(expected, prompt)
+        self.assertTrue(prompt.startswith("What product launches"))  # a question first: a command-style prompt made the model skip the search
+        self.assertNotIn("Reply with ONE", prompt)
 
 
 class CompetitionParseTests(SimpleTestCase):
@@ -101,9 +103,9 @@ class CompetitionParseTests(SimpleTestCase):
 
     def test_the_prompt_says_to_exclude_the_company(self) -> None:
         prompt = build_competition_prompt(PublicCompanyFacts("Park Life Designs", (), "parklifedesigns.com", "US"))
-        self.assertIn("Do not list the company itself", prompt)
-        self.assertIn("Use Google Search; do not answer from memory", prompt)
-        self.assertIn("found a page for", prompt)
+        self.assertIn("Do not list Park Life Designs itself", prompt)
+        self.assertTrue(prompt.startswith("Who are the main competitor brands of Park Life Designs (parklifedesigns.com)"))
+        self.assertNotIn("Reply with ONE", prompt)
 
 
 class WordTests(SimpleTestCase):
@@ -132,7 +134,7 @@ class IntelligenceTestCase(MarketTestCase):
         self.news = news_answer((LAUNCH, 0), (EXPAND, 1), (STORES, 0))
         self.rivals = news_answer(("Bowl Brand", 0), ("Mutt Gear", 1))
         retail = self.provider._respond
-        self.provider._respond = lambda prompt: (self.news if "news from the last 12 months" in prompt else
+        self.provider._respond = lambda prompt: (self.news if "product launches, expansions or new stores" in prompt else
                                                  self.rivals if "main competitor brands" in prompt else retail(prompt))
 
     def capability(self, category="Pet bowls", name="Ceramic pet bowl", **extra):

@@ -42,8 +42,10 @@ class TradeFairParseTests(MarketTestCase):
 
     def test_the_prompt_forces_a_search_and_names_the_format(self) -> None:
         prompt = build_trade_fair_prompt(PublicCompanyFacts("Park Life Designs", (), "parklifedesigns.com", "US"))
-        for expected in ("Use Google Search; do not answer from memory", "Trade fair: fair name, city, year", "contain the company's name", "found a page for"):
+        for expected in ("Park Life Designs (parklifedesigns.com)", "`Trade fair:`", "then the company's name", "only if you know the exact day"):
             self.assertIn(expected, prompt)
+        self.assertTrue(prompt.startswith("Which trade fairs"))  # a question first: a command-style prompt made the model skip the search
+        self.assertNotIn("Reply with ONE", prompt)
 
 
 class TradeFairStepTests(MarketTestCase):
@@ -194,3 +196,10 @@ class SuggestionsAfterARunTests(ResearchTestCase):
         self.start_and_run()
         pitch = ActionSuggestion.objects.get(dedupe_key__startswith="rules:opportunity")
         self.assertEqual((pitch.suggestion_type, pitch.title), ("RESEARCH_GAP", "Resolve identity first: Prepare a pitch: Jacket"))
+
+
+class SubjectTests(MarketTestCase):
+    def test_the_company_is_named_with_its_site_and_other_names_and_nothing_else(self) -> None:
+        self.assertEqual(PublicCompanyFacts("Park Life Designs", ("Park Life",), "parklifedesigns.com", "US").as_subject(),
+                         "Park Life Designs (parklifedesigns.com, also known as Park Life)")
+        self.assertEqual(PublicCompanyFacts("Park Life Designs", (), None, "US").as_subject(), "Park Life Designs")

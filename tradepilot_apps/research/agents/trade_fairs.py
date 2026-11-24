@@ -13,11 +13,11 @@ F_TRADE_FAIRS = "events.recent_trade_fairs"
 
 
 def build_trade_fair_prompt(facts: PublicCompanyFacts) -> str:
+    """A plain question first, the format after (see `build_news_prompt` for why)."""
     return (
-        "Use Google Search; do not answer from memory. Search the web for trade fairs or trade shows that the company below exhibited at or attended "
-        "in the last three years. Reply with ONE short line per fair in the form `Trade fair: fair name, city, year` and put an exact "
-        "date at the end as YYYY-MM-DD only if you know the exact day. Every line must contain the company's name. Only list fairs "
-        "you found a page for.\n\n" + facts.as_prompt_block()
+        f"Which trade fairs or trade shows has {facts.as_subject()} exhibited at or attended in the last three years? "
+        "Answer as a bulleted list, one bullet per fair. Start each bullet with `Trade fair:`, then the company's name, the fair, "
+        "the city and the year. Add an exact date at the end as YYYY-MM-DD only if you know the exact day."
     )
 
 
