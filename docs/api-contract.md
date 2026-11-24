@@ -38,6 +38,8 @@ Status of the backend: 45 endpoints under `/api/v1/`. There is no frontend in th
 | Accept or dismiss a suggestion | any signed-in user |
 | Set or clear a sales-owned profile field | the company's creator, its sales owner, MANAGER, ADMIN |
 | Decide an evidence conflict | MANAGER or ADMIN |
+| Start a research run on a company | the company's creator, its sales owner, MANAGER, ADMIN |
+| Cancel a research run | the person who started it, the company's sales owner, MANAGER, ADMIN |
 | Create a user | ADMIN |
 
 **Status codes.**
@@ -52,7 +54,7 @@ Status of the backend: 45 endpoints under `/api/v1/`. There is no frontend in th
 | 403 | Signed in but not allowed |
 | 404 | The record does not exist, was deleted, or belongs to a deactivated company |
 | 405 | Wrong verb for the route |
-| 409 | A business rule or conflict: duplicate email, a status move that is not allowed, a second accept of a suggestion, a delete that is blocked |
+| 409 | A business rule or conflict: duplicate email, a status move that is not allowed, a second accept of a suggestion, a delete that is blocked, a research run asked for while one is active, or while research cannot start (the message says why) |
 | 429 | Too many attempts (login, register, change password). The `Retry-After` header says how many seconds to wait |
 | 500 | Unexpected failure (logged on the server) |
 
@@ -111,6 +113,7 @@ Rules a client should reflect:
 5. **Follow-ups:** `notes-actions/action/get_all/?assigned_to=me&due=today` and `action/count/`; move one with `action/update_status/`.
 6. **Suggestions:** `notes-actions/suggestion/get_all/?company_id=` → `accept` (creates exactly one action; a draft unless you pass `assigned_to_id` and `due_at`) or `dismiss` (a reason is required).
 7. **History:** `notes-actions/timeline/get_all/?company_id=` (or `contact_id=`) and `notes-actions/engagement/get/?company_id=`.
+8. **Research a company:** `research/run/create/` (201, status `PLANNED`; the work runs in the background) → poll `research/run/get/?run_id=` for the step list, calls used against the budget, stop reason and estimated cost → `research/run/cancel/` to stop it. What it found shows up in `profile/get/`, `evidence/claim/get_all/` and `research/gap/get_all/` as `UNVERIFIED` claims with their page and quote. Research is off until the server has a key, a queue and an enabled provider; until then `run/create` answers 409 with the reason.
 
 ## 4. Screens of the reference UI and the endpoints behind them
 
@@ -2226,6 +2229,218 @@ Response `data` (A page of research gaps; camelCase; `values=` can trim fields):
 | `data[].status` | string |  |
 | `data[].runId` | integer, or null |  |
 | `data[].resolvedByClaimId` | integer, or null |  |
+| `data[].createdAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/research/run/cancel/`
+
+**Cancel a research run**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Stop an active run. Steps that never started are skipped; evidence already stored stays. 409 when the run has already ended. Allowed for the person who requested it, the company's sales owner, a MANAGER or an ADMIN.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `run_id` | integer | yes | min 1 |
+
+Response `data` (The run after cancelling; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `runId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `status` | string |  |
+| `stopReason` | string, or null |  |
+| `lane` | string |  |
+| `identityConfidenceAtStart` | integer, or null |  |
+| `identityConfidenceAtEnd` | integer, or null |  |
+| `identityOverrideReason` | string, or null |  |
+| `maxSourceQueries` | integer |  |
+| `queriesUsed` | integer |  |
+| `maxGroundedQueries` | integer |  |
+| `groundedQueriesUsed` | integer |  |
+| `requestedById` | integer |  |
+| `startedAt` | string (date-time), or null |  |
+| `finishedAt` | string (date-time), or null |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+| `steps` | array of object |  |
+| `steps[].stepId` | integer |  |
+| `steps[].agentType` | string |  |
+| `steps[].position` | integer |  |
+| `steps[].status` | string |  |
+| `steps[].attempts` | integer |  |
+| `steps[].queriesUsed` | integer |  |
+| `steps[].addedEvidence` | boolean |  |
+| `steps[].failureCode` | string |  |
+| `steps[].startedAt` | string (date-time), or null |  |
+| `steps[].finishedAt` | string (date-time), or null |  |
+| `cost` | object |  |
+| `cost.estimatedUsd` | string | Estimate at list price, e.g. $0.047500; the invoice is the truth |
+| `cost.searches` | integer | Grounded searches that ran (the paid ones) |
+| `cost.unpricedCalls` | integer | Paid calls whose model has no known price (counted as 0) |
+
+#### `POST /api/v1/research/run/create/`
+
+**Start a research run**
+
+- Access: Any signed-in user
+- Success: 201. Other answers: 400, 401, 403, 404, 409.
+
+Ask for one AI research pass on a company. Only the company's creator, its sales owner, a MANAGER or an ADMIN (403 otherwise). Answers 201 with the new run; the work then happens in the background, so poll `run/get`. 409 when the company already has an active run, when research cannot start now (the message says why: no key, no queue, provider not enabled) or when a daily limit is reached. `identity_override_reason` lets the run go on although the identity is below 95; it is kept on the run.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | min 1 |
+| `identity_override_reason` | string, or null | no | max length 1000 |
+
+Response `data` (The new run; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `runId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `status` | string |  |
+| `stopReason` | string, or null |  |
+| `lane` | string |  |
+| `identityConfidenceAtStart` | integer, or null |  |
+| `identityConfidenceAtEnd` | integer, or null |  |
+| `identityOverrideReason` | string, or null |  |
+| `maxSourceQueries` | integer |  |
+| `queriesUsed` | integer |  |
+| `maxGroundedQueries` | integer |  |
+| `groundedQueriesUsed` | integer |  |
+| `requestedById` | integer |  |
+| `startedAt` | string (date-time), or null |  |
+| `finishedAt` | string (date-time), or null |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+| `steps` | array of object |  |
+| `steps[].stepId` | integer |  |
+| `steps[].agentType` | string |  |
+| `steps[].position` | integer |  |
+| `steps[].status` | string |  |
+| `steps[].attempts` | integer |  |
+| `steps[].queriesUsed` | integer |  |
+| `steps[].addedEvidence` | boolean |  |
+| `steps[].failureCode` | string |  |
+| `steps[].startedAt` | string (date-time), or null |  |
+| `steps[].finishedAt` | string (date-time), or null |  |
+| `cost` | object |  |
+| `cost.estimatedUsd` | string | Estimate at list price, e.g. $0.047500; the invoice is the truth |
+| `cost.searches` | integer | Grounded searches that ran (the paid ones) |
+| `cost.unpricedCalls` | integer | Paid calls whose model has no known price (counted as 0) |
+
+#### `GET /api/v1/research/run/get/`
+
+**Get one research run**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+One run with its status, stop reason, calls used against its budget, every step in order (status, attempts, whether it added evidence, a short failure code) and an estimated cost at list price. Any signed-in user.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `run_id` | integer | yes |  |
+
+Response `data` (The run; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `runId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `status` | string |  |
+| `stopReason` | string, or null |  |
+| `lane` | string |  |
+| `identityConfidenceAtStart` | integer, or null |  |
+| `identityConfidenceAtEnd` | integer, or null |  |
+| `identityOverrideReason` | string, or null |  |
+| `maxSourceQueries` | integer |  |
+| `queriesUsed` | integer |  |
+| `maxGroundedQueries` | integer |  |
+| `groundedQueriesUsed` | integer |  |
+| `requestedById` | integer |  |
+| `startedAt` | string (date-time), or null |  |
+| `finishedAt` | string (date-time), or null |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+| `steps` | array of object |  |
+| `steps[].stepId` | integer |  |
+| `steps[].agentType` | string |  |
+| `steps[].position` | integer |  |
+| `steps[].status` | string |  |
+| `steps[].attempts` | integer |  |
+| `steps[].queriesUsed` | integer |  |
+| `steps[].addedEvidence` | boolean |  |
+| `steps[].failureCode` | string |  |
+| `steps[].startedAt` | string (date-time), or null |  |
+| `steps[].finishedAt` | string (date-time), or null |  |
+| `cost` | object |  |
+| `cost.estimatedUsd` | string | Estimate at list price, e.g. $0.047500; the invoice is the truth |
+| `cost.searches` | integer | Grounded searches that ran (the paid ones) |
+| `cost.unpricedCalls` | integer | Paid calls whose model has no known price (counted as 0) |
+
+#### `GET /api/v1/research/run/get_all/`
+
+**List research runs**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Research runs, newest first (no steps; use `run/get` for those). Runs of a deactivated company are never returned (404 when company_id points at one). Sort with response field names (runId, createdAt, status, queriesUsed); filter_key: status, lane, companyId, requestedById.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | no |  |
+| `filter_key` | string enum | no | one of `companyId`, `lane`, `requestedById`, `status`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `lane` | string enum | no | one of `BULK`, `INTERACTIVE` |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `status` | string enum | no | one of `CANCELLED`, `FAILED`, `PLANNED`, `RUNNING`, `STOPPED_BUDGET`, `STOPPED_NO_PROGRESS`, `STOPPED_THRESHOLDS_MET` |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of runs; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].runId` | integer |  |
+| `data[].companyId` | integer |  |
+| `data[].companyName` | string |  |
+| `data[].status` | string |  |
+| `data[].stopReason` | string, or null |  |
+| `data[].lane` | string |  |
+| `data[].identityConfidenceAtStart` | integer, or null |  |
+| `data[].identityConfidenceAtEnd` | integer, or null |  |
+| `data[].identityOverrideReason` | string, or null |  |
+| `data[].maxSourceQueries` | integer |  |
+| `data[].queriesUsed` | integer |  |
+| `data[].maxGroundedQueries` | integer |  |
+| `data[].groundedQueriesUsed` | integer |  |
+| `data[].requestedById` | integer |  |
+| `data[].startedAt` | string (date-time), or null |  |
+| `data[].finishedAt` | string (date-time), or null |  |
 | `data[].createdAt` | string (date-time) |  |
 | `data[].updatedAt` | string (date-time) |  |
 

@@ -76,6 +76,13 @@ def _after_links_changed(sender, instance, action, reverse, **kwargs) -> None:
             _write(type(instance), instance.pk, LogAction.UPDATE, [field.name])
 
 
+def record_update(model, pk, fields: list[str]) -> None:
+    """For a change made with a bulk `update()` (which sends no signal), so the person who made it is still on record.
+    Field names only. Does nothing outside a web request, like every other entry."""
+    if current_request.get() is not None:
+        _write(model, pk, LogAction.UPDATE, fields)
+
+
 def _write(model, pk, action: str, fields: list[str] | None) -> None:
     """Stores one entry. It records the model, the row id and field names only, never a value. A failure to
     write the log is reported but never stops the change that triggered it."""

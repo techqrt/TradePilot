@@ -2,6 +2,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 
+from tradepilot_apps.common.model_helpers import validated_filter, validated_named_filters, validated_ordering
 from tradepilot_apps.common.models import TimestampedModel
 
 
@@ -86,6 +87,27 @@ class ResearchRun(TimestampedModel):
                 name="research_run_end_confidence_range",
             ),
         ]
+
+    FILTERABLE = {"company_id", "status", "lane", "requested_by_id"}
+
+    @staticmethod
+    def get(run_id: int, values: list[str]) -> dict | None:
+        """One run as a row. A run of a deactivated company is not returned."""
+        return ResearchRun.objects.filter(run_id=run_id, company__is_active=True).values(*values).first()
+
+    @staticmethod
+    def get_all(
+        values: list[str],
+        ordering: str | None = None,
+        filter_key: str = "",
+        filter_value: str = "",
+        named_filters: dict | None = None,
+    ) -> list[dict]:
+        """The run list, newest first. Runs of inactive companies are never returned."""
+        filters = validated_filter(filter_key, filter_value, ResearchRun.FILTERABLE)
+        filters.update(validated_named_filters(named_filters, ResearchRun.FILTERABLE))
+        runs = ResearchRun.objects.filter(company__is_active=True, **filters)
+        return list(runs.order_by(*validated_ordering(ResearchRun, ordering)).values(*values))
 
     def __str__(self) -> str:
         return f"Run {self.pk} ({self.status})"

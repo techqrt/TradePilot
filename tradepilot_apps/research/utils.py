@@ -17,3 +17,41 @@ class GapUtils(ColumnMapper):
         "created_at": "createdAt",
         "updated_at": "updatedAt",
     }
+
+
+class RunUtils(ColumnMapper):
+    mapped_columns_name = {
+        "run_id": "runId",
+        "company_id": "companyId",
+        "company__display_name": "companyName",
+        "status": "status",
+        "stop_reason": "stopReason",
+        "lane": "lane",
+        "identity_confidence_at_start": "identityConfidenceAtStart",
+        "identity_confidence_at_end": "identityConfidenceAtEnd",
+        "identity_override_reason": "identityOverrideReason",
+        "max_source_queries": "maxSourceQueries",
+        "queries_used": "queriesUsed",
+        "max_grounded_queries": "maxGroundedQueries",
+        "grounded_queries_used": "groundedQueriesUsed",
+        "requested_by_id": "requestedById",
+        "started_at": "startedAt",
+        "finished_at": "finishedAt",
+        "created_at": "createdAt",
+        "updated_at": "updatedAt",
+    }
+
+
+class StepUtils(ColumnMapper):
+    mapped_columns_name = {
+        "step_id": "stepId",
+        "agent_type": "agentType",
+        "position": "position",
+        "status": "status",
+        "attempts": "attempts",
+        "queries_used": "queriesUsed",
+        "added_evidence": "addedEvidence",
+        "failure_code": "failureCode",
+        "started_at": "startedAt",
+        "finished_at": "finishedAt",
+    }

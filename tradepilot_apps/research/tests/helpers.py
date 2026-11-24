@@ -107,3 +107,37 @@ class FakeReader:
         if item is None:
             return PageResult(refusal=FetchRefused("HTTP_404", "NO_MATCH"))
         return PageResult(refusal=item) if isinstance(item, FetchRefused) else PageResult(page=item)
+
+
+class ResearchSwitchedOn:
+    """For API tests: research is configured the way a ready server has it (key, model, enabled provider, a queue) with two
+    stand-in steps and an in-memory queue, so a request can start a run and nothing reaches a provider. Mix in before the
+    test case class and call `switch_research_on()` from `setUp`."""
+
+    def switch_research_on(self, **changes) -> None:
+        from django.test import override_settings
+
+        from tradepilot.config import Secret
+        from tradepilot_apps.research.models import ProviderConfig
+        from tradepilot_apps.research.providers.gateway import PROVIDER_CODE
+
+        values = replace(configurations, **{"gemini_api_key": Secret("synthetic-key"), "gemini_model": "gemini-test-model", **changes})
+        for module in (runs_module, runner_module, trigger_module):
+            patcher = mock.patch.object(module, "configurations", values)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        ProviderConfig.objects.update_or_create(provider_code=PROVIDER_CODE, defaults={"is_enabled": True})
+        override = override_settings(RESEARCH_QUEUE_AVAILABLE=True)
+        override.enable()
+        self.addCleanup(override.disable)
+
+    def prepare_research(self) -> None:
+        patch = mock.patch.dict(HANDLERS, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.queue = InMemoryRunQueue()
+        use_run_queue(self.queue)
+        self.addCleanup(use_run_queue, None)
+        HANDLERS[AgentType.IDENTITY] = ScriptedHandler(AgentType.IDENTITY)
+        HANDLERS[AgentType.COMPANY] = ScriptedHandler(AgentType.COMPANY)
+        self.switch_research_on()

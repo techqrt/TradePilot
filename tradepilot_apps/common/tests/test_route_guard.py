@@ -140,7 +140,7 @@ class ListColumnWhitelistTests(TestCase):
 
     LISTS = {
         "companies/company/get_all/": {}, "companies/contact/get_all/": {"company_id": "<company>"}, "dictionary/field/get_all/": {},
-        "evidence/claim/get_all/": {}, "evidence/conflict/get_all/": {}, "research/gap/get_all/": {},
+        "evidence/claim/get_all/": {}, "evidence/conflict/get_all/": {}, "research/gap/get_all/": {}, "research/run/get_all/": {},
         "notes-actions/note/get_all/": {}, "notes-actions/action/get_all/": {}, "notes-actions/suggestion/get_all/": {},
     }
     ATTACKS = {

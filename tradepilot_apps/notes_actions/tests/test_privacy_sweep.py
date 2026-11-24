@@ -8,6 +8,7 @@ from tradepilot_apps.evidence.models import ConflictSet
 from tradepilot_apps.notes_actions.models import Action
 from tradepilot_apps.notes_actions.services.suggestion_intake import SuggestionIntake
 from tradepilot_apps.notes_actions.tests.test_suggestion_intake import IntakeTestCase
+from tradepilot_apps.research.tests.helpers import ResearchSwitchedOn
 
 # Everything a person types into a free-text box carries one of these. If a log line or an activity-log row ever holds
 # one of them, personal data has leaked into operations tooling.
@@ -26,12 +27,13 @@ MARKS = {
 }
 
 
-class PrivacySweepTests(IntakeTestCase):
+class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
     """One pass over every endpoint that takes free text or personal data, with the root logger and the activity log
     watched. The per-endpoint tests check their own log line; this proves the whole product keeps the rule."""
 
     def setUp(self) -> None:
         super().setUp()
+        self.prepare_research()
         self.writes: list[tuple[str, int, int]] = []  # (route, status, activity rows the request added)
 
     def _written(self, send, name: str, *args, **kwargs):
@@ -80,6 +82,10 @@ class PrivacySweepTests(IntakeTestCase):
         self.sign_in()
         extra = self.post("companies-company-create", {"display_name": "Second Example Co"}).json()["data"]["companyId"]
         self.put("companies-company-update", {"company_id": extra, "country_code": "GB"})
+        self.sign_in_as("manager@example.com")  # the company belongs to the admin: only a manager may ask for research on it
+        run = self.post("research-run-create", {"company_id": self.company.pk, "identity_override_reason": MARKS["reason"]}).json()["data"]["runId"]
+        self.put("research-run-cancel", {"run_id": run})
+        self.sign_in()
         self.delete("notes-note-delete", note_id=reply)
         self.delete("notes-note-delete", note_id=note)
         self.delete("notes-action-delete", action_id=action)
