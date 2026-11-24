@@ -44,18 +44,18 @@ class LoaderTestCase(TestCase):
 
 
 class RealDraftTests(LoaderTestCase):
-    def test_the_draft_file_loads_144_draft_rows_and_approves_none(self) -> None:
+    def test_the_draft_file_loads_145_draft_rows_and_approves_none(self) -> None:
         output = self.load(DRAFT_CSV)
-        self.assertIn("added: 144", output)
-        self.assertEqual(FieldDefinition.objects.count(), 144)
+        self.assertIn("added: 145", output)
+        self.assertEqual(FieldDefinition.objects.count(), 145)
         self.assertEqual(FieldDefinition.objects.exclude(dictionary_status=DictionaryStatus.DRAFT).count(), 0)
         self.assertEqual(FieldDefinition.objects.filter(approved_by__isnull=False).count(), 0)
 
     def test_ownership_and_shape_match_the_proposal(self) -> None:
         self.load(DRAFT_CSV)
         owners = Counter(FieldDefinition.objects.values_list("owner_type", flat=True))
-        self.assertEqual(dict(owners), {"RESEARCH": 97, "DERIVED": 36, "SALES": 10, "SYSTEM": 1})
-        self.assertEqual(FieldDefinition.objects.filter(cardinality="MANY").count(), 16)
+        self.assertEqual(dict(owners), {"RESEARCH": 98, "DERIVED": 36, "SALES": 10, "SYSTEM": 1})
+        self.assertEqual(FieldDefinition.objects.filter(cardinality="MANY").count(), 17)
         self.assertFalse(FieldDefinition.objects.filter(owner_type__in=["DERIVED", "SYSTEM"], allow_user_entry=True).exists())
         seniority = FieldDefinition.objects.get(field_key="people.decision_maker_seniority")
         self.assertEqual(seniority.enum_values, ["C_LEVEL", "VP", "DIRECTOR", "MANAGER", "OTHER"])
@@ -66,7 +66,7 @@ class RealDraftTests(LoaderTestCase):
         stamps = dict(FieldDefinition.objects.values_list("pk", "updated_at"))
         output = self.load(DRAFT_CSV)
         self.assertIn("added: 0", output)
-        self.assertIn("unchanged: 144", output)
+        self.assertIn("unchanged: 145", output)
         self.assertEqual(dict(FieldDefinition.objects.values_list("pk", "updated_at")), stamps)
 
     def test_row_order_becomes_sort_order(self) -> None:

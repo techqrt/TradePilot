@@ -397,9 +397,9 @@ class SiteUnknownTests(ProfileStepsTestCase):
         Company.update(self.company.pk, {"primary_domain": None})
         self.replies["identity"] = text(json.dumps({"domains": []}))
         run = self.go(identity_override_reason="Testing")
-        # Two steps in a row without evidence end the run, so the third never starts.
-        self.assertEqual([s.status for s in run.steps.all()], ["DONE", "DONE", "SKIPPED"])
-        self.assertEqual((run.status, run.stop_reason), (RunStatus.STOPPED_NO_PROGRESS, "no new evidence in the last two steps"))
+        # Cheap steps that find nothing do not end the run (owner, 2026-11-24): all three run.
+        self.assertEqual([s.status for s in run.steps.all()], ["DONE", "DONE", "DONE"])
+        self.assertEqual((run.status, run.stop_reason), (RunStatus.STOPPED_THRESHOLDS_MET, "all planned steps finished"))
         self.assertEqual(EvidenceClaim.objects.count(), 0)
         self.assertEqual(self.gaps("company.city").get().description, "No website of the company is known.")
         self.assertEqual([p for p in self.provider.text_prompts if "company.city" in p or "company.business_model" in p], [])
@@ -461,7 +461,7 @@ class RegistrationTests(SimpleTestCase):
         from tradepilot_apps.research.services.handlers import planned_agents
 
         self.assertEqual(planned_agents(), [AgentType.IDENTITY, AgentType.COMPANY, AgentType.BUSINESS_MODEL, AgentType.PRODUCT,
-                                            AgentType.RETAIL_CHANNEL, AgentType.SOURCING, AgentType.PEOPLE, AgentType.NEWS_TRIGGER, AgentType.COMPETITION, AgentType.TANSHU_FIT])
+                                            AgentType.RETAIL_CHANNEL, AgentType.SOURCING, AgentType.PEOPLE, AgentType.TRADE_FAIR, AgentType.NEWS_TRIGGER, AgentType.COMPETITION, AgentType.TANSHU_FIT])
 
 
 class PrivacyTests(ProfileStepsTestCase):

@@ -136,7 +136,7 @@ class PeopleTestCase(MarketTestCase):
         self.owner = User.objects.create_user("owner-private@example.com", "correct-horse-battery-9", name="Private Ownername")
 
     def suggestions(self):
-        return list(ActionSuggestion.objects.filter(company=self.company).order_by("suggestion_id"))
+        return list(ActionSuggestion.objects.filter(company=self.company, generated_by="research:people").order_by("suggestion_id"))
 
 
 class PeopleStepTests(PeopleTestCase):

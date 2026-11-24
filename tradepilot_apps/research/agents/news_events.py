@@ -65,7 +65,7 @@ def _date_in(line: str, today: date) -> tuple[date | None, str]:
     return (day if today - MAX_AGE <= day <= today else None), rest
 
 
-def parse_news(answer: GroundedAnswer, company_name: str, today: date | None = None) -> list[NewsItem]:
+def parse_news(answer: GroundedAnswer, company_name: str, today: date | None = None, prefixes: dict | None = None) -> list[NewsItem]:
     """One item per answer line that starts with a known kind, names the company and is tied by Google to a cited page."""
     today = today or timezone.now().date()
     core = spaceless(" ".join(company_name.split()[:2]))
@@ -75,7 +75,7 @@ def parse_news(answer: GroundedAnswer, company_name: str, today: date | None = N
         for raw in support.text.splitlines():
             line = raw.strip(" \t*-•")
             kind_text, separator, rest = line.partition(":")
-            event_type = PREFIXES.get(kind_text.strip().casefold())
+            event_type = (prefixes or PREFIXES).get(kind_text.strip().casefold())
             citation = next((answer.citations[i] for i in support.citations if i < len(answer.citations)), None)
             if not separator or event_type is None or citation is None or len(core) < 3 or core not in spaceless(rest):
                 continue
@@ -90,17 +90,28 @@ def parse_news(answer: GroundedAnswer, company_name: str, today: date | None = N
 
 
 class NewsEventsHandler(StepHandler):
+    """One grounded search for events. `TradeFairHandler` is the same step with other words, fields and prompt."""
+
     agent_type = AgentType.NEWS_TRIGGER
+    label = "news.find_events"
+    prefixes = PREFIXES
+    field_of = FIELD_OF
+    event_fields = (F_LAUNCHES, F_EXPANSION)
+    judgement_fields = (F_TRIGGER, F_TRIGGER_EVIDENCE)  # always left to a person
+
+    @staticmethod
+    def prompt(facts: PublicCompanyFacts) -> str:
+        return build_news_prompt(facts)
 
     def run(self, context: StepContext) -> StepResult:
         company = Company.objects.get(pk=context.company_id)
-        definitions = {key: FieldDefinition.get_live(key) for key in (F_LAUNCHES, F_EXPANSION, F_TRIGGER, F_TRIGGER_EVIDENCE)}
+        definitions = {key: FieldDefinition.get_live(key) for key in (*self.event_fields, *self.judgement_fields)}
         writer = ClaimWriter(company, context.run, "")
         items: list[NewsItem] = []
         try:
-            answer = context.ask(build_news_prompt(public_facts(company)), label="news.find_events", fields_asked=2)
+            answer = context.ask(self.prompt(public_facts(company)), label=self.label, fields_asked=len(self.event_fields))
             writer.extracted_by = f"gemini:{context.model or 'unknown'}"
-            items = parse_news(answer, company.display_name) if answer.usable else []
+            items = parse_news(answer, company.display_name, prefixes=self.prefixes) if answer.usable else []
             why = "The search found no dated or described event with a page of its own." if answer.usable else "The search returned no cited page."
         except GroundedBudgetExhausted:
             why = "No grounded search was left in this run."
@@ -111,17 +122,17 @@ class NewsEventsHandler(StepHandler):
             if (item.event_type, spaceless(item.title)) in known:
                 continue
             kind = SourceType.OFFICIAL_COMPANY if own and normalize_domain(item.citation.domain) == own else SourceType.NEWS_PRESS
-            key = FIELD_OF[item.event_type]
+            key = self.field_of[item.event_type]
             claim = writer.claim_from_citation(definitions[key], key, item.title, item.citation, item.line, kind)
             if claim is None:
                 continue
             event = BusinessEvent.objects.create(company=company, event_type=item.event_type, title=item.title, event_date=item.event_date)
             event.evidence_claims.add(claim)
             created += 1
-        for key in (F_LAUNCHES, F_EXPANSION):
+        for key in self.event_fields:
             if key not in writer.keys_stored:
                 open_gap(company, definitions[key], GapReason.UNKNOWN, why, context.run)
-        for key in (F_TRIGGER, F_TRIGGER_EVIDENCE):
+        for key in self.judgement_fields:
             open_gap(company, definitions[key], GapReason.NEEDS_VERIFICATION,
                      "Whether an event is a buying trigger is a judgement for a person; the events found are listed, not scored.", context.run)
         logger.info("News step done: company_id=%s items=%s events_created=%s", company.pk, len(items), created)

@@ -27,7 +27,7 @@ The profile fields are rows, never columns.
 
 ## 2. The draft dictionary
 
-`tradepilot_apps/dictionary/data/field_dictionary_draft.csv` has **144 rows**, one per field of the UI schema screen (`reference-html/js/app.js`, the `groups` object: 10 groups). Every row is `dictionary_status = DRAFT`. Nothing is approved and nothing here is a business decision.
+`tradepilot_apps/dictionary/data/field_dictionary_draft.csv` has **145 rows**: the 144 fields of the UI schema screen (`reference-html/js/app.js`, the `groups` object: 10 groups) plus `events.recent_trade_fairs`, added 2026-11-24 with the TRADE_FAIR research step (owner decision). Every row is `dictionary_status = DRAFT`. Nothing is approved and nothing here is a business decision.
 
 Columns: `field_key`, `label`, `module`, `ui_group`, `data_type`, `cardinality`, `enum_values`, `owner_type`, `allow_user_entry`, `dictionary_status`, `notes`. The prompt's Section 8.4 lists the same columns without `enum_values`; it is added because an `ENUM` row is meaningless without its values, and the loader would otherwise have to guess.
 
@@ -47,7 +47,7 @@ Columns: `field_key`, `label`, `module`, `ui_group`, `data_type`, `cardinality`,
 | Meetings, Samples & Quotation | 12 | 0 | 1 | 11 | 0 |
 | Opportunity Pipeline & Order | 9 | 0 | 9 | 0 | 0 |
 | Overall Account & Buying Scores | 3 | 0 | 0 | 3 | 0 |
-| **Total** | **144** | **97** | **10** | **36** | **1** |
+| **Total** | **145** | **98** | **10** | **36** | **1** |
 
 How this follows the prompt (Section 8.4 and 14.2):
 

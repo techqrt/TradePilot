@@ -175,13 +175,56 @@ class LifecycleTests(ResearchTestCase):
         self.assertEqual((run.status, run.queries_used, [s.status for s in run.steps.all()]), (RunStatus.STOPPED_BUDGET, 2, ["DONE", "SKIPPED"]))
         self.assertEqual(len(handlers[1].calls), 0)
 
-    def test_two_steps_in_a_row_without_new_evidence_end_the_run(self) -> None:
-        run, handlers = self.start(AgentType.IDENTITY, AgentType.COMPANY, AgentType.BUSINESS_MODEL, added_evidence=False)
+    def test_two_paid_search_steps_in_a_row_without_new_evidence_end_the_run(self) -> None:
+        run, handlers = self.start(AgentType.IDENTITY, AgentType.COMPANY, AgentType.BUSINESS_MODEL, asks=1, added_evidence=False)
         self.deliver_all()
         run.refresh_from_db()
-        self.assertEqual((run.status, run.stop_reason), (RunStatus.STOPPED_NO_PROGRESS, "no new evidence in the last two steps"))
+        self.assertEqual((run.status, run.stop_reason), (RunStatus.STOPPED_NO_PROGRESS, "no new evidence in the last two paid-search steps"))
         self.assertEqual([s.status for s in run.steps.all()], ["DONE", "DONE", "SKIPPED"])
         self.assertEqual(len(handlers[2].calls), 0)
+
+    def test_cheap_steps_without_evidence_never_end_the_run(self) -> None:
+        run, handlers = self.start(AgentType.IDENTITY, AgentType.COMPANY, AgentType.BUSINESS_MODEL, asks=0, added_evidence=False)
+        self.deliver_all()
+        run.refresh_from_db()
+        self.assertEqual((run.status, run.stop_reason), (RunStatus.STOPPED_THRESHOLDS_MET, "all planned steps finished"))
+        self.assertEqual([len(h.calls) for h in handlers], [1, 1, 1])
+
+    def test_cheap_steps_in_between_do_not_break_or_extend_the_count_of_paid_ones(self) -> None:
+        agents = (AgentType.IDENTITY, AgentType.COMPANY, AgentType.BUSINESS_MODEL, AgentType.PRODUCT)
+        run, handlers = self.start(*agents, added_evidence=False)
+        handlers[0].asks = handlers[2].asks = 1  # paid: steps 1 and 3; cheap: steps 2 and 4
+        self.deliver_all()
+        run.refresh_from_db()
+        self.assertEqual((run.status, [s.status for s in run.steps.all()]), (RunStatus.STOPPED_NO_PROGRESS, ["DONE", "DONE", "DONE", "SKIPPED"]))
+
+    def test_a_search_the_model_answered_from_memory_without_searching_does_not_count(self) -> None:
+        from tradepilot_apps.common.models import QueryOutcome
+        from tradepilot_apps.research.providers.base import GroundedAnswer
+
+        self.provider._respond = lambda prompt: GroundedAnswer(outcome=QueryOutcome.FOUND, text="from memory", model="fake-model", tokens_in=10, tokens_out=5)
+        run, _ = self.start(AgentType.IDENTITY, AgentType.COMPANY, AgentType.BUSINESS_MODEL, asks=1, added_evidence=False)
+        self.deliver_all()
+        run.refresh_from_db()
+        self.assertEqual((run.status, ProviderCallLog.objects.filter(searches__gt=0).count()), (RunStatus.STOPPED_THRESHOLDS_MET, 0))
+        self.assertEqual(ProviderCallLog.objects.filter(kind="SEARCH").count(), 3)
+
+    def test_plain_model_calls_are_not_paid_searches_and_do_not_count(self) -> None:
+        run, handlers = self.start(AgentType.IDENTITY, AgentType.COMPANY, AgentType.BUSINESS_MODEL, added_evidence=False)
+        for handler in handlers:
+            handler.before = lambda context: context.generate("question", label="test.plain", fields_asked=1)
+        self.deliver_all()
+        run.refresh_from_db()
+        self.assertEqual((run.status, run.queries_used), (RunStatus.STOPPED_THRESHOLDS_MET, 3))
+        self.assertEqual(ProviderCallLog.objects.filter(kind="TEXT").count(), 3)
+
+    def test_a_paid_step_that_found_something_resets_the_count(self) -> None:
+        agents = (AgentType.IDENTITY, AgentType.COMPANY, AgentType.BUSINESS_MODEL, AgentType.PRODUCT)
+        run, handlers = self.start(*agents, asks=1, added_evidence=False)
+        handlers[1].added_evidence = True
+        self.deliver_all()
+        run.refresh_from_db()
+        self.assertEqual((run.status, [s.status for s in run.steps.all()]), (RunStatus.STOPPED_THRESHOLDS_MET, ["DONE"] * 4))
 
     def test_one_step_without_evidence_does_not_end_the_run(self) -> None:
         run, _ = self.start(AgentType.IDENTITY, AgentType.COMPANY, AgentType.BUSINESS_MODEL)

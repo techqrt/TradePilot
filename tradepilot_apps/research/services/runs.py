@@ -9,6 +9,7 @@ from tradepilot.config import configurations
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.research.models import (
     ACTIVE_STATUSES,
+    ProviderCallLog,
     ResearchRun,
     ResearchStep,
     RunLane,
@@ -20,7 +21,7 @@ from tradepilot_apps.research.services.queue import enqueue_step
 
 logger = logging.getLogger(__name__)
 
-NO_PROGRESS_AFTER = 2  # steps in a row that add no evidence end the run
+NO_PROGRESS_AFTER = 2  # paid-search steps in a row that add no evidence end the run (cheap steps never count: owner, 2026-11-24)
 
 
 class ResearchRuns:
@@ -85,14 +86,17 @@ class ResearchRuns:
         if run.queries_used >= run.max_source_queries and any(step.status == StepStatus.PENDING for step in steps):
             ResearchRuns.finish(run_id, RunStatus.STOPPED_BUDGET, "the run used all of its provider calls")
             return
-        done = [step for step in steps if step.status == StepStatus.DONE]
-        recent = done[-NO_PROGRESS_AFTER:]
-        if len(recent) == NO_PROGRESS_AFTER and not any(step.added_evidence for step in recent):
-            ResearchRuns.finish(run_id, RunStatus.STOPPED_NO_PROGRESS, "no new evidence in the last two steps")
-            return
         following = next((step for step in steps if step.status == StepStatus.PENDING), None)
-        if following is None:
+        if following is None:  # nothing left to do: finished, whatever the last steps found
             ResearchRuns.finish(run_id, RunStatus.STOPPED_THRESHOLDS_MET, "all planned steps finished")
+            return
+        # Only a step in which a paid grounded search actually ran counts (the model sometimes answers from memory without searching;
+        # that step cost nothing and says nothing). A cheap site step that finds nothing says little about whether the paid steps
+        # after it would, so it never ends the run on its own.
+        paid = set(ProviderCallLog.objects.filter(run_id=run_id, searches__gt=0, step__isnull=False).values_list("step_id", flat=True))
+        recent = [step for step in steps if step.status == StepStatus.DONE and step.step_id in paid][-NO_PROGRESS_AFTER:]
+        if len(recent) == NO_PROGRESS_AFTER and not any(step.added_evidence for step in recent):
+            ResearchRuns.finish(run_id, RunStatus.STOPPED_NO_PROGRESS, "no new evidence in the last two paid-search steps")
             return
         made_ready = ResearchStep.objects.filter(pk=following.pk, status=StepStatus.PENDING).update(
             status=StepStatus.READY, updated_at=timezone.now()
@@ -113,7 +117,23 @@ class ResearchRuns:
                 status=StepStatus.SKIPPED, finished_at=now, updated_at=now
             )
             logger.info("Research run ended: run_id=%s status=%s", run_id, status)
+            if status != RunStatus.CANCELLED:  # a person who stopped it does not want more work made from it
+                ResearchRuns._propose_suggestions(run_id)
         return bool(changed)
+
+    @staticmethod
+    def _propose_suggestions(run_id: int) -> None:
+        """Turns what the run found (and what is still missing) into suggestions. Never raises and never changes how the run
+        ended: a failure here is logged and the run stays finished. Rules only, no provider call."""
+        try:
+            from tradepilot_apps.notes_actions.services.suggestion_intake import SuggestionIntake
+            from tradepilot_apps.research.services.suggestion_source import ResearchSuggestionSource
+
+            company_id = ResearchRun.objects.filter(pk=run_id).values_list("company_id", flat=True).first()
+            stored = SuggestionIntake.run(ResearchSuggestionSource(), company_id)
+            logger.info("Suggestions after research run: run_id=%s proposed=%s new=%s", run_id, len(stored), sum(1 for item in stored if item.created))
+        except Exception:  # noqa: BLE001 - the suggestions are a bonus; the run has already ended
+            logger.exception("Could not propose suggestions after research run_id=%s", run_id)
 
     @staticmethod
     def cancel(run_id: int) -> bool:
