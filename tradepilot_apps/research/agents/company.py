@@ -4,12 +4,24 @@ from tradepilot_apps.common.models import AgentType
 from tradepilot_apps.research.agents.extraction import FieldSpec, SiteExtractionHandler
 from tradepilot_apps.research.agents.headquarters import find_headquarters
 from tradepilot_apps.research.agents.links import find_linkedin_company, find_online_store
+from tradepilot_apps.research.agents.search_profile import ProfileQuestion, Slot, find_profile
 from tradepilot_apps.research.services.handlers import register
 
 LOCATION_CUES = ("head office", "headquarter", "based in", "based at", "located", "our office", "main office", "offices in",
                  "office in", "studio in", "our studio", "registered office", "registered address")
 FIELD_LINKEDIN = "digital.company_linkedin_page"
 FIELD_STORE = "digital.online_store_url"
+
+
+COMPANY_QUESTION = ProfileQuestion(
+    label="company.find_profile",
+    prompt=lambda facts: (
+        f"What kind of business is {facts.as_subject()}? Answer as a bulleted list; start each bullet with `Business type:` (for example "
+        "brand, manufacturer, exporter, wholesaler, retailer; at most 8 words) or `Online store:` (the address of its own online shop, "
+        "if it has one)."
+    ),
+    slots=(Slot("business type", "company.business_type", max_words=8), Slot("online store", FIELD_STORE, url=True)),
+)
 
 
 class CompanyHandler(SiteExtractionHandler):
@@ -37,6 +49,7 @@ class CompanyHandler(SiteExtractionHandler):
                 writer.claim(definitions[FIELD_STORE], FIELD_STORE, url, page, f"link on the page: {url}", by_model=False)
         # What the company's own pages did not say (head office city, state, address, country, LinkedIn): one cited search.
         find_headquarters(context, company, writer, domain)
+        find_profile(context, company, writer, COMPANY_QUESTION, domain)  # business type and online store, when the site did not say
 
 
 def register_company() -> None:

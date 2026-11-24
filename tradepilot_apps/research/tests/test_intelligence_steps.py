@@ -134,8 +134,8 @@ class IntelligenceTestCase(MarketTestCase):
         self.news = news_answer((LAUNCH, 0), (EXPAND, 1), (STORES, 0))
         self.rivals = news_answer(("Bowl Brand", 0), ("Mutt Gear", 1))
         retail = self.provider._respond
-        self.provider._respond = lambda prompt: (self.news if "product launches, expansions or new stores" in prompt else
-                                                 self.rivals if "main competitor brands" in prompt else retail(prompt))
+        self.provider._respond = lambda prompt: (self.news if "product launches" in prompt else
+                                                 self.rivals if "competitor" in prompt else retail(prompt))
 
     def capability(self, category="Pet bowls", name="Ceramic pet bowl", **extra):
         return TanshuCapability.objects.create(category=category, product_name=name, created_by=self.user, **extra)

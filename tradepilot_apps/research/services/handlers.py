@@ -48,9 +48,24 @@ class StepContext:
         self.pages = 0
         self.model = ""
 
-    def ask(self, prompt: str, *, label: str, research_question=None, fields_asked: int = 0) -> GroundedAnswer:
+    def ask(self, prompt: str, *, label: str, research_question=None, fields_asked: int = 0, retry_prompt: str | None = None) -> GroundedAnswer:
         """A grounded search. `label` names the prompt in the cost report (a fixed word such as 'identity.extract', never
-        company data). Raises `GroundedBudgetExhausted` when the run's searches are used."""
+        company data). Raises `GroundedBudgetExhausted` when the run's searches are used.
+
+        The model decides by itself whether to search, and on a small brand it often answers from memory without searching (measured
+        2026-11-24: the long wording searched 2 times in 6, a short plain question 6 in 6). When no search ran and `retry_prompt` is
+        given, the question is asked ONCE more with that wording (label `<label>.retry`). The retry never fails the step: if it cannot
+        run (budget, limiter, provider trouble) or does not search either, the first answer is returned."""
+        answer = self._ask_once(prompt, label, research_question, fields_asked)
+        if retry_prompt is None or answer.search_queries:  # (a failed first call has already raised in `_finish`)
+            return answer
+        try:
+            second = self._ask_once(retry_prompt, f"{label}.retry"[:60], research_question, fields_asked)
+        except (GroundedBudgetExhausted, BudgetExhausted, RetryLater, ProviderFailed):
+            return answer
+        return second if second.search_queries else answer
+
+    def _ask_once(self, prompt: str, label: str, research_question, fields_asked: int) -> GroundedAnswer:
         self._admit(grounded=True)
         answer = self._gateway.ask(prompt, research_question=research_question, fields_asked=fields_asked,
                                    run=self.run, step=self.step, label=label)

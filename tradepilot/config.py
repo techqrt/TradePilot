@@ -110,7 +110,7 @@ class Configurations:
             identity_confidence_threshold=loader.integer(
                 "IDENTITY_CONFIDENCE_THRESHOLD", default=95, minimum=0, maximum=100
             ),
-            max_source_queries_per_run=loader.integer("MAX_SOURCE_QUERIES_PER_RUN", default=20, minimum=1, maximum=500),
+            max_source_queries_per_run=loader.integer("MAX_SOURCE_QUERIES_PER_RUN", default=40, minimum=1, maximum=500),
             max_grounded_calls_per_run=loader.optional_integer("MAX_GROUNDED_CALLS_PER_RUN", minimum=0),
             research_auto_on_create=loader.boolean("RESEARCH_AUTO_ON_CREATE", default=False),
             resolve_grounding_links=loader.boolean("RESOLVE_GROUNDING_LINKS", default=True),

@@ -23,8 +23,10 @@ FIELD_RETAILERS = "channels.key_retail_customers"
 FIELD_MARKETPLACES = "channels.marketplaces"
 FIELD_STORES = "channels.retail_store_presence"
 FIELD_STORE_COUNT = "channels.number_of_stores"
-MARKETPLACES = {"amazon", "etsy", "ebay", "aliexpress", "temu", "wish", "faire", "alibaba"}
-B2B_MARKETPLACES = {"faire", "alibaba", "indiamart", "tradeindia", "thomasnet"}
+# Names are compared in lower case without spaces or hyphens (`made-in-china.com` -> `madeinchina`).
+B2B_MARKETPLACES = {"faire", "alibaba", "indiamart", "tradeindia", "exportersindia", "thomasnet", "globalsources", "madeinchina", "dhgate",
+                    "tradekey", "ec21", "kompass"}
+MARKETPLACES = {"amazon", "etsy", "ebay", "aliexpress", "temu", "wish", *B2B_MARKETPLACES}  # a B2B marketplace is a marketplace too
 MAX_SELLERS = 12
 
 
@@ -43,6 +45,14 @@ def build_retail_prompt(facts: PublicCompanyFacts) -> str:
         f"Which retailers or marketplaces sell the products of {facts.as_subject()}? "
         "Answer as a bulleted list, one bullet per retailer. Start each bullet with the retailer's name, then a colon and "
         "`online`, `in stores` or `online and in stores`, saying where it is sold. Do not list the company's own website."
+    )
+
+
+def build_retail_retry_prompt(facts: PublicCompanyFacts) -> str:
+    """The shorter question used once more when the first one ran no search."""
+    return (
+        f"Where are the products of {facts.as_subject()} sold (retailers, marketplaces)? Answer as a bulleted list; start each bullet "
+        "with the seller's name, then a colon and `online`, `in stores` or `online and in stores`."
     )
 
 
@@ -86,16 +96,18 @@ class RetailChannelHandler(StepHandler):
         writer = ClaimWriter(company, context.run, "")
         sellers: list[Seller] = []
         try:
-            answer = context.ask(build_retail_prompt(public_facts(company)), label="retail.find_retailers", fields_asked=2)
+            facts = public_facts(company)
+            answer = context.ask(build_retail_prompt(facts), label="retail.find_retailers", fields_asked=2, retry_prompt=build_retail_retry_prompt(facts))
             writer.extracted_by = f"gemini:{context.model or 'unknown'}"
             sellers = parse_sellers(answer, known_domain(company)) if answer.usable else []
             why = "The search found no retailer with a page of its own." if answer.usable else "The search returned no cited page."
         except GroundedBudgetExhausted:
             why = "No grounded search was left in this run."
         for seller in sellers:
-            marketplace = spaceless(seller.name) in MARKETPLACES or seller.citation.domain.split(".")[0] in MARKETPLACES
+            site = spaceless(seller.citation.domain.split(".")[0])
+            marketplace = spaceless(seller.name) in MARKETPLACES or site in MARKETPLACES
             key = FIELD_MARKETPLACES if marketplace else FIELD_RETAILERS
-            kind = SourceType.B2B_DIRECTORY if seller.citation.domain.split(".")[0] in B2B_MARKETPLACES else SourceType.RETAILER_WEBSITE
+            kind = SourceType.B2B_DIRECTORY if site in B2B_MARKETPLACES else SourceType.RETAILER_WEBSITE
             writer.claim_from_citation(definitions[key], key, seller.name, seller.citation, seller.line, kind, EvidenceScope.ONLINE_LISTING)
         for key in (FIELD_RETAILERS, FIELD_MARKETPLACES):
             if key not in writer.keys_stored:

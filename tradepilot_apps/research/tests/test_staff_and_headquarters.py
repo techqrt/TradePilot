@@ -441,7 +441,7 @@ class StaffStepTests(PeopleTestCase):
             {"name": "Eli Agent", "title": None, "email": "eli.agent@gmail.com", "phone": "111-222-3333", "page": 1, "quote": "Eli Agent T: 111-222-3333 E: eli.agent@gmail.com"},
         ]}
         site_only = self.provider._respond
-        self.provider._respond = lambda prompt: self.found if "list its sales representatives" in prompt else site_only(prompt)
+        self.provider._respond = lambda prompt: self.found if ("list its sales representatives" in prompt or "Who works at" in prompt) else site_only(prompt)
         before = self.provider._respond_text
         from tradepilot_apps.research.providers.fake import text
         self.provider._respond_text = lambda prompt: text(json.dumps(self.staff)) if "staff or sales-representative list" in prompt else before(prompt)

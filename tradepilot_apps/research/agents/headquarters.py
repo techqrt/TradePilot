@@ -52,6 +52,14 @@ def build_headquarters_prompt(facts: PublicCompanyFacts) -> str:
     )
 
 
+def build_headquarters_retry_prompt(facts: PublicCompanyFacts) -> str:
+    """The shorter question used once more when the first one ran no search."""
+    return (
+        f"Where is {facts.as_subject()} headquartered? Answer as a bulleted list; start each bullet with `City:`, `State:`, `Address:`, "
+        "`Country:` or `LinkedIn:`."
+    )
+
+
 def source_type_for(domain: str, own_domain: str) -> str:
     site, own = normalize_domain(domain), normalize_domain(own_domain or "")
     if own and (site == own or site.endswith("." + own)):
@@ -117,7 +125,9 @@ def find_headquarters(context: StepContext, company, writer: ClaimWriter, own_do
     if not needed:
         return 0
     try:
-        answer = context.ask(build_headquarters_prompt(public_facts(company)), label="company.find_headquarters", fields_asked=len(needed))
+        facts = public_facts(company)
+        answer = context.ask(build_headquarters_prompt(facts), label="company.find_headquarters", fields_asked=len(needed),
+                             retry_prompt=build_headquarters_retry_prompt(facts))
     except GroundedBudgetExhausted:
         return 0
     if not answer.usable:

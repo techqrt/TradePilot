@@ -54,6 +54,13 @@ def build_news_prompt(facts: PublicCompanyFacts) -> str:
     )
 
 
+def build_news_retry_prompt(facts: PublicCompanyFacts) -> str:
+    return (
+        f"What news has been published about {facts.as_subject()} (product launches, expansion, new stores)? Answer as a bulleted list; "
+        "start each bullet with `Launch:`, `Expansion:` or `New stores:`, then a short headline that contains the company's name."
+    )
+
+
 def _date_in(line: str, today: date) -> tuple[date | None, str]:
     """The exact day at the end of a line when it is a real day, not in the future and not older than three years."""
     match = ISO_DATE.search(line)
@@ -114,13 +121,18 @@ class NewsEventsHandler(StepHandler):
     def prompt(facts: PublicCompanyFacts) -> str:
         return build_news_prompt(facts)
 
+    @staticmethod
+    def retry_prompt(facts: PublicCompanyFacts) -> str:
+        return build_news_retry_prompt(facts)
+
     def run(self, context: StepContext) -> StepResult:
         company = Company.objects.get(pk=context.company_id)
         definitions = {key: FieldDefinition.get_live(key) for key in (*self.event_fields, *self.judgement_fields)}
         writer = ClaimWriter(company, context.run, "")
         items: list[NewsItem] = []
         try:
-            answer = context.ask(self.prompt(public_facts(company)), label=self.label, fields_asked=len(self.event_fields))
+            facts = public_facts(company)
+            answer = context.ask(self.prompt(facts), label=self.label, fields_asked=len(self.event_fields), retry_prompt=self.retry_prompt(facts))
             writer.extracted_by = f"gemini:{context.model or 'unknown'}"
             items = parse_news(answer, company.display_name, prefixes=self.prefixes, require_year=self.require_year, refusals=self.refusals) if answer.usable else []
             why = "The search found no dated or described event with a page of its own." if answer.usable else "The search returned no cited page."

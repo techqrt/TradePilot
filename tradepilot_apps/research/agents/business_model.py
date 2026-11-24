@@ -4,7 +4,20 @@ written here stays UNVERIFIED until other sources agree."""
 
 from tradepilot_apps.common.models import AgentType
 from tradepilot_apps.research.agents.extraction import FieldSpec, SiteExtractionHandler
+from tradepilot_apps.research.agents.search_profile import ProfileQuestion, Slot, find_profile
 from tradepilot_apps.research.services.handlers import register
+
+
+MODEL_QUESTION = ProfileQuestion(
+    label="business_model.find_profile",
+    prompt=lambda facts: (
+        f"How does {facts.as_subject()} run its business? Answer as a bulleted list; start each bullet with `Business model:` (one short "
+        "sentence), `Distribution:` (how it sells: directly, through retailers, on marketplaces, by export) or `Own brand:` (whether it "
+        "sells under its own brand or makes products for other brands)."
+    ),
+    slots=(Slot("business model", "company.business_model", max_words=25), Slot("distribution", "channels.distribution_model", max_words=25),
+           Slot("own brand", "brand.private_label_own_brand", max_words=20)),
+)
 
 
 class BusinessModelHandler(SiteExtractionHandler):
@@ -21,6 +34,10 @@ class BusinessModelHandler(SiteExtractionHandler):
                                                    "in at most 10 words",
                   cues=("own brand", "private label", "our brand", "white label", "own label", "our label")),
     )
+
+
+    def from_links(self, context, company, domain, pages, definitions, writer) -> None:
+        find_profile(context, company, writer, MODEL_QUESTION, domain)  # what the site did not say, from a cited search
 
 
 def register_business_model() -> None:

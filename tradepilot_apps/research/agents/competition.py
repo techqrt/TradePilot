@@ -39,6 +39,13 @@ def build_competition_prompt(facts: PublicCompanyFacts) -> str:
     )
 
 
+def build_competition_retry_prompt(facts: PublicCompanyFacts) -> str:
+    return (
+        f"Who are the competitors of {facts.as_subject()}? Answer as a bulleted list with one brand name per bullet and nothing else. "
+        f"Do not list {facts.name} itself."
+    )
+
+
 def parse_competitors(answer: GroundedAnswer, company_name: str, own_domain: str) -> list[Competitor]:
     own, own_site = spaceless(company_name), normalize_domain(own_domain or "")
     found: list[Competitor] = []
@@ -65,7 +72,9 @@ class CompetitionHandler(StepHandler):
         writer = ClaimWriter(company, context.run, "")
         found: list[Competitor] = []
         try:
-            answer = context.ask(build_competition_prompt(public_facts(company)), label="competition.find_competitors", fields_asked=1)
+            facts = public_facts(company)
+            answer = context.ask(build_competition_prompt(facts), label="competition.find_competitors", fields_asked=1,
+                                 retry_prompt=build_competition_retry_prompt(facts))
             writer.extracted_by = f"gemini:{context.model or 'unknown'}"
             found = parse_competitors(answer, company.display_name, known_domain(company) or "") if answer.usable else []
             why = "The search found no competitor brand with a page of its own." if answer.usable else "The search returned no cited page."

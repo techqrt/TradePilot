@@ -27,7 +27,7 @@ class StartTests(ResearchTestCase):
         self.assertEqual([s.status for s in steps], ["READY", "PENDING", "PENDING"])
         self.assertEqual(self.queue.sent, [(steps[0].step_id, "research_interactive")])
         self.assertIsNotNone(ResearchStep.objects.get(pk=steps[0].pk).enqueued_at)
-        self.assertEqual((run.status, run.max_source_queries, run.requested_by_id, run.lane), ("PLANNED", 20, self.user.pk, "INTERACTIVE"))
+        self.assertEqual((run.status, run.max_source_queries, run.requested_by_id, run.lane), ("PLANNED", 40, self.user.pk, "INTERACTIVE"))
 
     def test_the_order_follows_the_agent_order_not_the_registration_order(self) -> None:
         for agent in (AgentType.BUSINESS_MODEL, AgentType.IDENTITY, AgentType.COMPANY):
@@ -413,7 +413,7 @@ class GroundedBudgetTests(ResearchTestCase):
     def test_the_run_gets_its_grounded_allowance_from_the_settings(self) -> None:
         self.configure(max_grounded_calls_per_run=7)
         run, _ = self.start()
-        self.assertEqual((run.max_source_queries, run.max_grounded_queries, run.grounded_queries_used), (20, 7, 0))
+        self.assertEqual((run.max_source_queries, run.max_grounded_queries, run.grounded_queries_used), (40, 7, 0))
 
     def test_with_no_separate_limit_the_searches_may_use_the_whole_call_budget(self) -> None:
         self.configure(max_grounded_calls_per_run=None, max_source_queries_per_run=12)

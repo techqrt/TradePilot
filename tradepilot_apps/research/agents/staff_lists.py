@@ -70,6 +70,14 @@ def build_staff_search_prompt(facts: PublicCompanyFacts) -> str:
     )
 
 
+def build_staff_search_retry_prompt(facts: PublicCompanyFacts) -> str:
+    """The shorter question used once more when the first one ran no search."""
+    return (
+        f"Who works at {facts.as_subject()}? Look for a team, sales or contact page. Answer as a bulleted list, one bullet per page or "
+        "document, with its title."
+    )
+
+
 def build_staff_prompt(facts: PublicCompanyFacts, pages: list[FetchedPage]) -> str:
     blocks = "\n".join(f'<page number="{number}">\n{page.title}\n{page.text}\n</page>' for number, page in enumerate(pages, start=1))
     return (
@@ -160,7 +168,9 @@ def find_documents(context: StepContext, company, own_domain: str | None) -> tup
     if not own:
         return [], "No website of the company is known."
     try:
-        answer = context.ask(build_staff_search_prompt(public_facts(company)), label="people.find_staff_lists", fields_asked=1)
+        facts = public_facts(company)
+        answer = context.ask(build_staff_search_prompt(facts), label="people.find_staff_lists", fields_asked=1,
+                             retry_prompt=build_staff_search_retry_prompt(facts))
     except GroundedBudgetExhausted:
         return [], "No grounded search was left in this run."
     if not answer.usable:

@@ -25,6 +25,13 @@ def build_trade_fair_prompt(facts: PublicCompanyFacts) -> str:
     )
 
 
+def build_trade_fair_retry_prompt(facts: PublicCompanyFacts) -> str:
+    return (
+        f"Has {facts.as_subject()} exhibited at any trade fairs or trade shows in the last three years? Answer as a bulleted list; start "
+        "each bullet with `Trade fair:`, then the company's name, the fair, the city and the year."
+    )
+
+
 class TradeFairHandler(NewsEventsHandler):
     agent_type = AgentType.TRADE_FAIR
     label = "tradefair.find_events"
@@ -38,6 +45,10 @@ class TradeFairHandler(NewsEventsHandler):
     @staticmethod
     def prompt(facts: PublicCompanyFacts) -> str:
         return build_trade_fair_prompt(facts)
+
+    @staticmethod
+    def retry_prompt(facts: PublicCompanyFacts) -> str:
+        return build_trade_fair_retry_prompt(facts)
 
 
 def register_trade_fairs() -> None:
