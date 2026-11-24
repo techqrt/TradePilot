@@ -9,6 +9,7 @@ class ResearchConfig(AppConfig):
         from tradepilot_apps.research.agents.business_model import register_business_model
         from tradepilot_apps.research.agents.company import register_company
         from tradepilot_apps.research.agents.identity import register_identity
+        from tradepilot_apps.research.agents.people import register_people
         from tradepilot_apps.research.agents.product import register_product
         from tradepilot_apps.research.agents.retail_channel import register_retail_channel
         from tradepilot_apps.research.agents.sourcing import register_sourcing
@@ -19,3 +20,4 @@ class ResearchConfig(AppConfig):
         register_product()
         register_retail_channel()
         register_sourcing()
+        register_people()

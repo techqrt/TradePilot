@@ -17,7 +17,7 @@ from tradepilot_apps.dictionary.value_validation import validate_field_value
 from tradepilot_apps.evidence.models import EvidenceClaim, Source
 from tradepilot_apps.evidence.services.evidence_intake import EvidenceIntake
 from tradepilot_apps.research.models import GapStatus, ResearchGap
-from tradepilot_apps.research.providers.website import FetchedPage, pick_pages
+from tradepilot_apps.research.providers.website import FetchedPage, pick_pages  # noqa: F401 (FetchedPage is re-exported)
 
 logger = logging.getLogger(__name__)
 
@@ -133,8 +133,8 @@ def known_domain(company: Company) -> str:
     return normalize_domain(str(claim.value)) if claim else ""
 
 
-def read_site(context, domain: str, label_prefix: str = "identity") -> list[FetchedPage]:
-    """The home page (https, then http if the site is down) and up to two more pages that look useful."""
+def read_site(context, domain: str, label_prefix: str = "identity", pattern=None) -> list[FetchedPage]:
+    """The home page (https, then http if the site is down) and up to two more pages that look useful, or that match `pattern`."""
     home = None
     for scheme in ("https", "http"):
         result = context.read_page(f"{scheme}://{domain}/", label=f"{label_prefix}.home_page")
@@ -146,7 +146,7 @@ def read_site(context, domain: str, label_prefix: str = "identity") -> list[Fetc
     if home is None:
         return []
     pages = [home]
-    for url in pick_pages(home, MAX_PAGES - 1):
+    for url in pick_pages(home, MAX_PAGES - 1, pattern):
         result = context.read_page(url, label=f"{label_prefix}.extra_page")
         if result.page is not None:
             pages.append(result.page)

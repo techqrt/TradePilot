@@ -37,6 +37,7 @@ MAX_ROBOTS_BYTES = 200_000
 REDIRECTS = (301, 302, 303, 307, 308)
 SKIPPED_TAGS = {"script", "style", "noscript", "svg", "template", "head"}
 BLOCK_TAGS = {"p", "div", "br", "li", "ul", "ol", "section", "article", "header", "footer", "nav", "tr", "table", "h1", "h2", "h3", "h4", "h5", "h6"}
+TEAM_PAGE = re.compile(r"(team|leadership|people|management|founders?|our-people|executive|board|who-we-are|about)", re.I)
 USEFUL_PAGE = re.compile(r"(about|company|who-we-are|our-story|story|contact|products?|brands?|stores?|where-to-buy|stockists?|locations?)", re.I)
 
 
@@ -306,15 +307,17 @@ def _charset(content_type: str, body: bytes) -> str:
         return "utf-8"
 
 
-def pick_pages(home: FetchedPage, limit: int = 2) -> list[str]:
-    """Up to `limit` more pages of the same site worth reading (about, contact, products, stores...)."""
+def pick_pages(home: FetchedPage, limit: int = 2, pattern: re.Pattern | None = None) -> list[str]:
+    """Up to `limit` more pages of the same site worth reading (about, contact, products, stores...), or the ones that match
+    `pattern` when a step looks for something particular (the team page)."""
+    wanted = pattern or USEFUL_PAGE
     own = normalize_domain(home.host)
     chosen: list[str] = []
     for link, label in home.links:
         parts = urlsplit(link)
         if normalize_domain(parts.hostname or "") != own or link.split("#")[0].rstrip("/") == home.url.split("#")[0].rstrip("/"):
             continue
-        if USEFUL_PAGE.search(parts.path) or USEFUL_PAGE.search(label):
+        if wanted.search(parts.path) or wanted.search(label):
             clean = link.split("#")[0]
             if clean not in chosen:
                 chosen.append(clean)
