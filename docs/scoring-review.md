@@ -22,3 +22,14 @@ Status (2026-11-24): a **DRAFT** `ScoringConfig` v1 exists in the dev database. 
 - Real weights, the minimum-known-dimensions number and the tier cut-offs (business).
 - How each dimension's 0 to 100 value is derived from profile fields and evidence (scoring engine, not built; needs its own slice).
 - Activation: an ADMIN activates in the admin site (`ScoringConfig.activate`); after activation the config is frozen and a change is a new version. Activating before the engine exists has no effect on any score.
+
+## Scoring engine (built 2026-11-24, first slice)
+
+`ScoringEngine.score_company(company_id)` in `tradepilot_apps/scoring/services/scoring_engine.py`, run with `python manage.py score_company <company_id>`. On request only; no endpoint yet; no model call, no network, no cost.
+
+- **Needs an ACTIVE config.** An ADMIN activates one in the admin site; the engine never does. Each run stores a new `OpportunityScore` (SYSTEM) with 11 components; earlier scores stay.
+- **Dimension value = evidence-weighted coverage** (owner decision). The input fields per dimension and the status points (VERIFIED 1.0, USER_PROVIDED 0.8, INFERRED 0.5, UNVERIFIED and CONFLICTING 0.3) are in `scoring/services/coverage_rules.py`. They are the agent's proposal, to be confirmed. A dimension with no known input has no value (never zero) and says why.
+- **This measures how completely and reliably we know the company, not commercial fit.** The explanation text says so on every score. A fit rule needs business definitions per dimension.
+- `EXISTING_RELATIONSHIP_STRENGTH` = share of ten engagement facts people recorded (from the engagement summary; never evidence claims). `DATA_EVIDENCE_CONFIDENCE` = average backing of the researched fields that have a value.
+- **Overall** = weighted average of the dimensions with a value, weights renormalised to 100 (stored as `weight_used`); empty below `minimum_known_dimensions`; tier from the thresholds (inclusive cut-offs), empty when none are set. A value resting only on a RESTRICTED source does not count; a person's entry (no source row) does.
+- Not built: score endpoints, automatic scoring after a research run, fit rules, a dashboard.
