@@ -9,7 +9,6 @@ from tradepilot.config import configurations
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.research.models import (
     ACTIVE_STATUSES,
-    ProviderCallLog,
     ResearchRun,
     ResearchStep,
     RunLane,
@@ -20,8 +19,6 @@ from tradepilot_apps.research.services.handlers import planned_agents
 from tradepilot_apps.research.services.queue import enqueue_step
 
 logger = logging.getLogger(__name__)
-
-NO_PROGRESS_AFTER = 2  # paid-search steps in a row that add no evidence end the run (cheap steps never count: owner, 2026-11-24)
 
 
 class ResearchRuns:
@@ -82,7 +79,7 @@ class ResearchRuns:
 
     @staticmethod
     def advance(run_id: int) -> None:
-        """Decides what comes next: end the run (budget spent, nothing left, no progress) or make the next step READY and
+        """Decides what comes next: end the run (budget spent, nothing left) or make the next step READY and
         send it. Safe to call again at any time; it does nothing while a step is READY or RUNNING."""
         run = ResearchRun.objects.filter(pk=run_id).first()
         if run is None or run.status not in ACTIVE_STATUSES:
@@ -96,14 +93,6 @@ class ResearchRuns:
         following = next((step for step in steps if step.status == StepStatus.PENDING), None)
         if following is None:  # nothing left to do: finished, whatever the last steps found
             ResearchRuns.finish(run_id, RunStatus.STOPPED_THRESHOLDS_MET, "all planned steps finished")
-            return
-        # Only a step in which a paid grounded search actually ran counts (the model sometimes answers from memory without searching;
-        # that step cost nothing and says nothing). A cheap site step that finds nothing says little about whether the paid steps
-        # after it would, so it never ends the run on its own.
-        paid = set(ProviderCallLog.objects.filter(run_id=run_id, searches__gt=0, step__isnull=False).values_list("step_id", flat=True))
-        recent = [step for step in steps if step.status == StepStatus.DONE and step.step_id in paid][-NO_PROGRESS_AFTER:]
-        if len(recent) == NO_PROGRESS_AFTER and not any(step.added_evidence for step in recent):
-            ResearchRuns.finish(run_id, RunStatus.STOPPED_NO_PROGRESS, "no new evidence in the last two paid-search steps")
             return
         made_ready = ResearchStep.objects.filter(pk=following.pk, status=StepStatus.PENDING).update(
             status=StepStatus.READY, updated_at=timezone.now()

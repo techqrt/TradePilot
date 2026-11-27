@@ -198,9 +198,9 @@ class SuggestionsAfterARunTests(ResearchTestCase):
         ResearchRuns.start(self.company.pk, self.user.pk)
         self.assertEqual(ActionSuggestion.objects.count(), 0)
 
-    def test_a_run_stopped_for_no_progress_or_budget_or_failure_also_proposes(self) -> None:
+    def test_a_run_that_found_nothing_new_still_proposes(self) -> None:
         run = self.start_and_run(AgentType.IDENTITY, AgentType.COMPANY, AgentType.BUSINESS_MODEL, asks=1, added_evidence=False)
-        self.assertEqual(run.status, RunStatus.STOPPED_NO_PROGRESS)
+        self.assertEqual(run.status, RunStatus.STOPPED_THRESHOLDS_MET)
         self.assertEqual(ActionSuggestion.objects.count(), 1)
 
     def test_a_failed_run_proposes_too(self) -> None:
