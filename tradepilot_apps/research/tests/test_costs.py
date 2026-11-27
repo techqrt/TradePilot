@@ -326,7 +326,8 @@ class IdentityCostsEndToEndTests(ResearchTestCase):
             runner.run(self.queue.sent.pop(0)[0])
         rows = list(ProviderCallLog.objects.filter(run=run).order_by("call_id"))
         self.assertEqual([(r.kind, r.prompt_label) for r in rows],
-                         [("SEARCH", "identity.find_domain_search"), ("TEXT", "identity.find_domain"), ("TEXT", "identity.extract_facts")])
+                         [("SEARCH", "identity.find_domain_search"), ("SEARCH", "identity.find_domain_search.nudge"), ("TEXT", "identity.find_domain"),
+                          ("TEXT", "identity.extract_facts")])
         step = ResearchStep.objects.get(run=run)
         self.assertTrue(all(r.step_id == step.pk for r in rows))
         self.assertEqual(run_cost(run.pk).total_micros, sum(r.cost_micros for r in rows))

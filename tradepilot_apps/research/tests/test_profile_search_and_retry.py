@@ -14,12 +14,13 @@ from tradepilot_apps.research.agents.news_events import build_news_prompt, build
 from tradepilot_apps.research.agents.product import PRODUCT_QUESTION
 from tradepilot_apps.research.agents.retail_channel import MARKETPLACES, B2B_MARKETPLACES, build_retail_prompt, build_retail_retry_prompt
 from tradepilot_apps.research.agents.search_profile import Slot, parse_profile
+from tradepilot_apps.research.agents.sourcing import SOURCING_QUESTION
 from tradepilot_apps.research.agents.staff_lists import build_staff_search_prompt, build_staff_search_retry_prompt
 from tradepilot_apps.research.agents.trade_fairs import build_trade_fair_prompt, build_trade_fair_retry_prompt
 from tradepilot_apps.research.models import GapReason, ProviderCallLog
 from tradepilot_apps.research.providers.base import Citation, GroundedAnswer, Support
 from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts
-from tradepilot_apps.research.services.handlers import StepHandler, StepResult
+from tradepilot_apps.research.services.handlers import SEARCH_NUDGE, StepHandler, StepResult
 from tradepilot_apps.research.services.runs import ResearchRuns
 from tradepilot_apps.research.tests.helpers import ResearchTestCase, make_page
 from tradepilot_apps.research.tests.test_market_steps import CHEWY, FAIRE, MarketTestCase, answer
@@ -73,18 +74,27 @@ class RetryBehaviourTests(ResearchTestCase):
         self.assertEqual((handler.answer.text, self.provider.prompts, run.queries_used), ("two", ["first wording", "second wording"], 2))
         self.assertEqual(list(ProviderCallLog.objects.order_by("call_id").values_list("prompt_label", flat=True)), ["test.question", "test.question.retry"])
 
-    def test_if_the_retry_does_not_search_either_the_first_answer_is_kept(self) -> None:
+    def test_if_no_wording_searches_the_first_answer_is_kept(self) -> None:
         first = GroundedAnswer(outcome=QueryOutcome.FOUND, text="from memory", model="fake-model")
         handler, _ = self.ask(first, NO_SEARCH)
-        self.assertEqual((handler.answer.text, len(self.provider.prompts)), ("from memory", 2))
+        self.assertEqual((handler.answer.text, len(self.provider.prompts)), ("from memory", 4))
 
-    def test_it_asks_only_once_more_never_in_a_loop(self) -> None:
-        self.ask(NO_SEARCH, NO_SEARCH, NO_SEARCH)
-        self.assertEqual(len(self.provider.prompts), 2)
+    def test_it_asks_at_most_four_times_never_in_an_open_loop(self) -> None:
+        self.ask(NO_SEARCH, NO_SEARCH, NO_SEARCH, NO_SEARCH, NO_SEARCH, NO_SEARCH)
+        self.assertEqual(len(self.provider.prompts), 4)
 
-    def test_without_a_retry_wording_there_is_no_second_call(self) -> None:
+    def test_the_wordings_escalate_and_the_first_that_searches_wins(self) -> None:
+        handler, run = self.ask(NO_SEARCH, NO_SEARCH, searched("three"))
+        self.assertEqual((handler.answer.text, run.queries_used), ("three", 3))
+        self.assertEqual(self.provider.prompts[:2], ["first wording", "second wording"])
+        self.assertEqual(self.provider.prompts[2], "second wording" + SEARCH_NUDGE)  # the question stays first, the instruction comes after
+        self.assertEqual(list(ProviderCallLog.objects.order_by("call_id").values_list("prompt_label", flat=True)),
+                         ["test.question", "test.question.retry", "test.question.nudge"])
+
+    def test_without_a_retry_wording_the_nudged_question_is_tried(self) -> None:
         handler, _ = self.ask(NO_SEARCH, searched("two"), retry=None)
-        self.assertEqual((handler.answer.outcome, len(self.provider.prompts)), (QueryOutcome.NO_MATCH, 1))
+        self.assertEqual((handler.answer.outcome, len(self.provider.prompts)), (QueryOutcome.FOUND, 2))
+        self.assertEqual(self.provider.prompts[1], "first wording" + SEARCH_NUDGE)
 
     def test_a_failure_of_the_first_call_is_not_retried(self) -> None:
         _, run = self.ask(GroundedAnswer(outcome=QueryOutcome.RATE_LIMITED, model="fake-model"), searched("two"))
@@ -231,6 +241,14 @@ class ParseProfileTests(SimpleTestCase):
 
     def parse(self, *lines, slots=None):
         return parse_profile(answer(*lines, pages=self.PAGES), slots or self.SLOTS, OWN_SITE)
+
+    def test_the_sourcing_question_gives_country_codes_a_supplier_type_and_certifications(self) -> None:
+        items = self.parse(("Made in: India, Vietnam", 0), ("Production: Makes its own products in its own factory", 1),
+                           ("Certifications: OEKO-TEX, ISO 9001", 0), ("Made in: Atlantis", 0), slots=SOURCING_QUESTION.slots)
+        self.assertEqual([(item.key, item.value) for item in items],
+                         [("sourcing.sourcing_countries", "IN"), ("sourcing.sourcing_countries", "VN"),
+                          ("sourcing.current_supplier_type", "Makes its own products in its own factory"),
+                          ("sourcing.certifications_compliance_requirements", "OEKO-TEX"), ("sourcing.certifications_compliance_requirements", "ISO 9001")])
 
     def test_a_labelled_line_tied_to_a_cited_page_gives_its_field(self) -> None:
         [item] = self.parse(("Business type: Manufacturer and exporter of home textiles", 1), slots=self.SLOTS[:1])

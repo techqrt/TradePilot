@@ -31,7 +31,7 @@ class ConfigurationsTests(SimpleTestCase):
         self.assertEqual(values.jwt_access_minutes, 30)
         self.assertEqual(values.jwt_refresh_days, 7)
         self.assertEqual(values.identity_confidence_threshold, 95)
-        self.assertEqual(values.max_source_queries_per_run, 40)
+        self.assertEqual(values.max_source_queries_per_run, 80)
         self.assertFalse(values.redis_url)
         self.assertFalse(values.research_auto_on_create)  # automatic research on create is off unless someone switches it on
         self.assertEqual((values.max_grounded_calls_per_run, values.website_fetch_timeout_seconds, values.website_fetch_user_agent), (None, 10, "TradePilotResearch/1.0"))

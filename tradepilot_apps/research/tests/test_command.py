@@ -67,7 +67,7 @@ class ResearchCompanyCommandTests(ResearchTestCase):
     def test_it_researches_one_company_and_prints_what_happened(self) -> None:
         report = self.run_command(self.target.pk)
         for expected in ("Company %d: Park Life Designs" % self.target.pk, "STOPPED_NO_PROGRESS (identity not confirmed (75 of 95))",
-                         "Identity confidence: 75 (needs 95)", "1. IDENTITY: DONE", "Calls used: 1 of 40 (grounded searches 0 of 40)",
+                         "Identity confidence: 75 (needs 95)", "1. IDENTITY: DONE", "Calls used: 1 of 80 (grounded searches 0 of 80)",
                          "Found (3 claims):", "identity.website_domain = https://parklifedesigns.com", "quote:", "Open gaps (",
                          "Cost of each prompt", "identity.home_page", "identity.extra_page", "identity.extract_facts", "TOTAL"):
             self.assertIn(expected, report)

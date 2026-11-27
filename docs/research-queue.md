@@ -9,7 +9,7 @@ Slice R2 (2026-11-02). It adds the queue, the run and step lifecycle, the shared
 1. A person creates a company. The create answers at once and never waits or fails because of research.
 2. After the create has committed, if research is ready (key and model set, a queue configured, at least one research step exists, and an ADMIN enabled the provider), one `ResearchRun` and its `ResearchStep` rows are stored. The first step is made `READY` and sent to the queue `research_interactive`.
 3. A worker takes the message, **claims the step in the database** (a conditional update, `READY` to `RUNNING`, with a lease), runs the agent's handler, and writes the result. Then it makes the next step `READY` and sends it. Steps of one run go one at a time; steps of different companies go side by side.
-4. The run ends when all steps are done, the run used its provider calls (`MAX_SOURCE_QUERIES_PER_RUN`, default 20), two steps in a row added no evidence, a handler asked to stop (for example identity not confirmed), a step failed for good, or a person cancelled it.
+4. The run ends when all steps are done, the run used its provider calls (`MAX_SOURCE_QUERIES_PER_RUN`, default 80), a step failed or a handler stopped it (the old 'two steps in a row added no evidence' rule was removed 2026-11-27; it added no evidence, a handler asked to stop (for example identity not confirmed), a step failed for good, or a person cancelled it.
 
 The database is the source of truth. Redis carries only in-flight messages. If Redis is flushed, restarted or down, nothing is lost: the sweeper (Celery beat, every minute) sends again any step that is `READY` but was never sent or was sent more than 20 minutes ago, returns steps whose worker died to `READY` once the lease runs out (5 minutes), and moves on runs stuck between two steps.
 
@@ -55,7 +55,7 @@ celery -A tradepilot beat   -s /var/lib/tradepilot/celerybeat-schedule     # exa
 | Variable | Default | Meaning |
 |---|---|---|
 | `REDIS_URL` | empty | Broker and shared cache. Empty = local folder queue in `DEBUG`, no research otherwise. |
-| `MAX_SOURCE_QUERIES_PER_RUN` | 20 | Provider calls one run may make. |
+| `MAX_SOURCE_QUERIES_PER_RUN` | 80 | Provider calls one run may make. |
 | `GEMINI_MAX_CALLS_PER_MINUTE` | 30 | Shared ceiling across all workers. |
 | `RESEARCH_MAX_RUNS_PER_USER_PER_DAY` / `RESEARCH_MAX_RUNS_PER_DAY` | 50 / 500 | Daily caps (UTC). |
 | `RESEARCH_STEP_MAX_ATTEMPTS` | 3 | Tries per step before it fails. |

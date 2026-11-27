@@ -268,7 +268,7 @@ class IdentityStepTests(ResearchTestCase):
         self.assertEqual(self.reader.requested, [HOME, ABOUT])  # evil.example does not look like the name: never fetched
         # name in title 30 + domain looks like the name 15 + the model agrees 10 (no country on file to match)
         self.assertEqual(self.company.identity_confidence, 55)
-        self.assertEqual(run.queries_used, 3)  # the search that found nothing, the memory question, the extraction
+        self.assertEqual(run.queries_used, 4)  # the search that found nothing and its nudged repeat, the memory question, the extraction
         self.assertEqual(len(self.claims("identity.website_domain")), 1)
 
     def test_a_remembered_domain_that_does_not_look_like_the_name_is_never_fetched(self) -> None:
@@ -336,7 +336,7 @@ class IdentityStepTests(ResearchTestCase):
         self.replies[:] = [text(json.dumps({"domains": ["parklifedesigns.com"]})), text(reply())]
         run = self.go()
         self.assertEqual(len(self.provider.text_prompts), 2)
-        self.assertEqual((run.grounded_queries_used, run.queries_used), (1, 3))
+        self.assertEqual((run.grounded_queries_used, run.queries_used), (2, 4))  # the search and its nudged repeat, the memory question, the extraction
         self.assertEqual(len(self.claims("identity.website_domain")), 1)
 
     def test_with_no_grounded_searches_left_the_model_memory_is_used(self) -> None:

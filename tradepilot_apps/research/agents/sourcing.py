@@ -4,7 +4,22 @@ say stays a gap (trade records need a licensed provider and are not read here)."
 from tradepilot_apps.common.countries import country_code
 from tradepilot_apps.common.models import AgentType
 from tradepilot_apps.research.agents.extraction import FieldSpec, SiteExtractionHandler
+from tradepilot_apps.research.agents.search_profile import ProfileQuestion, Slot, find_profile
 from tradepilot_apps.research.services.handlers import register
+
+
+SOURCING_QUESTION = ProfileQuestion(
+    label="sourcing.find_profile",
+    prompt=lambda facts: (
+        f"Where and how does {facts.as_subject()} make its products? Answer as a bulleted list; start each bullet with `Made in:` (the "
+        "country or countries where it manufactures or sources its products), `Production:` (whether it makes its own products, uses "
+        "contract manufacturers or imports them, at most 10 words) or `Certifications:` (certifications or standards it holds, such as "
+        "ISO 9001 or OEKO-TEX, separated by commas)."
+    ),
+    slots=(Slot("made in", "sourcing.sourcing_countries", max_words=4, many=True, transform=lambda name: country_code(name)),
+           Slot("production", "sourcing.current_supplier_type", max_words=10),
+           Slot("certifications", "sourcing.certifications_compliance_requirements", max_words=5, many=True)),
+)
 
 
 class SourcingHandler(SiteExtractionHandler):
@@ -23,6 +38,9 @@ class SourcingHandler(SiteExtractionHandler):
                   "OEKO-TEX, FDA, BPA free), as short names (at most 10)", kind="list",
                   cues=("certif", "iso", "oeko", "fda", "compliant", "complies", "approved", "tested", "standard", "bpa")),
     )
+
+    def from_links(self, context, company, domain, pages, definitions, writer) -> None:
+        find_profile(context, company, writer, SOURCING_QUESTION, domain)  # what the site did not say, from a cited search
 
 
 def register_sourcing() -> None:

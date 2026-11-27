@@ -36,6 +36,9 @@ class StepResult:
     stop_reason: str | None = None  # set to end the whole run after this step (for example 'identity not confirmed')
 
 
+SEARCH_NUDGE = " Look this up with a web search before answering; do not answer from memory."
+
+
 class StepContext:
     """What a handler gets: the run's company and the only ways to reach outside: `ask` (a grounded Google search, paid),
     `generate` (a plain model call, tokens only) and `read_page` (a page of a website). Each applies the shared limiter and
@@ -53,17 +56,29 @@ class StepContext:
         company data). Raises `GroundedBudgetExhausted` when the run's searches are used.
 
         The model decides by itself whether to search, and on a small brand it often answers from memory without searching (measured
-        2026-11-24: the long wording searched 2 times in 6, a short plain question 6 in 6). When no search ran and `retry_prompt` is
-        given, the question is asked ONCE more with that wording (label `<label>.retry`). The retry never fails the step: if it cannot
-        run (budget, limiter, provider trouble) or does not search either, the first answer is returned."""
+        2026-11-24: the long wording searched 2 times in 6, a short plain question 6 in 6). When no search ran, the question is asked again with up
+        to three other wordings (`<label>.retry` when `retry_prompt` is given, `.nudge`, `.nudge2`) until one searches. A later attempt never
+        fails the step: if it cannot run (budget, limiter, provider trouble) or none searches, the first answer is returned."""
         answer = self._ask_once(prompt, label, research_question, fields_asked)
-        if retry_prompt is None or answer.search_queries:  # (a failed first call has already raised in `_finish`)
+        if answer.search_queries:  # (a failed first call has already raised in `_finish`)
             return answer
-        try:
-            second = self._ask_once(retry_prompt, f"{label}.retry"[:60], research_question, fields_asked)
-        except (GroundedBudgetExhausted, BudgetExhausted, RetryLater, ProviderFailed):
-            return answer
-        return second if second.search_queries else answer
+        # Escalation (owner, 2026-11-27: research must use search, not the model's memory). Each later wording keeps the question
+        # first (the shape that searched in the 2026-11-24 measurements) and only differs in how the question is put; an attempt that
+        # did not search costs about $0.0001, so trying again is cheap. The first wording that makes the model search wins.
+        wordings = []
+        if retry_prompt is not None:
+            wordings.append((retry_prompt, f"{label}.retry"))
+        wordings.append(((retry_prompt or prompt) + SEARCH_NUDGE, f"{label}.nudge"))
+        if retry_prompt is not None:
+            wordings.append((prompt + SEARCH_NUDGE, f"{label}.nudge2"))
+        for wording, name in wordings:
+            try:
+                later = self._ask_once(wording, name[:60], research_question, fields_asked)
+            except (GroundedBudgetExhausted, BudgetExhausted, RetryLater, ProviderFailed):
+                return answer  # a later attempt never fails the step
+            if later.search_queries:
+                return later
+        return answer
 
     def _ask_once(self, prompt: str, label: str, research_question, fields_asked: int) -> GroundedAnswer:
         self._admit(grounded=True)

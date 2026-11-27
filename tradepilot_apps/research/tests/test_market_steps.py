@@ -307,6 +307,18 @@ class ProductAndSourcingStepTests(MarketTestCase):
         self.assertEqual(self.claims("sourcing.sourcing_countries"), [])
         self.assertEqual(self.gaps("sourcing.sourcing_countries").get().description, "The pages read did not say.")
 
+    def test_what_the_site_does_not_say_about_sourcing_comes_from_a_cited_search(self) -> None:
+        self.reader.pages[HOME] = site_home()  # no sourcing sentences
+        self.replies["sourcing"] = json.dumps({})
+        sourcing = answer(("Made in: India", 0), ("Production: Makes its own products in its own factory", 0), ("Certifications: OEKO-TEX", 0))
+        self.provider._respond = lambda prompt: sourcing if "make its products" in prompt else self.searched
+        self.full_run()
+        self.assertEqual([c.value for c in self.claims("sourcing.sourcing_countries")], [["IN"]])
+        self.assertEqual(self.claims("sourcing.current_supplier_type")[0].value, "Makes its own products in its own factory")
+        self.assertEqual([c.value for c in self.claims("sourcing.certifications_compliance_requirements")], [["OEKO-TEX"]])
+        self.assertTrue(ProviderCallLog.objects.filter(prompt_label="sourcing.find_profile").exists())
+        self.assertFalse(self.gaps("sourcing.sourcing_countries").exists())
+
     def test_the_prompts_are_labelled_for_the_cost_report(self) -> None:
         self.full_run()
         labels = list(ProviderCallLog.objects.exclude(prompt_label="").exclude(kind="FETCH").order_by("call_id").values_list("prompt_label", flat=True))
