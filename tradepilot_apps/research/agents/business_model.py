@@ -20,6 +20,29 @@ MODEL_QUESTION = ProfileQuestion(
 )
 
 
+BRAND_QUESTION = ProfileQuestion(
+    label="business_model.find_brand",
+    prompt=lambda facts: (
+        f"How does {facts.as_subject()} position its brand? Answer as a bulleted list; start each bullet with `Customers:` (who it sells to), "
+        "`Price:` (budget, mid-range, premium or luxury), `Positioning:` (what sets its products apart, one short sentence) or "
+        "`Sustainability:` (its environmental or ethical claims, one short sentence)."
+    ),
+    slots=(Slot("customers", "brand.target_customer_segment", max_words=15), Slot("price", "brand.price_positioning", max_words=8),
+           Slot("positioning", "brand.product_positioning", max_words=25), Slot("sustainability", "brand.sustainability_positioning", max_words=25)),
+)
+
+CHANNELS_QUESTION = ProfileQuestion(
+    label="business_model.find_channels",
+    prompt=lambda facts: (
+        f"Where does {facts.as_subject()} sell and which countries does it ship to? Answer as a bulleted list; start each bullet with "
+        "`E-commerce:` (whether it sells online, one short sentence), `Sales channel:` (one channel per bullet: own website, retail stores, "
+        "wholesale, marketplaces) or `Ships to:` (one country per bullet)."
+    ),
+    slots=(Slot("e-commerce", "channels.e_commerce_presence", max_words=15),
+           Slot("sales channel", "channels.major_sales_channels", max_words=5, many=True), Slot("ships to", "geo.countries_served", max_words=4, many=True)),
+)
+
+
 class BusinessModelHandler(SiteExtractionHandler):
     agent_type = AgentType.BUSINESS_MODEL
     label_prefix = "business_model"
@@ -38,6 +61,8 @@ class BusinessModelHandler(SiteExtractionHandler):
 
     def from_links(self, context, company, domain, pages, definitions, writer) -> None:
         find_profile(context, company, writer, MODEL_QUESTION, domain)  # what the site did not say, from a cited search
+        find_profile(context, company, writer, BRAND_QUESTION, domain)
+        find_profile(context, company, writer, CHANNELS_QUESTION, domain)
 
 
 def register_business_model() -> None:

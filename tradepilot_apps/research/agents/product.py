@@ -33,6 +33,17 @@ PRODUCT_QUESTION = ProfileQuestion(
 )
 
 
+MORE_PRODUCT_QUESTION = ProfileQuestion(
+    label="product.find_more",
+    prompt=lambda facts: (
+        f"Besides its main product, what else does {facts.as_subject()} sell, and is its business seasonal? Answer as a bulleted list; "
+        "start each bullet with `Also sells:` (one other product category per bullet) or `Seasonality:` (when its sales peak, one short sentence)."
+    ),
+    slots=(Slot("also sells", "product.secondary_product_categories", max_words=5, many=True, transform=lambda value: product_category(value)),
+           Slot("seasonality", "product.seasonality", max_words=20)),
+)
+
+
 class ProductHandler(SiteExtractionHandler):
     agent_type = AgentType.PRODUCT
     label_prefix = "product"
@@ -46,6 +57,7 @@ class ProductHandler(SiteExtractionHandler):
 
     def from_links(self, context, company, domain, pages, definitions, writer) -> None:
         find_profile(context, company, writer, PRODUCT_QUESTION, domain)  # what the site did not say, from a cited search
+        find_profile(context, company, writer, MORE_PRODUCT_QUESTION, domain)
 
 
 def register_product() -> None:

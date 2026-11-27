@@ -16,6 +16,7 @@ from tradepilot_apps.dictionary.models import FieldDefinition
 from tradepilot_apps.events.models import BusinessEvent, EventType
 from tradepilot_apps.research.agents.common import ClaimWriter, known_domain, open_gap
 from tradepilot_apps.research.agents.identity import spaceless
+from tradepilot_apps.research.agents.search_profile import ProfileQuestion, Slot, find_profile
 from tradepilot_apps.research.models import GapReason
 from tradepilot_apps.research.providers.base import Citation, GroundedAnswer
 from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts, public_facts
@@ -105,6 +106,29 @@ def parse_news(answer: GroundedAnswer, company_name: str, today: date | None = N
     return found[:MAX_EVENTS]
 
 
+def _number(value: str) -> str | None:
+    """The first whole number in the text, as digits (a minimum order of '1,000 units' becomes '1000')."""
+    match = re.search(r"\d[\d,]*", value)
+    return match.group().replace(",", "") if match else None
+
+
+BUYING_QUESTION = ProfileQuestion(
+    label="news.find_buying_signals",
+    prompt=lambda facts: (
+        f"What public information shows when and why {facts.as_subject()} might buy products or change suppliers? Search for recent "
+        "announcements, its wholesale or trade terms and statements about its challenges. Answer as a bulleted list; start each bullet with "
+        "`Buying trigger:` (a recent event that could lead to buying, one short sentence), `Timing:` (a launch date or season it is "
+        "preparing for), `Challenge:` (a business problem it has said it faces), `Minimum order:` (its wholesale minimum order quantity, as a "
+        "number), `Order size:` (a typical order size or value), `Private label:` (whether it sells private label products) or `OEM:` "
+        "(whether it uses contract manufacturers). Leave a bullet out when nothing is public."
+    ),
+    slots=(Slot("buying trigger", "events.buying_trigger", max_words=30), Slot("timing", "opportunity.urgency_buying_timing", max_words=25),
+           Slot("challenge", "opportunity.key_customer_pain_point", max_words=30), Slot("minimum order", "opportunity.expected_moq", max_words=6, transform=_number),
+           Slot("order size", "opportunity.estimated_order_size", max_words=15), Slot("private label", "opportunity.private_label_opportunity", max_words=25),
+           Slot("oem", "opportunity.oem_opportunity", max_words=25)),
+)
+
+
 class NewsEventsHandler(StepHandler):
     """One grounded search for events. `TradeFairHandler` is the same step with other words, fields and prompt."""
 
@@ -116,6 +140,7 @@ class NewsEventsHandler(StepHandler):
     judgement_fields = (F_TRIGGER, F_TRIGGER_EVIDENCE)  # always left to a person
     require_year = False
     refusals: tuple[str, ...] = ()
+    extra_questions: tuple[ProfileQuestion, ...] = (BUYING_QUESTION,)  # keyword searches for buying signals (not for the trade fair step)
 
     @staticmethod
     def prompt(facts: PublicCompanyFacts) -> str:
@@ -152,10 +177,14 @@ class NewsEventsHandler(StepHandler):
             event = BusinessEvent.objects.create(company=company, event_type=item.event_type, title=item.title, event_date=item.event_date)
             event.evidence_claims.add(claim)
             created += 1
+        for question in self.extra_questions:
+            find_profile(context, company, writer, question, known_domain(company))
         for key in self.event_fields:
             if key not in writer.keys_stored:
                 open_gap(company, definitions[key], GapReason.UNKNOWN, why, context.run)
         for key in self.judgement_fields:
+            if key in writer.keys_stored:
+                continue
             open_gap(company, definitions[key], GapReason.NEEDS_VERIFICATION,
                      "Whether an event is a buying trigger is a judgement for a person; the events found are listed, not scored.", context.run)
         logger.info("News step done: company_id=%s items=%s events_created=%s", company.pk, len(items), created)

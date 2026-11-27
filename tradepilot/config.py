@@ -65,6 +65,7 @@ class Configurations:
     max_source_queries_per_run: int
     max_grounded_calls_per_run: int | None  # None = no separate limit: only the total call budget applies (owner, 2026-11-24)
     research_auto_on_create: bool
+    research_auto_continue_unconfirmed: bool
     resolve_grounding_links: bool  # read the real address behind Google's citation links (owner decision, 2026-11-24)
     website_fetch_timeout_seconds: int
     website_fetch_max_bytes: int
@@ -113,6 +114,7 @@ class Configurations:
             max_source_queries_per_run=loader.integer("MAX_SOURCE_QUERIES_PER_RUN", default=80, minimum=1, maximum=500),
             max_grounded_calls_per_run=loader.optional_integer("MAX_GROUNDED_CALLS_PER_RUN", minimum=0),
             research_auto_on_create=loader.boolean("RESEARCH_AUTO_ON_CREATE", default=False),
+            research_auto_continue_unconfirmed=loader.boolean("RESEARCH_AUTO_CONTINUE_UNCONFIRMED", default=False),
             resolve_grounding_links=loader.boolean("RESOLVE_GROUNDING_LINKS", default=True),
             website_fetch_timeout_seconds=loader.integer("WEBSITE_FETCH_TIMEOUT_SECONDS", default=10, minimum=2, maximum=60),
             website_fetch_max_bytes=loader.integer("WEBSITE_FETCH_MAX_BYTES", default=1_000_000, minimum=10_000, maximum=10_000_000),

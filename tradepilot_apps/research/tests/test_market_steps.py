@@ -322,6 +322,7 @@ class ProductAndSourcingStepTests(MarketTestCase):
     def test_the_prompts_are_labelled_for_the_cost_report(self) -> None:
         self.full_run()
         labels = list(ProviderCallLog.objects.exclude(prompt_label="").exclude(kind="FETCH").order_by("call_id").values_list("prompt_label", flat=True))
+        labels = [label for label in labels if label.split(".")[1].startswith(("extract", "find_retailers"))]  # the cited-search questions are listed apart
         self.assertEqual(labels, ["identity.extract_facts", "company.extract_facts", "business_model.extract_facts", "product.extract_facts",
                                   "retail.find_retailers", "sourcing.extract_facts"])
 
@@ -334,7 +335,8 @@ class RetailChannelStepTests(MarketTestCase):
         self.assertEqual((chewy.source.url, chewy.source.provider, chewy.source.publisher, chewy.supporting_evidence), (CHEWY, "LLM_WEB_SEARCH", "chewy.com", "Chewy: online"))
         self.assertEqual((chewy.verification_status, chewy.is_ai_generated, chewy.extracted_by), ("UNVERIFIED", True, "gemini:fake-model"))
         self.assertEqual(sorted(c.value[0] for c in self.claims("channels.key_retail_customers")), ["Chewy", "Walmart"])
-        self.assertEqual((run.status, run.grounded_queries_used), (RunStatus.STOPPED_THRESHOLDS_MET, 1))
+        self.assertEqual(run.status, RunStatus.STOPPED_THRESHOLDS_MET)
+        self.assertGreaterEqual(run.grounded_queries_used, 1)  # the retail search, and the profile questions the site left open
 
     def test_a_marketplace_goes_to_its_own_field_and_a_b2b_marketplace_is_a_directory(self) -> None:
         self.full_run()
@@ -378,7 +380,8 @@ class RetailChannelStepTests(MarketTestCase):
         self.assertEqual(run.grounded_queries_used, 0)
 
     def test_a_failed_search_is_a_retry_not_an_empty_result(self) -> None:
-        self.provider._respond = lambda prompt: GroundedAnswer(outcome=QueryOutcome.RATE_LIMITED, status_code=429)
+        self.provider._respond = lambda prompt: (GroundedAnswer(outcome=QueryOutcome.RATE_LIMITED, status_code=429)
+                                                 if "sell the products" in prompt else self.searched)
         run = self.full_run()
         step = run.steps.get(agent_type="RETAIL_CHANNEL")
         self.assertEqual((step.status, step.attempts), ("READY", 1))

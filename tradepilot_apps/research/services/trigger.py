@@ -11,6 +11,8 @@ from tradepilot_apps.research.services.runs import ResearchRuns
 
 logger = logging.getLogger(__name__)
 
+AUTO_CONTINUE_REASON = "Automatic run on create: identity is confirmed by a person later; evidence stays UNVERIFIED"
+
 
 def not_ready_reason(automatic: bool = True) -> str | None:
     """Why research cannot start right now, or None when it can. Checked on every company create, so it is cheap.
@@ -45,6 +47,7 @@ class ResearchTrigger:
     @staticmethod
     def _start(company_id: int, user_id: int) -> None:
         try:
-            ResearchRuns.start(company_id, user_id)
+            reason = AUTO_CONTINUE_REASON if configurations.research_auto_continue_unconfirmed else None
+            ResearchRuns.start(company_id, user_id, identity_override_reason=reason)
         except Exception:  # noqa: BLE001
             logger.exception("Could not start research for company_id=%s", company_id)

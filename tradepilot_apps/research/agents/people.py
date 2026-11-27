@@ -25,6 +25,7 @@ from tradepilot_apps.research.agents.common import (
     ClaimWriter, FetchedPage, _words, checked_quote, known_domain, open_gap, parse_json, read_site, supported_by_quote,
 )
 from tradepilot_apps.research.agents.identity import name_core, spaceless
+from tradepilot_apps.research.agents.search_profile import ProfileQuestion, Slot, find_profile
 from tradepilot_apps.research.agents.staff_lists import (
     F_STAFF, STAFF_OUTPUT_TOKENS, build_staff_prompt, find_documents, parse_staff, staff_value,
 )
@@ -134,6 +135,68 @@ def parse_people(text: str, pages: list[FetchedPage], company_name: str = "") ->
     return sorted(found, key=lambda person: person.rank)[:MAX_PEOPLE]
 
 
+EMAIL = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+$")
+
+
+def _email(value: str) -> str | None:
+    value = value.strip().lower()
+    return value if EMAIL.match(value) else None
+
+
+def _phone(value: str) -> str | None:
+    digits = re.sub(r"\D", "", value)
+    return value if 7 <= len(digits) <= 15 and re.fullmatch(r"[+\d\s().\-x]+", value) else None
+
+
+def _person(value: str) -> str | None:
+    return value if looks_like_person_name(value) else None
+
+
+CONTACT_QUESTION = ProfileQuestion(
+    label="people.find_contact",
+    prompt=lambda facts: (
+        f"What are the public contact email addresses and phone numbers of {facts.as_subject()}? Answer as a bulleted list; start each bullet "
+        "with `Email:` (a general contact address), `Sales email:`, `Support email:`, `Phone:` (its main phone number), `Sales phone:`, "
+        "`Support phone:` or `Contact person:` (the full name of a named public contact). Leave out what is not public."
+    ),
+    slots=(Slot("email", "people.email_1", max_words=2, transform=_email), Slot("sales email", "people.email_2", max_words=2, transform=_email),
+           Slot("support email", "people.email_3", max_words=2, transform=_email), Slot("phone", "people.phone_1", max_words=6, transform=_phone),
+           Slot("sales phone", "people.phone_2", max_words=6, transform=_phone), Slot("support phone", "people.phone_3", max_words=6, transform=_phone),
+           Slot("contact person", "people.contact_person", max_words=5, transform=_person)),
+)
+
+F_EXEC_LINKEDIN = "people.executive_linkedin"
+
+ORG_QUESTION = ProfileQuestion(
+    label="people.find_organisation",
+    prompt=lambda facts: (
+        f"Who is the finance chief of {facts.as_subject()}, who approves its supplier or vendor contracts, and how large is its procurement "
+        "or sourcing team? Answer as a bulleted list; start each bullet with `Finance:` (the chief financial officer's full name), "
+        "`Approver:` (the full name of the person who approves supplier contracts) or `Procurement team:` (the number of people). Leave a "
+        "bullet out when nothing is public."
+    ),
+    slots=(Slot("finance", "people.economic_buyer", max_words=5, transform=_person), Slot("approver", "people.final_approver", max_words=5, transform=_person),
+           Slot("procurement team", "people.procurement_team_size", max_words=6, transform=lambda value: (m.group().replace(",", "") if (m := re.search(r"\d[\d,]*", value)) else None))),
+)
+
+TEAM_QUESTION = ProfileQuestion(
+    label="people.find_team",
+    prompt=lambda facts: (
+        f"Who leads {facts.as_subject()}, and who is responsible for buying, sourcing, merchandising and quality there? Answer as a bulleted "
+        "list; start each bullet with `Executive:` (the founder or chief executive's full name), `Executive title:`, `Executive LinkedIn:` "
+        "(the address of their LinkedIn profile), `Buyer:` (the head of buying, purchasing or sourcing, full name), `Buyer title:`, "
+        "`Procurement:` (the procurement or supply chain lead, full name), `Category buyer:` (a merchandising or category buyer, full name) "
+        "or `Quality:` (the head of product quality or technical, full name). Leave a bullet out when no named person is public."
+    ),
+    slots=(Slot("executive", F_EXEC, max_words=5, transform=_person), Slot("executive title", F_EXEC_ROLE, max_words=8),
+           Slot("executive linkedin", F_EXEC_LINKEDIN, url=True, hosts=("linkedin.com",), path_part="/in/"),
+           Slot("buyer", F_BUYER, max_words=5, transform=_person), Slot("buyer title", F_BUYER_ROLE, max_words=8),
+           Slot("procurement", "people.procurement_buyer", max_words=5, transform=_person),
+           Slot("category buyer", "people.category_buyer", max_words=5, transform=_person),
+           Slot("quality", "people.technical_quality_influencer", max_words=5, transform=_person)),
+)
+
+
 class PeopleHandler(StepHandler):
     agent_type = AgentType.PEOPLE
 
@@ -161,6 +224,9 @@ class PeopleHandler(StepHandler):
         self._write_staff(writer, definitions, staff, claims)
         self._write_contact_fields(writer, definitions, everyone)
         suggested = self._suggest(context, company, everyone, claims)
+        find_profile(context, company, writer, TEAM_QUESTION, domain)  # keywords 'team', 'CEO', 'purchasing': a named person, cited
+        find_profile(context, company, writer, ORG_QUESTION, domain)
+        find_profile(context, company, writer, CONTACT_QUESTION, domain)  # keywords 'email', 'phone'
         self._gaps(company, definitions, writer, bool(domain), bool(pages), bool(people), context.run, staff_why)
         logger.info("People step done: company_id=%s people=%s staff=%s held_back=%s suggestions=%s", company.pk, len(people), len(staff),
                     held_back + held_staff, suggested)

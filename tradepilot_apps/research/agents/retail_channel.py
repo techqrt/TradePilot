@@ -12,6 +12,7 @@ from tradepilot_apps.companies.models import Company
 from tradepilot_apps.dictionary.models import FieldDefinition
 from tradepilot_apps.research.agents.common import ClaimWriter, known_domain, open_gap
 from tradepilot_apps.research.agents.identity import spaceless
+from tradepilot_apps.research.agents.search_profile import ProfileQuestion, Slot, find_profile
 from tradepilot_apps.research.models import GapReason
 from tradepilot_apps.research.providers.base import Citation, GroundedAnswer
 from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts, public_facts
@@ -87,6 +88,22 @@ def parse_sellers(answer: GroundedAnswer, own_domain: str) -> list[Seller]:
     return found[:MAX_SELLERS]
 
 
+def _count(value: str) -> str | None:
+    match = re.search(r"\d[\d,]*", value)
+    return match.group().replace(",", "") if match else None
+
+
+STORE_QUESTION = ProfileQuestion(
+    label="retail.find_stores",
+    prompt=lambda facts: (
+        f"Does {facts.as_subject()} have its own physical stores, and how many? Search for its store locator or store list. Answer as a "
+        "bulleted list; start each bullet with `Stores:` (the number of its own stores, as a number) or `Store presence:` (where its stores "
+        "are, one short sentence). Leave a bullet out when it has no public store information."
+    ),
+    slots=(Slot("stores", FIELD_STORE_COUNT, max_words=6, transform=_count), Slot("store presence", FIELD_STORES, max_words=20)),
+)
+
+
 class RetailChannelHandler(StepHandler):
     agent_type = AgentType.RETAIL_CHANNEL
 
@@ -112,8 +129,11 @@ class RetailChannelHandler(StepHandler):
         for key in (FIELD_RETAILERS, FIELD_MARKETPLACES):
             if key not in writer.keys_stored:
                 open_gap(company, definitions[key], GapReason.UNKNOWN, why, context.run)
-        # A listing on a retailer's website is not proof of a physical store. These stay open until store-level evidence exists.
+        find_profile(context, company, writer, STORE_QUESTION, known_domain(company))  # keywords 'stores', 'store locator'
+        # A listing on a retailer's website is not proof of a physical store: a claim here stays UNVERIFIED, and without one the gap stays open.
         for key in (FIELD_STORES, FIELD_STORE_COUNT):
+            if key in writer.keys_stored:
+                continue
             open_gap(company, definitions[key], GapReason.NEEDS_VERIFICATION,
                      "Online listings do not prove physical stores; this needs store-level evidence (a store locator or a store visit).",
                      context.run)

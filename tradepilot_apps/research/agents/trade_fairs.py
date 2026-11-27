@@ -39,6 +39,7 @@ class TradeFairHandler(NewsEventsHandler):
     field_of = {EventType.TRADE_FAIR: F_TRADE_FAIRS}
     event_fields = (F_TRADE_FAIRS,)
     judgement_fields = ()
+    extra_questions = ()
     require_year = True  # a fair line says which year; a statement that the company stays away does not
     refusals = REFUSALS
 

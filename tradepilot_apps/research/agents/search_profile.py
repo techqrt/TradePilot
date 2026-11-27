@@ -32,6 +32,8 @@ class Slot:
     max_words: int = 12
     many: bool = False  # several bullets (or a comma list) with this label, one claim each
     url: bool = False  # the value is an address on the company's own site
+    hosts: tuple[str, ...] = ()  # with `url`: an address on one of these sites instead (for example a LinkedIn page)
+    path_part: str = ""  # with `hosts`: the path must contain this (for example '/company/')
     transform: Callable[[str], str | None] | None = None  # applied last; None drops the item
 
 
@@ -58,6 +60,12 @@ def _value(slot: Slot, text: str, own_domain: str) -> str | None:
     value = _clean(text)
     if not value or value.casefold() in NOT_ANSWERS or len(value.split()) > slot.max_words or len(value) > 250:
         return None
+    if slot.url and slot.hosts:
+        parts = urlsplit(value if "://" in value else f"https://{value}")
+        host = normalize_domain(parts.hostname or "")
+        if " " in value or parts.scheme not in ("http", "https") or not any(host == h or host.endswith("." + h) for h in slot.hosts) or slot.path_part not in parts.path:
+            return None
+        return f"https://{host}{parts.path}".rstrip("/")
     if slot.url:
         parts = urlsplit(value if "://" in value else f"https://{value}")
         host = normalize_domain(parts.hostname or "")

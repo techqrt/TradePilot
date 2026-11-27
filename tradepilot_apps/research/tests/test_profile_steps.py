@@ -275,7 +275,7 @@ class RunWithOverrideTests(ProfileStepsTestCase):
         self.assertEqual([(s.agent_type, s.status, s.attempts) for s in run.steps.all()],
                          [("IDENTITY", "DONE", 1), ("COMPANY", "DONE", 1), ("BUSINESS_MODEL", "DONE", 1)])
         self.assertEqual(run.identity_override_reason, "Testing the profile steps")
-        self.assertEqual(run.grounded_queries_used, 0)  # a domain was given: no search
+        self.assertFalse(ProviderCallLog.objects.filter(prompt_label__startswith="identity.find_domain").exists())  # a domain was given: no search for it
 
     def test_the_site_is_visited_once_per_run_whatever_the_number_of_steps(self) -> None:
         self.go(identity_override_reason="Testing")
@@ -295,6 +295,7 @@ class RunWithOverrideTests(ProfileStepsTestCase):
     def test_every_prompt_of_the_run_is_labelled_for_the_cost_report(self) -> None:
         self.go(identity_override_reason="Testing")
         labels = list(ProviderCallLog.objects.exclude(prompt_label="").order_by("call_id").values_list("prompt_label", flat=True))
+        labels = [label for label in labels if label.split(".")[1].startswith("extract")]  # the cited-search questions are listed apart
         self.assertEqual(labels, ["identity.extract_facts", "company.extract_facts", "business_model.extract_facts"])
 
 
@@ -412,7 +413,7 @@ class SiteUnknownTests(ProfileStepsTestCase):
         run = self.go(identity_override_reason="Testing")
         self.assertEqual(self.claims("identity.website_domain")[0].value, "https://parklifedesigns.com")
         self.assertEqual(self.claims("company.city")[0].value, "Austin")  # the next steps used the domain the identity step found
-        self.assertEqual(run.grounded_queries_used, 1)
+        self.assertEqual(ProviderCallLog.objects.filter(prompt_label="identity.find_domain_search").count(), 1)
 
     def test_a_site_that_cannot_be_read_gives_gaps_that_say_so(self) -> None:
         self.reader.pages = {}

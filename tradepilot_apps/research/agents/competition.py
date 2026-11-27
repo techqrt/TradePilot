@@ -12,6 +12,7 @@ from tradepilot_apps.companies.models import Company
 from tradepilot_apps.dictionary.models import FieldDefinition
 from tradepilot_apps.research.agents.common import ClaimWriter, known_domain, open_gap
 from tradepilot_apps.research.agents.identity import spaceless
+from tradepilot_apps.research.agents.search_profile import ProfileQuestion, Slot, find_profile
 from tradepilot_apps.research.models import GapReason
 from tradepilot_apps.research.providers.base import Citation, GroundedAnswer
 from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts, public_facts
@@ -63,6 +64,16 @@ def parse_competitors(answer: GroundedAnswer, company_name: str, own_domain: str
     return found[:MAX_COMPETITORS]
 
 
+SITUATION_QUESTION = ProfileQuestion(
+    label="competition.find_situation",
+    prompt=lambda facts: (
+        f"How does {facts.as_subject()} compare with its competitors? Answer with one bullet that starts with `Competitive position:` "
+        "followed by one or two short sentences on its market position, strengths and weaknesses against its competitors."
+    ),
+    slots=(Slot("competitive position", F_SITUATION, max_words=45),),
+)
+
+
 class CompetitionHandler(StepHandler):
     agent_type = AgentType.COMPETITION
 
@@ -86,8 +97,10 @@ class CompetitionHandler(StepHandler):
                                        SourceType.NEWS_PRESS)
         if F_COMPETITORS not in writer.keys_stored:
             open_gap(company, definitions[F_COMPETITORS], GapReason.UNKNOWN, why, context.run)
-        open_gap(company, definitions[F_SITUATION], GapReason.NEEDS_VERIFICATION,
-                 "The competitive situation is a judgement for a person; the competitor brands found are listed as evidence only.", context.run)
+        find_profile(context, company, writer, SITUATION_QUESTION, known_domain(company))  # keywords 'competitors', 'market position'
+        if F_SITUATION not in writer.keys_stored:
+            open_gap(company, definitions[F_SITUATION], GapReason.NEEDS_VERIFICATION,
+                     "No cited page described the competitive situation; the competitor brands found are listed as evidence only.", context.run)
         logger.info("Competition step done: company_id=%s competitors=%s", company.pk, len(found))
         return StepResult(added_evidence=writer.stored > 0)
 

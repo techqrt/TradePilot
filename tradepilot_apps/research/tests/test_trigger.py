@@ -59,6 +59,17 @@ class ResearchOnCreateTests(CompaniesApiTestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual((ResearchRun.objects.count(), self.queue.sent), (0, []))
 
+    def test_an_automatic_run_carries_the_continue_reason_only_when_the_switch_is_on(self) -> None:
+        off = replace(trigger_module.configurations, research_auto_continue_unconfirmed=False)
+        with mock.patch.object(trigger_module, "configurations", off):
+            plain = self.create("Plain Co")
+        self.assertIsNone(ResearchRun.objects.get(company_id=plain.json()["data"]["companyId"]).identity_override_reason)
+        on = replace(trigger_module.configurations, research_auto_continue_unconfirmed=True)
+        with mock.patch.object(trigger_module, "configurations", on):
+            response = self.create("Go On Co")
+        run = ResearchRun.objects.get(company_id=response.json()["data"]["companyId"])
+        self.assertEqual(run.identity_override_reason, trigger_module.AUTO_CONTINUE_REASON)
+
     def test_creating_a_company_starts_a_run_after_the_commit(self) -> None:
         response = self.create()
         self.assertEqual(response.status_code, 201, response.content)

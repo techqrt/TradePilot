@@ -22,6 +22,18 @@ SOURCING_QUESTION = ProfileQuestion(
 )
 
 
+SIGNAL_QUESTION = ProfileQuestion(
+    label="sourcing.find_signals",
+    prompt=lambda facts: (
+        f"Has {facts.as_subject()} recently changed or announced anything about its suppliers, factories or sourcing? Answer as a bulleted "
+        "list; start each bullet with `Sourcing news:` (a recent announcement about suppliers, factories or sourcing countries, one short "
+        "sentence) or `Supplier change:` (a change of supplier or a search for new suppliers, one short sentence). Leave a bullet out when "
+        "nothing is public."
+    ),
+    slots=(Slot("sourcing news", "trade.recent_sourcing_signals", max_words=30), Slot("supplier change", "sourcing.supplier_switching_signal", max_words=30)),
+)
+
+
 class SourcingHandler(SiteExtractionHandler):
     agent_type = AgentType.SOURCING
     label_prefix = "sourcing"
@@ -41,6 +53,7 @@ class SourcingHandler(SiteExtractionHandler):
 
     def from_links(self, context, company, domain, pages, definitions, writer) -> None:
         find_profile(context, company, writer, SOURCING_QUESTION, domain)  # what the site did not say, from a cited search
+        find_profile(context, company, writer, SIGNAL_QUESTION, domain)  # keywords 'suppliers', 'factories', 'sourcing'
 
 
 def register_sourcing() -> None:

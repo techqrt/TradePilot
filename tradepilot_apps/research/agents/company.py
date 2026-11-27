@@ -24,6 +24,25 @@ COMPANY_QUESTION = ProfileQuestion(
 )
 
 
+FACTS_QUESTION = ProfileQuestion(
+    label="company.find_facts",
+    prompt=lambda facts: (
+        f"How big is {facts.as_subject()}? Search for its number of employees, annual revenue and whether it is still operating. Answer as a "
+        "bulleted list; start each bullet with `Employees:` (a number or range), `Revenue:` (an amount with its year, if known) or `Status:` "
+        "(active, public, private, acquired or closed)."
+    ),
+    slots=(Slot("employees", "company.estimated_company_size", max_words=6), Slot("revenue", "company.estimated_annual_revenue", max_words=10),
+           Slot("status", "company.status", max_words=4)),
+)
+
+
+LINKEDIN_QUESTION = ProfileQuestion(
+    label="company.find_linkedin",
+    prompt=lambda facts: f"What is the LinkedIn company page address of {facts.as_subject()}? Answer with one bullet that starts with `LinkedIn:` followed by the address.",
+    slots=(Slot("linkedin", FIELD_LINKEDIN, url=True, hosts=("linkedin.com",), path_part="/company/"),),
+)
+
+
 class CompanyHandler(SiteExtractionHandler):
     agent_type = AgentType.COMPANY
     label_prefix = "company"
@@ -50,6 +69,8 @@ class CompanyHandler(SiteExtractionHandler):
         # What the company's own pages did not say (head office city, state, address, country, LinkedIn): one cited search.
         find_headquarters(context, company, writer, domain)
         find_profile(context, company, writer, COMPANY_QUESTION, domain)  # business type and online store, when the site did not say
+        find_profile(context, company, writer, LINKEDIN_QUESTION, domain)  # keyword 'LinkedIn'
+        find_profile(context, company, writer, FACTS_QUESTION, domain)  # size, revenue, status: keywords 'employees', 'revenue'
 
 
 def register_company() -> None:

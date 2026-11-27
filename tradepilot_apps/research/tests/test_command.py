@@ -21,7 +21,9 @@ from tradepilot_apps.research.providers.website import WebsiteReader
 from tradepilot_apps.research.providers.fake import FakeProvider, text
 from tradepilot_apps.research.services import limits as limits_module
 from tradepilot_apps.research.services.handlers import HANDLERS
+from tradepilot_apps.research.services import trigger as trigger_module
 from tradepilot_apps.research.services.limits import LocalStore
+from tradepilot_apps.research.services.trigger import not_ready_reason
 from tradepilot_apps.research.tests.helpers import ResearchTestCase
 from tradepilot_apps.research.tests.test_identity import reply
 from tradepilot_apps.research.tests.test_website import PUBLIC, Site, resolver
@@ -75,7 +77,8 @@ class ResearchCompanyCommandTests(ResearchTestCase):
 
     def test_it_works_without_the_enabled_switch_or_the_queue_or_the_auto_switch(self) -> None:
         self.assertFalse(ProviderConfig.objects.exists())
-        self.assertFalse(configurations.research_auto_on_create)
+        with mock.patch.object(trigger_module, "configurations", replace(configurations, research_auto_on_create=False)):
+            self.assertIsNotNone(not_ready_reason())
         self.run_command(self.target.pk)
         self.assertEqual(ResearchRun.objects.get().status, "STOPPED_NO_PROGRESS")
 
