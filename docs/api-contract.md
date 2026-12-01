@@ -156,6 +156,7 @@ An enum named after one endpoint lists only the values that endpoint accepts (fo
 | `ActionType` | `EMAIL`, `CALL`, `SEND_SAMPLE`, `SEND_CATALOGUE`, `SEND_QUOTATION`, `MEETING`, `FOLLOW_UP`, `RESEARCH_GAP`, `OTHER` |
 | `BuyingRole` | `ECONOMIC_BUYER`, `PROCUREMENT_BUYER`, `CATEGORY_BUYER`, `TECHNICAL_INFLUENCER`, `FINAL_APPROVER`, `EXECUTIVE`, `OTHER` |
 | `Channel` | `EMAIL`, `CALL`, `LINKEDIN`, `WHATSAPP`, `MEETING` |
+| `CoverageLayerStatus` | `FOUND`, `NOT_FOUND` |
 | `CreateActionStatus` | `DRAFT`, `OPEN`, `DONE` |
 | `Department` | `EXECUTIVE`, `PROCUREMENT`, `SOURCING`, `PRODUCT`, `CATEGORY`, `QUALITY`, `OTHER` |
 | `EntityKind` | `COMPANY`, `BRAND`, `BOTH`, `UNRESOLVED` |
@@ -2181,6 +2182,103 @@ Response `data` (The profile; camelCase; `values=` can trim fields):
 | `modules[].fields[].openGaps[].description` | string |  |
 
 ### Group: research
+
+#### `GET /api/v1/research/brief/get/`
+
+**Get a company's opportunity brief**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The company page's opportunity brief, assembled from stored data only (no model is called): key profile facts with their status and confidence, the latest score, the newest run's product recommendations, open suggestions, key contacts (name, title and buying role only; people marked do-not-contact are left out), and the number of open conflicts and gaps. Recommendations carry `label: Recommendation` and are never buyer intent. Claims from RESTRICTED sources are not counted. Read-only.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | Company id |
+
+Response `data` (The brief; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `identityConfidence` | integer, or null |  |
+| `facts` | array of object |  |
+| `facts[].fieldKey` | string |  |
+| `facts[].label` | string |  |
+| `facts[].value` | any, or null |  |
+| `facts[].verificationStatus` | string, or null |  |
+| `facts[].confidence` | integer, or null |  |
+| `facts[].claimCount` | integer |  |
+| `score` | object, or null |  |
+| `score.scoreId` | integer |  |
+| `score.overallScore` | integer, or null |  |
+| `score.priorityTier` | string, or null |  |
+| `score.configVersion` | integer |  |
+| `score.computedAt` | string (date-time) |  |
+| `opportunities` | array of object |  |
+| `opportunities[].kind` | string |  |
+| `opportunities[].rank` | integer, or null |  |
+| `opportunities[].title` | string |  |
+| `opportunities[].rationale` | string |  |
+| `opportunities[].gapDescription` | string, or null |  |
+| `opportunities[].verificationStatus` | string |  |
+| `opportunities[].claimCount` | integer |  |
+| `opportunities[].label` | string |  |
+| `suggestions` | array of object |  |
+| `suggestions[].suggestionId` | integer |  |
+| `suggestions[].suggestionType` | string |  |
+| `suggestions[].title` | string |  |
+| `suggestions[].priorityHint` | string, or null |  |
+| `suggestions[].confidence` | integer, or null |  |
+| `suggestions[].verificationStatus` | string |  |
+| `suggestions[].label` | string |  |
+| `keyContacts` | array of object |  |
+| `keyContacts[].contactId` | integer |  |
+| `keyContacts[].fullName` | string |  |
+| `keyContacts[].jobTitle` | string, or null |  |
+| `keyContacts[].buyingRole` | string, or null |  |
+| `openConflicts` | integer |  |
+| `openGaps` | integer |  |
+| `note` | string |  |
+
+#### `GET /api/v1/research/coverage/get/`
+
+**Get a company's source coverage**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Which source layers (registries, trade data, GLEIF, Apollo, company website, directories, LinkedIn, retailers, trade fairs, news and hiring, social, entered by people) have current evidence for the company, with claim and field counts; the fields whose evidence comes from fewer source categories than the dictionary asks for; and the open gaps by reason. `NOT_FOUND` means nothing is stored, not that it was checked and found empty. Claims from RESTRICTED sources are not counted. Read-only.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | Company id |
+
+Response `data` (The coverage; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `layers` | array of object |  |
+| `layers[].layer` | string |  |
+| `layers[].sourceTypes` | array of string |  |
+| `layers[].status` | string enum | one of `FOUND`, `NOT_FOUND`; * `FOUND` - FOUND * `NOT_FOUND` - NOT_FOUND |
+| `layers[].claimCount` | integer |  |
+| `layers[].fieldCount` | integer |  |
+| `layers[].latestEvidenceAt` | string (date-time), or null |  |
+| `layersFound` | integer |  |
+| `layersTotal` | integer |  |
+| `fieldsWithEvidence` | integer |  |
+| `fieldsBelowMinimumCategories` | array of object |  |
+| `fieldsBelowMinimumCategories[].fieldKey` | string |  |
+| `fieldsBelowMinimumCategories[].label` | string |  |
+| `fieldsBelowMinimumCategories[].categoriesFound` | integer |  |
+| `fieldsBelowMinimumCategories[].categoriesNeeded` | integer |  |
+| `openGapsByReason` | array of object |  |
+| `openGapsByReason[].reason` | string |  |
+| `openGapsByReason[].count` | integer |  |
 
 #### `GET /api/v1/research/gap/get_all/`
 
