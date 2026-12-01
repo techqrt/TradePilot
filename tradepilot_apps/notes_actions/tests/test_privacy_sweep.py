@@ -9,6 +9,8 @@ from tradepilot_apps.notes_actions.models import Action
 from tradepilot_apps.notes_actions.services.suggestion_intake import SuggestionIntake
 from tradepilot_apps.notes_actions.tests.test_suggestion_intake import IntakeTestCase
 from tradepilot_apps.research.tests.helpers import ResearchSwitchedOn
+from tradepilot_apps.scoring.models import ScoringConfig
+from tradepilot_apps.scoring.tests.base import even_weights
 
 # Everything a person types into a free-text box carries one of these. If a log line or an activity-log row ever holds
 # one of them, personal data has leaked into operations tooling.
@@ -85,6 +87,10 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
         self.sign_in_as("manager@example.com")  # the company belongs to the admin: only a manager may ask for research on it
         run = self.post("research-run-create", {"company_id": self.company.pk, "identity_override_reason": MARKS["reason"]}).json()["data"]["runId"]
         self.put("research-run-cancel", {"run_id": run})
+        self.sign_in_as("admin@example.com")  # only an ADMIN activates a scoring config; then the company is scored on request
+        config = ScoringConfig.objects.create(version=1, weights=even_weights(), formula_description=MARKS["body"])
+        self.put("scoring-config-activate", {"config_id": config.pk})
+        self.post("scoring-score-create", {"company_id": self.company.pk})
         self.sign_in()
         self.delete("notes-note-delete", note_id=reply)
         self.delete("notes-note-delete", note_id=note)

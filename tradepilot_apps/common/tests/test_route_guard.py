@@ -16,7 +16,7 @@ PREFIX = "api/v1/"
 
 # The whole access model in one place. A new endpoint that is not listed here fails these tests until someone decides.
 PUBLIC = {"auth/login/", "auth/refresh/", "auth/register/"}
-ADMIN_ONLY = {"auth/user/create/"}
+ADMIN_ONLY = {"auth/user/create/", "scoring/config/activate/"}
 MANAGER_OR_ADMIN = {"companies/company/delete/", "evidence/conflict/resolve/"}
 
 
@@ -142,6 +142,7 @@ class ListColumnWhitelistTests(TestCase):
         "companies/company/get_all/": {}, "companies/contact/get_all/": {"company_id": "<company>"}, "dictionary/field/get_all/": {},
         "evidence/claim/get_all/": {}, "evidence/conflict/get_all/": {}, "research/gap/get_all/": {}, "research/run/get_all/": {},
         "notes-actions/note/get_all/": {}, "notes-actions/action/get_all/": {}, "notes-actions/suggestion/get_all/": {},
+        "scoring/config/get_all/": {}, "scoring/score/get_all/": {},
     }
     ATTACKS = {
         "sort_by": ["password", "created_by__password", "owner__password", "id; drop table users"],

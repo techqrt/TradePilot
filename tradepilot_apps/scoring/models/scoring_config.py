@@ -6,6 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError
+from tradepilot_apps.common.model_helpers import validated_filter, validated_named_filters, validated_ordering
 from tradepilot_apps.common.models import ScoreDimension, TimestampedModel
 
 
@@ -135,3 +136,23 @@ class ScoringConfig(TimestampedModel):
     @staticmethod
     def get_active() -> "ScoringConfig | None":
         return ScoringConfig.objects.filter(status=ConfigStatus.ACTIVE).first()
+
+    FILTERABLE = {"status"}
+
+    @staticmethod
+    def get(config_id: int, values: list[str]) -> dict | None:
+        return ScoringConfig.objects.filter(pk=config_id).values(*values).first()
+
+    @staticmethod
+    def get_all(
+        values: list[str],
+        ordering: str | None = None,
+        filter_key: str = "",
+        filter_value: str = "",
+        named_filters: dict | None = None,
+    ) -> list[dict]:
+        """Every config, newest version first. A config is read-only over HTTP except for `activate`."""
+        filters = validated_filter(filter_key, filter_value, ScoringConfig.FILTERABLE)
+        filters.update(validated_named_filters(named_filters, ScoringConfig.FILTERABLE))
+        configs = ScoringConfig.objects.filter(**filters)
+        return list(configs.order_by(*validated_ordering(ScoringConfig, ordering)).values(*values))

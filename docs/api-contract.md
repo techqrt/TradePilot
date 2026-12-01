@@ -2444,4 +2444,239 @@ Response `data` (A page of runs; camelCase; `values=` can trim fields):
 | `data[].createdAt` | string (date-time) |  |
 | `data[].updatedAt` | string (date-time) |  |
 
+### Group: scoring
+
+#### `PUT /api/v1/scoring/config/activate/`
+
+**Activate a scoring config**
+
+- Access: ADMIN only
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+ADMIN only (403 otherwise). Makes a DRAFT config ACTIVE and retires the one that was active; the approver and time are the signed-in ADMIN and now. 404 when the config does not exist; 409 when it is not a DRAFT, its weights do not add up to 100 or it has no formula description. An activated config is never edited again.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `config_id` | integer | yes | min 1 |
+
+Response `data` (The config after activation; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `configId` | integer |  |
+| `version` | integer |  |
+| `status` | string |  |
+| `weights` | any | One weight per score dimension, adding up to 100 |
+| `formulaDescription` | string |  |
+| `priorityThresholds` | any, or null | {HIGH, MEDIUM}: lowest overall score of each tier |
+| `minimumDataRules` | any, or null |  |
+| `approvedById` | integer, or null |  |
+| `approvedByName` | string, or null |  |
+| `approvedAt` | string (date-time), or null |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/scoring/config/get/`
+
+**Get one scoring config**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+One scoring config with its weights, formula description, priority thresholds, minimum data rules and who approved it. Any signed-in user.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `config_id` | integer | yes |  |
+
+Response `data` (The config; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `configId` | integer |  |
+| `version` | integer |  |
+| `status` | string |  |
+| `weights` | any | One weight per score dimension, adding up to 100 |
+| `formulaDescription` | string |  |
+| `priorityThresholds` | any, or null | {HIGH, MEDIUM}: lowest overall score of each tier |
+| `minimumDataRules` | any, or null |  |
+| `approvedById` | integer, or null |  |
+| `approvedByName` | string, or null |  |
+| `approvedAt` | string (date-time), or null |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/scoring/config/get_all/`
+
+**List scoring configs**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Every scoring config, newest version first. Exactly one can be ACTIVE; none is until an ADMIN activates a DRAFT. Sort with response field names (configId, version, status, approvedAt, createdAt); filter_key: status.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `filter_key` | string enum | no | one of `status`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `status` | string enum | no | one of `ACTIVE`, `DRAFT`, `RETIRED` |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of configs; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].configId` | integer |  |
+| `data[].version` | integer |  |
+| `data[].status` | string |  |
+| `data[].weights` | any | One weight per score dimension, adding up to 100 |
+| `data[].formulaDescription` | string |  |
+| `data[].priorityThresholds` | any, or null | {HIGH, MEDIUM}: lowest overall score of each tier |
+| `data[].minimumDataRules` | any, or null |  |
+| `data[].approvedById` | integer, or null |  |
+| `data[].approvedByName` | string, or null |  |
+| `data[].approvedAt` | string (date-time), or null |  |
+| `data[].createdAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
+
+#### `POST /api/v1/scoring/score/create/`
+
+**Score a company**
+
+- Access: Any signed-in user
+- Success: 201. Other answers: 400, 401, 403, 404, 409.
+
+Computes the eleven dimensions and the overall score for one company from its current profile, under the ACTIVE scoring config, and stores the result as a new score (earlier scores stay). Only the company's creator, its sales owner, a MANAGER or an ADMIN (403 otherwise). 404 when the company does not exist; 409 when no scoring config is ACTIVE. No model or network call is made. The values measure how completely and reliably the company's profile is known (evidence-weighted coverage of the fields behind each dimension), not commercial fit. A dimension with no data has a null value, never zero; the overall score is null when too few dimensions have data.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | min 1 |
+
+Response `data` (The new score with its components; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `scoreId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `configId` | integer |  |
+| `configVersion` | integer |  |
+| `researchRunId` | integer, or null |  |
+| `overallScore` | integer, or null |  |
+| `priorityTier` | string, or null |  |
+| `explanation` | string |  |
+| `scoredByType` | string |  |
+| `computedAt` | string (date-time) |  |
+| `createdAt` | string (date-time) |  |
+| `components` | array of object |  |
+| `components[].dimension` | string |  |
+| `components[].value` | integer, or null | 0 to 100; null = not enough data (see insufficientDataReason) |
+| `components[].insufficientDataReason` | string |  |
+| `components[].rationale` | string |  |
+| `components[].weightUsed` | number (double), or null | Share of the overall score after the weights were renormalised, in percent |
+| `components[].evidenceClaimIds` | array of integer | Claims behind the value; claims from RESTRICTED sources are never listed |
+
+#### `GET /api/v1/scoring/score/get/`
+
+**Get one opportunity score**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+One score with every dimension: value, why there is no value, rationale, the weight it carried and the evidence claims behind it (claims from RESTRICTED sources are not listed). Any signed-in user. The values measure how completely and reliably the company's profile is known (evidence-weighted coverage of the fields behind each dimension), not commercial fit. A dimension with no data has a null value, never zero; the overall score is null when too few dimensions have data.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `score_id` | integer | yes |  |
+
+Response `data` (The score; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `scoreId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `configId` | integer |  |
+| `configVersion` | integer |  |
+| `researchRunId` | integer, or null |  |
+| `overallScore` | integer, or null |  |
+| `priorityTier` | string, or null |  |
+| `explanation` | string |  |
+| `scoredByType` | string |  |
+| `computedAt` | string (date-time) |  |
+| `createdAt` | string (date-time) |  |
+| `components` | array of object |  |
+| `components[].dimension` | string |  |
+| `components[].value` | integer, or null | 0 to 100; null = not enough data (see insufficientDataReason) |
+| `components[].insufficientDataReason` | string |  |
+| `components[].rationale` | string |  |
+| `components[].weightUsed` | number (double), or null | Share of the overall score after the weights were renormalised, in percent |
+| `components[].evidenceClaimIds` | array of integer | Claims behind the value; claims from RESTRICTED sources are never listed |
+
+#### `GET /api/v1/scoring/score/get_all/`
+
+**List opportunity scores**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The score history, newest first (no components; use `score/get` for those). For the latest score of a company send company_id with limit=1. Scores of a deactivated company are never returned (404 when company_id points at one). Sort with response field names (scoreId, computedAt, overallScore, companyId); filter_key: companyId, configId, priorityTier, scoredByType.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | no |  |
+| `config_id` | integer | no |  |
+| `filter_key` | string enum | no | one of `companyId`, `configId`, `priorityTier`, `scoredByType`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `priority_tier` | string enum | no | one of `HIGH`, `LOW`, `MEDIUM` |
+| `scored_by_type` | string enum | no | one of `MANUAL`, `SYSTEM` |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of scores; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].scoreId` | integer |  |
+| `data[].companyId` | integer |  |
+| `data[].companyName` | string |  |
+| `data[].configId` | integer |  |
+| `data[].configVersion` | integer |  |
+| `data[].researchRunId` | integer, or null |  |
+| `data[].overallScore` | integer, or null |  |
+| `data[].priorityTier` | string, or null |  |
+| `data[].explanation` | string |  |
+| `data[].scoredByType` | string |  |
+| `data[].computedAt` | string (date-time) |  |
+| `data[].createdAt` | string (date-time) |  |
+
 <!-- END GENERATED -->

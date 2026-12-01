@@ -189,7 +189,11 @@ class ParkLifeDesignsAcceptanceTests(EvidenceApiTestCase):
         self.assertFalse(OpportunityScore.objects.exists())
         self.assertFalse(ScoringConfig.objects.exists())
         self.assertIsNone(ScoringConfig.get_active())
-        # No API route can create a score or a scoring config, so none can appear from the product's side either.
-        for name in ("scoring-score-create", "scoring-config-create"):
-            with self.assertRaises(NoReverseMatch):
-                reverse(name)
+        # No API route can create or edit a scoring config (an ADMIN only activates a draft made in the admin site), and
+        # asking for a score without an ACTIVE config is refused, so no score appears from the product's side either.
+        with self.assertRaises(NoReverseMatch):
+            reverse("scoring-config-create")
+        self.sign_in_as("admin@example.com")  # the company belongs to the admin
+        response = self.post("scoring-score-create", {"company_id": self.company.pk})
+        self.assertEqual(response.status_code, 409, response.content)
+        self.assertFalse(OpportunityScore.objects.exists())

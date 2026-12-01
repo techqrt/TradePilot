@@ -4,6 +4,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from tradepilot_apps.common.exceptions import BusinessRuleError, NotFoundError
+from tradepilot_apps.common.model_helpers import validated_filter, validated_named_filters, validated_ordering
 from tradepilot_apps.common.models import ScoreDimension, TimestampedModel
 from tradepilot_apps.scoring.models.scoring_config import ConfigStatus, ScoringConfig
 
@@ -69,6 +70,27 @@ class OpportunityScore(TimestampedModel):
 
     def delete(self, *args, **kwargs):
         raise BusinessRuleError("Opportunity scores are never deleted")
+
+    FILTERABLE = {"company_id", "config_id", "priority_tier", "scored_by_type"}
+
+    @staticmethod
+    def get(score_id: int, values: list[str]) -> dict | None:
+        """One score as a row. A score of a deactivated company is not returned."""
+        return OpportunityScore.objects.filter(pk=score_id, company__is_active=True).values(*values).first()
+
+    @staticmethod
+    def get_all(
+        values: list[str],
+        ordering: str | None = None,
+        filter_key: str = "",
+        filter_value: str = "",
+        named_filters: dict | None = None,
+    ) -> list[dict]:
+        """The score history, newest first. Scores of inactive companies are never returned."""
+        filters = validated_filter(filter_key, filter_value, OpportunityScore.FILTERABLE)
+        filters.update(validated_named_filters(named_filters, OpportunityScore.FILTERABLE))
+        scores = OpportunityScore.objects.filter(company__is_active=True, **filters)
+        return list(scores.order_by(*validated_ordering(OpportunityScore, ordering)).values(*values))
 
     @staticmethod
     def record(
