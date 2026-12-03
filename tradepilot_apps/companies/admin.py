@@ -4,6 +4,7 @@ from tradepilot_apps.companies.models import (
     Company,
     CompanyAlias,
     CompanyLegalEntity,
+    CompanyProviderRecord,
     CompanyRelationship,
     Contact,
     LegalEntity,
@@ -96,6 +97,21 @@ class LegalEntityRegistryPageAdmin(admin.ModelAdmin):
     list_display = ("legal_entity", "dataset", "page_number", "row_count", "total_rows", "created_at")
     list_filter = ("dataset",)
     search_fields = ("legal_entity__lei", "legal_entity__legal_name")
+
+    def has_add_permission(self, request) -> bool:
+        return False
+
+    def has_change_permission(self, request, obj=None) -> bool:
+        return False
+
+
+@admin.register(CompanyProviderRecord)
+class CompanyProviderRecordAdmin(admin.ModelAdmin):
+    """What a provider returned. Read only."""
+
+    list_display = ("company", "provider_code", "dataset", "updated_at")
+    list_filter = ("provider_code", "dataset")
+    search_fields = ("company__display_name",)
 
     def has_add_permission(self, request) -> bool:
         return False

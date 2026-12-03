@@ -825,6 +825,30 @@ Response `data` (The company's legal entities; camelCase; `values=` can trim fie
 | `legalEntities[].datasets[].isComplete` | boolean |  |
 | `legalEntities[].datasets[].fetchedAt` | string (date-time) |  |
 
+#### `GET /api/v1/companies/provider_data/get/`
+
+**Read stored provider data**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+What a data provider (Apollo) returned about the company, exactly as received. It holds company data and job postings; Apollo's records about individual people are not stored.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | Company id |
+
+Response `data` (The stored records; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyId` | integer |  |
+| `records` | array of object |  |
+| `records[].provider` | string |  |
+| `records[].dataset` | string |  |
+| `records[].fetchedAt` | string (date-time) |  |
+| `records[].payload` | any, or null | The provider's response exactly as received |
+
 ### Group: dictionary
 
 #### `GET /api/v1/dictionary/field/get/`

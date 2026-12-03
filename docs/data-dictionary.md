@@ -27,7 +27,7 @@ The profile fields are rows, never columns.
 
 ## 2. The draft dictionary
 
-`tradepilot_apps/dictionary/data/field_dictionary_draft.csv` has **165 rows**: the 144 fields of the UI schema screen (`reference-html/js/app.js`, the `groups` object: 10 groups) plus `events.recent_trade_fairs` (2026-11-24, the TRADE_FAIR research step) and `people.public_staff_contacts` (2026-11-24, staff lists on the company's own site; personal data) plus five GLEIF fields (2026-12-03: `identity.legal_name`, `identity.lei`, `identity.legal_entity_candidates`, `identity.direct_parent_company`, `identity.ultimate_parent_company`) and fourteen more for the GLEIF record (`identity.legal_address` to `identity.subsidiaries`). Every row in the file is `dictionary_status = DRAFT`. Nothing is approved and nothing here is a business decision.
+`tradepilot_apps/dictionary/data/field_dictionary_draft.csv` has **177 rows**: the 144 fields of the UI schema screen (`reference-html/js/app.js`, the `groups` object: 10 groups) plus `events.recent_trade_fairs` (2026-11-24, the TRADE_FAIR research step) and `people.public_staff_contacts` (2026-11-24, staff lists on the company's own site; personal data) plus five GLEIF fields (2026-12-03: `identity.legal_name`, `identity.lei`, `identity.legal_entity_candidates`, `identity.direct_parent_company`, `identity.ultimate_parent_company`) and fourteen more for the GLEIF record (`identity.legal_address` to `identity.subsidiaries`) and twelve Apollo fields (`company.industry` to `people.apollo_contacts`; the last is personal data). Every row in the file is `dictionary_status = DRAFT`. Nothing is approved and nothing here is a business decision.
 
 Columns: `field_key`, `label`, `module`, `ui_group`, `data_type`, `cardinality`, `enum_values`, `owner_type`, `allow_user_entry`, `dictionary_status`, `notes`. The prompt's Section 8.4 lists the same columns without `enum_values`; it is added because an `ENUM` row is meaningless without its values, and the loader would otherwise have to guess.
 
@@ -37,7 +37,7 @@ Columns: `field_key`, `label`, `module`, `ui_group`, `data_type`, `cardinality`,
 
 | UI group | Fields | RESEARCH | SALES | DERIVED | SYSTEM |
 |---|---|---|---|---|---|
-| Basic Company Details | 33 | 32 | 0 | 0 | 1 |
+| Basic Company Details | 45 | 44 | 0 | 0 | 1 |
 | Contact & Decision Makers | 24 | 23 | 0 | 1 | 0 |
 | Market, Products & Commercial Profile | 20 | 20 | 0 | 0 | 0 |
 | Research & Intelligence | 13 | 8 | 0 | 5 | 0 |
@@ -47,7 +47,7 @@ Columns: `field_key`, `label`, `module`, `ui_group`, `data_type`, `cardinality`,
 | Meetings, Samples & Quotation | 12 | 0 | 1 | 11 | 0 |
 | Opportunity Pipeline & Order | 9 | 0 | 9 | 0 | 0 |
 | Overall Account & Buying Scores | 3 | 0 | 0 | 3 | 0 |
-| **Total** | **165** | **118** | **10** | **36** | **1** |
+| **Total** | **177** | **130** | **10** | **36** | **1** |
 
 How this follows the prompt (Section 8.4 and 14.2):
 

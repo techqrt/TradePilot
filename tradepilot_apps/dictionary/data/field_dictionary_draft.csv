@@ -164,3 +164,15 @@ identity.lei_next_renewal_date,LEI Next Renewal Date,IDENTITY_ENTITY_RESOLUTION,
 identity.other_legal_names,Other Legal Names,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,MANY,,RESEARCH,true,DRAFT,"from the GLEIF record of the confirmed legal entity",1
 identity.bic_codes,Bank Identifier Codes (BIC),IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,MANY,,RESEARCH,true,DRAFT,"from the GLEIF record of the confirmed legal entity",1
 identity.subsidiaries,Subsidiaries,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,MANY,,RESEARCH,true,DRAFT,"from the GLEIF record of the confirmed legal entity",1
+company.industry,Industry,COMPANY_PROFILE,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"from Apollo (licensed data)",1
+company.keywords,Industry Keywords,COMPANY_PROFILE,Basic Company Details,TEXT,MANY,,RESEARCH,true,DRAFT,"from Apollo (licensed data)",1
+company.founded_year,Founded Year,COMPANY_PROFILE,Basic Company Details,NUMBER,ONE,,RESEARCH,true,DRAFT,"from Apollo (licensed data)",1
+company.phone,Company Phone,COMPANY_PROFILE,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"from Apollo (licensed data)",1
+company.short_description,Short Description,COMPANY_PROFILE,Basic Company Details,LONG_TEXT,ONE,,RESEARCH,true,DRAFT,"from Apollo (licensed data)",1
+company.technologies,Technologies Used,COMPANY_PROFILE,Basic Company Details,TEXT,MANY,,RESEARCH,true,DRAFT,"from Apollo (licensed data)",1
+company.total_funding,Total Funding,COMPANY_PROFILE,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"from Apollo (licensed data)",1
+company.stock_symbol,Stock Symbol,COMPANY_PROFILE,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"from Apollo (licensed data)",1
+digital.company_twitter_page,Company X / Twitter Page,DIGITAL_PRESENCE,Basic Company Details,URL,ONE,,RESEARCH,true,DRAFT,"from Apollo (licensed data)",1
+digital.company_facebook_page,Company Facebook Page,DIGITAL_PRESENCE,Basic Company Details,URL,ONE,,RESEARCH,true,DRAFT,"from Apollo (licensed data)",1
+events.open_job_postings,Open Job Postings,BUSINESS_EVENTS_TRIGGERS,Basic Company Details,TEXT,MANY,,RESEARCH,true,DRAFT,"from Apollo (licensed data)",1
+people.apollo_contacts,Apollo Contacts,PEOPLE_DECISION_MAKERS,Basic Company Details,TEXT,MANY,,RESEARCH,true,DRAFT,"from Apollo (licensed data); personal data",1

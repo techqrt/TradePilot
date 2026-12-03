@@ -60,6 +60,8 @@ class Configurations:
     gemini_price_per_thousand_searches: Decimal | None
     gemini_free_searches_per_month: int
     apollo_api_key: Secret
+    apollo_max_people_per_company: int  # only for what web research did not find; 0 = never (credits and personal data)
+    apollo_max_credits_per_day: int
     gleif_base_url: str
     identity_confidence_threshold: int
     max_source_queries_per_run: int
@@ -107,6 +109,8 @@ class Configurations:
             gemini_price_per_thousand_searches=loader.decimal("GEMINI_PRICE_PER_THOUSAND_SEARCHES"),
             gemini_free_searches_per_month=loader.integer("GEMINI_FREE_SEARCHES_PER_MONTH", default=5000, minimum=0, maximum=100_000_000),
             apollo_api_key=Secret(loader.optional("APOLLO_API_KEY", default="")),
+            apollo_max_people_per_company=loader.integer("APOLLO_MAX_PEOPLE_PER_COMPANY", default=5, minimum=0, maximum=25),
+            apollo_max_credits_per_day=loader.integer("APOLLO_MAX_CREDITS_PER_DAY", default=20, minimum=0, maximum=100000),
             gleif_base_url=loader.optional("GLEIF_BASE_URL", default=""),
             identity_confidence_threshold=loader.integer(
                 "IDENTITY_CONFIDENCE_THRESHOLD", default=95, minimum=0, maximum=100

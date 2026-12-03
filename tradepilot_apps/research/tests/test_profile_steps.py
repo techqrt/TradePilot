@@ -462,7 +462,7 @@ class RegistrationTests(SimpleTestCase):
         from tradepilot_apps.research.services.handlers import planned_agents
 
         self.assertEqual(planned_agents(), [AgentType.IDENTITY, AgentType.COMPANY, AgentType.BUSINESS_MODEL, AgentType.PRODUCT,
-                                            AgentType.RETAIL_CHANNEL, AgentType.SOURCING, AgentType.PEOPLE, AgentType.TRADE_FAIR, AgentType.NEWS_TRIGGER, AgentType.COMPETITION, AgentType.TANSHU_FIT])
+                                            AgentType.RETAIL_CHANNEL, AgentType.SOURCING, AgentType.PEOPLE, AgentType.TRADE_FAIR, AgentType.NEWS_TRIGGER, AgentType.COMPETITION, AgentType.TANSHU_FIT, AgentType.EVIDENCE])
 
 
 class PrivacyTests(ProfileStepsTestCase):

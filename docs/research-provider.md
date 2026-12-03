@@ -396,3 +396,19 @@ Claims are UNVERIFIED with source type `REGISTRY_GLEIF`. Links are CANDIDATE: no
 **Dictionary:** 14 more fields (165 rows in the CSV). **Migration:** `companies/0003`.
 
 **GLEIF behaviour found on real calls:** a single-record link given a page size answers HTTP 500; the issuer-jurisdictions next link carries `sort=countryCode`, which GLEIF refuses (retried without it).
+
+## 24. Apollo enrichment (built 2026-12-03)
+
+**Source facts** (docs.apollo.io and apollo.io/terms/api, read 2026-12-03): base `https://api.apollo.io/api/v1`, key in `x-api-key`. Credits: people search 0 (masked last names, no email or phone); company enrichment 1 per company; job postings 1 per page; people enrichment 1 per person when data is found, plus 8 for a mobile phone. Limits are per team and per endpoint; the smallest plan allows 50 a minute, 200 an hour, 600 a day. Free accounts need a work email and may have further conditions. The API terms license it for internal business use, forbid giving third parties access, and forbid use that lets a third party train AI models with Apollo data. **Owner to check:** whether your Apollo agreement covers using it inside TradePilot, especially if others use TradePilot.
+
+**Where it runs:** its own last step (`EVIDENCE` agent slot), only when a run gets past identity. Needs the company's website domain. Code: `research/providers/apollo.py`, `research/agents/apollo.py`.
+
+**Switches:** `APOLLO_API_KEY` and the `APOLLO` provider enabled by an ADMIN. `APOLLO_MAX_CREDITS_PER_DAY` (20). `APOLLO_MAX_PEOPLE_PER_COMPANY` (5).
+
+**Company:** enrichment is accepted only when Apollo's domain equals ours and the name matches. Facts go to company, digital and job-posting fields as UNVERIFIED `ENRICHMENT_APOLLO` claims (licensed source); a one-value field is written only when empty. Responses are kept in `company_provider_record` and not bought again for 30 days; `GET companies/provider_data/get/?company_id=`.
+
+**People (owner decision 2026-12-03: at most 5, only for what web research did not find):** needed = a missing buyer, a missing executive, or no decision-maker email in any people email field. A buyer or executive web research named without an email is matched by name first (confidence above low, same name); then free-search candidates that fill a need, buyers first; it stops as soon as nothing is missing; at most the limit per company in 30 days; the first verified email also fills `people.email_1` and `people.contact_person`. With the limit 0 the free search only opens a gap with the count. A refused people lookup (HTTP 401 or 403) opens a gap saying so and what is still missing. For each person: name, title and a verified work email on the company's domain; never a phone or personal email; do-not-contact people dropped; Apollo's person records are not stored. **These claims cannot be erased yet** (no erase command).
+
+**Not sent to any model.** Not built: bulk endpoints, company search, news search, waterfall and phone reveal, CRM endpoints.
+
+**Command:** `manage.py apollo_enrich --check` (free key test) or `apollo_enrich <company_id>`. **Migration:** `companies/0004`. **Dictionary:** 12 more fields (177 rows). **Real calls (2026-12-03, Free plan key):** company enrichment and job postings work (Apple: 2 credits, 11 fields, 100 of 4,937 postings, one page); people search and people enrichment answer HTTP 403 (not included in the Free plan), so people lookups are **not verified**.

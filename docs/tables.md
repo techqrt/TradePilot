@@ -357,3 +357,7 @@ Development runs on SQLite 3 (`DB_ENGINE=sqlite3`, the default). The server will
 ## legal_entity_registry_page (companies, added 2026-12-03)
 
 One page of one GLEIF dataset about a legal entity, stored as received. `registry_page_id` PK; `legal_entity` FK CASCADE; `dataset` (80); `page_number`; `source_url`; `payload` JSON null; `row_count`; `total_rows` null; `next_url`; `failed_attempts` (0 = read); `created_at`, `updated_at`. Unique (`legal_entity`, `dataset`, `page_number`). A cache of public data, replaced on re-reading.
+
+## company_provider_record (companies, added 2026-12-03)
+
+What a data provider returned about a company, as received. `provider_record_id` PK; `company` FK CASCADE; `provider_code`; `dataset` (40); `payload` JSON null; `created_at`, `updated_at`. Unique (`company`, `provider_code`, `dataset`). No records about individual people.

@@ -6,6 +6,7 @@ class ResearchConfig(AppConfig):
     name = "tradepilot_apps.research"
 
     def ready(self) -> None:
+        from tradepilot_apps.research.agents.apollo import register_apollo
         from tradepilot_apps.research.agents.business_model import register_business_model
         from tradepilot_apps.research.agents.company import register_company
         from tradepilot_apps.research.agents.identity import register_identity
@@ -29,3 +30,4 @@ class ResearchConfig(AppConfig):
         register_news_events()
         register_competition()
         register_tanshu_fit()
+        register_apollo()
