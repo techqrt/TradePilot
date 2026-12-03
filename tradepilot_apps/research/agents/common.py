@@ -14,7 +14,7 @@ from tradepilot_apps.common.normalizers import normalize_domain
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.dictionary.models import FieldDefinition
 from tradepilot_apps.dictionary.value_validation import validate_field_value
-from tradepilot_apps.evidence.models import EvidenceClaim, Source
+from tradepilot_apps.evidence.models import ErasedPerson, EvidenceClaim, Source
 from tradepilot_apps.evidence.services.evidence_intake import EvidenceIntake
 from tradepilot_apps.research.agents.quality import is_user_generated
 from tradepilot_apps.research.models import GapStatus, ResearchGap
@@ -154,6 +154,15 @@ def read_site(context, domain: str, label_prefix: str = "identity", pattern=None
     return pages
 
 
+def _was_erased(value) -> bool:
+    """A value that names, or holds the address of, a person who asked to be erased ('Name', or 'Name, Title, email')."""
+    for item in value if isinstance(value, list) else [value]:
+        if isinstance(item, str) and (ErasedPerson.blocks(name=item.split(",")[0]) or any(
+                ErasedPerson.blocks(email=found) for found in re.findall(r"[^\s,;]+@[^\s,;]+", item))):
+            return True
+    return False
+
+
 class ClaimWriter:
     """Writes evidence claims for one step: one `Source` row per page (reused if the same page was already stored), the claim
     through the evidence service, and the closing of the gaps the claim answers."""
@@ -206,6 +215,9 @@ class ClaimWriter:
                reader: str = "TradePilot website reader"):
         if definition is None:
             open_gap(self.company, None, "UNAVAILABLE", f"The dictionary field {key} is not loaded.", self.run)
+            return None
+        if key.startswith("people.") and _was_erased(value):
+            logger.info("A claim naming an erased person was not stored: field_key=%s", key)
             return None
         try:
             clean = validate_field_value(definition, value)

@@ -361,3 +361,7 @@ One page of one GLEIF dataset about a legal entity, stored as received. `registr
 ## company_provider_record (companies, added 2026-12-03)
 
 What a data provider returned about a company, as received. `provider_record_id` PK; `company` FK CASCADE; `provider_code`; `dataset` (40); `payload` JSON null; `created_at`, `updated_at`. Unique (`company`, `provider_code`, `dataset`). No records about individual people.
+
+## erased_person (evidence, added 2026-12-03)
+
+That someone was erased. `erased_person_id` PK; `name_hash` (SHA-256 of the normalized name); `email_hash` null; `erased_by` FK user PROTECT; `claims_removed`; `rows_scrubbed`; `created_at`, `updated_at`.

@@ -18,6 +18,7 @@ from dataclasses import dataclass, replace
 from tradepilot_apps.common.models import AgentType
 from tradepilot_apps.companies.models import Company, Contact
 from tradepilot_apps.dictionary.models import FieldDefinition
+from tradepilot_apps.evidence.models import ErasedPerson
 from tradepilot_apps.notes_actions.models.action_suggestion import SuggestionType
 from tradepilot_apps.notes_actions.services.suggestion_intake import SuggestionIntake
 from tradepilot_apps.notes_actions.services.suggestion_source import SuggestionDraft
@@ -267,7 +268,7 @@ class PeopleHandler(StepHandler):
     @staticmethod
     def _without_do_not_contact(company, people: list[Person]) -> tuple[list[Person], int]:
         blocked = {spaceless(name) for name in Contact.objects.filter(company=company, do_not_contact=True).values_list("full_name", flat=True)}
-        kept = [person for person in people if spaceless(person.name) not in blocked]
+        kept = [person for person in people if spaceless(person.name) not in blocked and not ErasedPerson.blocks(person.name, person.email)]
         return kept, len(people) - len(kept)
 
     @staticmethod

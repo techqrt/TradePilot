@@ -6,7 +6,7 @@ from django.urls import path, reverse
 from django.utils.html import format_html
 
 from tradepilot_apps.common.exceptions import AppError
-from tradepilot_apps.evidence.models import ConflictSet, EvidenceClaim, ProfileField, Source
+from tradepilot_apps.evidence.models import ConflictSet, ErasedPerson, EvidenceClaim, ProfileField, Source
 from tradepilot_apps.evidence.models.conflict_set import ConflictStatus
 
 
@@ -118,3 +118,19 @@ class ProfileFieldAdmin(ReadOnlyAdmin):
     list_filter = ("verification_status",)
     search_fields = ("company__display_name", "field_definition__field_key")
     raw_id_fields = ("company", "field_definition", "conflict_set")
+
+
+@admin.register(ErasedPerson)
+class ErasedPersonAdmin(admin.ModelAdmin):
+    """The record that an erasure happened. It holds no name. Read only: erasing is done by the `erase_person` command."""
+
+    list_display = ("erased_person_id", "erased_by", "claims_removed", "rows_scrubbed", "created_at")
+
+    def has_add_permission(self, request) -> bool:
+        return False
+
+    def has_change_permission(self, request, obj=None) -> bool:
+        return False
+
+    def has_delete_permission(self, request, obj=None) -> bool:
+        return False

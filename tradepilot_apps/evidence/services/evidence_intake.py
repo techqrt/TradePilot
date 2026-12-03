@@ -3,7 +3,7 @@ from typing import Any
 from django.db import transaction
 
 from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError
-from tradepilot_apps.common.models import SourceType, VerificationStatus
+from tradepilot_apps.common.models import ProviderCode, SourceType, VerificationStatus
 from tradepilot_apps.dictionary.models import Cardinality, FieldDefinition
 from tradepilot_apps.dictionary.value_validation import validate_field_value
 from tradepilot_apps.evidence.models import ConflictSet, ConflictStatus, EvidenceClaim
@@ -88,8 +88,26 @@ class EvidenceIntake:
             return True
         if new.source_id is not None and new.source_id == older.source_id:  # the same source, read again
             return True
+        if EvidenceIntake._is_newer_reading(new, older):
+            return True
         return (new.entered_by_id is not None and new.source_type == SourceType.USER_ENTRY
                 and older.source_type == SourceType.USER_ENTRY and older.entered_by_id == new.entered_by_id)
+
+    @staticmethod
+    def _is_newer_reading(new: EvidenceClaim, older: EvidenceClaim) -> bool:
+        """Researching a company again words the same answer differently; that is not a disagreement (owner decision 2026-12-03).
+        A web search answer from a later run replaces the search answer of an earlier one, and a page of a website read again
+        (its content changed) replaces what that same page said before. Anything a person entered, a VERIFIED claim, and a claim
+        already in a conflict are left for the normal rules: only a person settles those."""
+        if new.entered_by_id is not None or older.entered_by_id is not None or older.conflict_set_id is not None:
+            return False
+        if older.verification_status == VerificationStatus.VERIFIED or new.source is None or older.source is None:
+            return False
+        if new.source.provider != older.source.provider:
+            return False
+        if new.source.provider == ProviderCode.LLM_WEB_SEARCH:
+            return None not in (new.research_run_id, older.research_run_id) and new.research_run_id != older.research_run_id
+        return new.source.provider == ProviderCode.WEBSITE_FETCH and bool(new.source.url) and new.source.url == older.source.url
 
     @staticmethod
     def _group_conflicts(claim: EvidenceClaim, definition: FieldDefinition) -> None:

@@ -21,7 +21,7 @@ from tradepilot_apps.common.models import AgentType, ComplianceStatus, ProviderC
 from tradepilot_apps.common.normalizers import normalize_domain, normalize_email
 from tradepilot_apps.companies.models import Company, CompanyProviderRecord, Contact
 from tradepilot_apps.dictionary.models import FieldDefinition
-from tradepilot_apps.evidence.models import EvidenceClaim, Source
+from tradepilot_apps.evidence.models import ErasedPerson, EvidenceClaim, Source
 from tradepilot_apps.research.agents.common import ClaimWriter, known_domain, open_gap
 from tradepilot_apps.research.agents.identity import spaceless
 from tradepilot_apps.research.agents.legal_entity import company_names, legal_core
@@ -322,7 +322,7 @@ def _store_person(writer, company, definitions, domain, source, answer, expected
     email = normalize_email(_text(person.get("email"))) if person.get("email_status") == "verified" else ""
     if email and not email.endswith("@" + domain):
         email = ""
-    if spaceless(name) in names_blocked or (email and email in emails_blocked):
+    if spaceless(name) in names_blocked or (email and email in emails_blocked) or ErasedPerson.blocks(name, email):
         return
     quote = f"Apollo lists {name} as {title} at {domain}"
     first_email = bool(email) and "email" in missing(company)
