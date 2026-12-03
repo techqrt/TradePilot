@@ -115,7 +115,28 @@ class ResearchRuns:
             logger.info("Research run ended: run_id=%s status=%s", run_id, status)
             if status != RunStatus.CANCELLED:  # a person who stopped it does not want more work made from it
                 ResearchRuns._propose_suggestions(run_id)
+                ResearchRuns._score_company(run_id)
         return bool(changed)
+
+    @staticmethod
+    def _score_company(run_id: int) -> None:
+        """Stores a new score for the run's company under the ACTIVE config, linked to the run. Does nothing when no config
+        is ACTIVE (only an ADMIN makes one) or the company is deactivated. Never raises and never changes how the run ended.
+        Reads stored data only: no model, no network, no cost."""
+        try:
+            from tradepilot_apps.scoring.models import ScoringConfig
+            from tradepilot_apps.scoring.services.scoring_engine import ScoringEngine
+
+            company_id = ResearchRun.objects.filter(pk=run_id, company__is_active=True).values_list("company_id", flat=True).first()
+            if company_id is None:
+                return
+            if ScoringConfig.get_active() is None:
+                logger.info("No score after research run_id=%s: no scoring config is ACTIVE", run_id)
+                return
+            score = ScoringEngine.score_company(company_id, research_run_id=run_id)
+            logger.info("Company scored after research run: run_id=%s score_id=%s", run_id, score.pk)
+        except Exception:  # noqa: BLE001 - the score can be asked for again; the run has already ended
+            logger.exception("Could not score the company after research run_id=%s", run_id)
 
     @staticmethod
     def _propose_suggestions(run_id: int) -> None:
