@@ -11,6 +11,7 @@ from tradepilot_apps.dictionary.models import FieldDefinition
 from tradepilot_apps.research.agents.common import (
     ClaimWriter, Fact, checked_fact, checked_quote, known_domain, open_gap, parse_json, read_site, supported_by_quote,
 )
+from tradepilot_apps.research.agents.quality import is_bare_answer, is_call_to_action, tidy_item
 from tradepilot_apps.research.models import GapReason
 from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts, public_facts
 from tradepilot_apps.research.providers.website import FetchedPage
@@ -28,7 +29,7 @@ class FieldSpec:
     cues: tuple[str, ...] = ()
     # "list": the answer is a JSON array of short items, each of which must be made of the quote's words; one claim per item.
     kind: str = "text"
-    # Applied to each list item after the support check (for example a country name to its code); None drops the item.
+    # Applied to a text value, or to each list item after the support check (for example a country name to its code); None drops it.
     transform: Callable[[str], str | None] | None = None
 
 
@@ -61,6 +62,11 @@ def parse_extraction(text: str, pages: list[FetchedPage], specs: tuple[FieldSpec
         fact = checked_fact(data.get(spec.key), pages, words_from_quote=True)
         if fact is not None and spec.cues and not any(cue in fact.quote.casefold() for cue in spec.cues):
             fact = None
+        if fact is not None and (is_call_to_action(fact.value) or is_bare_answer(fact.value)):
+            fact = None  # a button line or a bare yes: leave the field to the search
+        if fact is not None and spec.transform:
+            value = spec.transform(fact.value)
+            fact = Fact(value, fact.page, fact.quote) if value else None
         if fact is not None:
             found[spec.key] = fact
     return found
@@ -89,7 +95,10 @@ def parse_list_extraction(text: str, pages: list[FetchedPage], specs: tuple[Fiel
         for raw in values[:MAX_LIST_ITEMS]:
             if not isinstance(raw, str) or not raw.strip() or not supported_by_quote(raw, quote):
                 continue
-            value = spec.transform(raw.strip()) if spec.transform else raw.strip()
+            item = tidy_item(raw)
+            if item is None:
+                continue
+            value = spec.transform(item) if spec.transform else item
             if value and value.casefold() not in seen:
                 seen.add(value.casefold())
                 facts.append(Fact(value, page, quote))

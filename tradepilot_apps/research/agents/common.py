@@ -16,6 +16,7 @@ from tradepilot_apps.dictionary.models import FieldDefinition
 from tradepilot_apps.dictionary.value_validation import validate_field_value
 from tradepilot_apps.evidence.models import EvidenceClaim, Source
 from tradepilot_apps.evidence.services.evidence_intake import EvidenceIntake
+from tradepilot_apps.research.agents.quality import is_user_generated
 from tradepilot_apps.research.models import GapStatus, ResearchGap
 from tradepilot_apps.research.providers.website import FetchedPage, pick_pages  # noqa: F401 (FetchedPage is re-exported)
 
@@ -185,6 +186,9 @@ class ClaimWriter:
     def claim_from_citation(self, definition, key, value, citation, quote: str, source_type: str, scope: str | None = None):
         """Stores one claim whose evidence is a page Google cited for a sentence of its answer (`quote`). We did not read that
         page ourselves, so the source says who cited it (the search provider) and the claim stays UNVERIFIED."""
+        if is_user_generated(citation.domain):
+            logger.info("A claim cited only to a user-generated site was not stored: field_key=%s", key)
+            return None
         existing = Source.objects.filter(url=citation.url, provider=ProviderCode.LLM_WEB_SEARCH, source_type=source_type).first()
         source = existing or Source.objects.create(
             source_type=source_type, url=citation.url, title=(citation.domain or citation.title or "cited page")[:500],

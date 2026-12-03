@@ -4,6 +4,7 @@ import re
 
 from tradepilot_apps.common.models import AgentType
 from tradepilot_apps.research.agents.extraction import FieldSpec, SiteExtractionHandler
+from tradepilot_apps.research.agents.quality import single_category
 from tradepilot_apps.research.agents.search_profile import ProfileQuestion, Slot, find_profile
 from tradepilot_apps.research.services.handlers import register
 
@@ -28,7 +29,7 @@ PRODUCT_QUESTION = ProfileQuestion(
         f"What does {facts.as_subject()} make or sell? Answer as a bulleted list; start with one `Main product:` bullet (the main kind of "
         "product, at most 6 words), then one `Product category:` bullet for each category (at most 10)."
     ),
-    slots=(Slot("main product", "product.primary_product_category", max_words=6),
+    slots=(Slot("main product", "product.primary_product_category", max_words=6, transform=single_category),
            Slot("product category", "product.product_categories", max_words=5, many=True, transform=lambda value: product_category(value))),
 )
 
@@ -48,7 +49,7 @@ class ProductHandler(SiteExtractionHandler):
     agent_type = AgentType.PRODUCT
     label_prefix = "product"
     specs = (
-        FieldSpec("product.primary_product_category", "the main kind of product it sells, in at most 6 words",
+        FieldSpec("product.primary_product_category", "the one main kind of product it sells, not a list, in at most 6 words", transform=single_category,
                   cues=("collection", "product", "we make", "we design", "we sell", "offers", "shop", "makes", "designs", "sells")),
         FieldSpec("product.product_categories", "the product categories or collections the pages list, as short names (at most 10)",
                   kind="list", transform=product_category),

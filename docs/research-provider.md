@@ -412,3 +412,9 @@ Claims are UNVERIFIED with source type `REGISTRY_GLEIF`. Links are CANDIDATE: no
 **Not sent to any model.** Not built: bulk endpoints, company search, news search, waterfall and phone reveal, CRM endpoints.
 
 **Command:** `manage.py apollo_enrich --check` (free key test) or `apollo_enrich <company_id>`. **Migration:** `companies/0004`. **Dictionary:** 12 more fields (177 rows). **Real calls (2026-12-03, Free plan key):** company enrichment and job postings work (Apple: 2 credits, 11 fields, 100 of 4,937 postings, one page); people search and people enrichment answer HTTP 403 (not included in the Free plan), so people lookups are **not verified**.
+
+## 25. Quality rules on web research (built 2026-12-03, from the Apple Inc. run)
+
+`research/agents/quality.py`. Rules only reject or tidy; a rejected value leaves the field to another source or a gap. A button or menu line ("Find an Apple Store ... near you": a question, a phrase such as "near you", or a command word followed by a word addressed to the reader) and a bare yes/no are not facts, on the site or in a cited search. Lists are split outside brackets, "(such as ...)" examples are removed, a leading "and" and empty tails are dropped. The main product category must be one category, not a list. One name fills only one of the buying, procurement, category-buyer and quality roles (the rest get a gap). Nothing is stored whose only citation is a site anyone can post to (reddit, quora, scribd, slideshare, studocu, coursehero, brainly, answers.com, pinterest, fandom): the list is my choice.
+
+**Checked** by replaying the 75 web claims of Apple run 24: 9 would now be rejected and the broken list items come out whole. **Not verified:** a new paid run with these rules; whether other bad values exist on other companies. **Not addressed:** estimates cited to weak but not user-generated sites (revenue), and repeat runs marking differently worded values as conflicting.

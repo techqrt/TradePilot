@@ -12,10 +12,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from tradepilot_apps.common.normalizers import normalize_domain
+from tradepilot_apps.common.normalizers import normalize_domain, normalize_name
 from tradepilot_apps.dictionary.models import FieldDefinition
-from tradepilot_apps.research.agents.common import ClaimWriter
+from tradepilot_apps.evidence.models import EvidenceClaim
+from tradepilot_apps.research.agents.common import ClaimWriter, open_gap
 from tradepilot_apps.research.agents.headquarters import NOT_ANSWERS, source_type_for
+from tradepilot_apps.research.agents.quality import is_bare_answer, is_call_to_action, is_user_generated, split_items
+from tradepilot_apps.research.models import GapReason
 from tradepilot_apps.research.providers.base import Citation, GroundedAnswer
 from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts, public_facts
 from tradepilot_apps.research.services.handlers import GroundedBudgetExhausted, StepContext
@@ -42,6 +45,7 @@ class ProfileQuestion:
     label: str  # the prompt's name in the cost report
     prompt: Callable[[PublicCompanyFacts], str]
     slots: tuple[Slot, ...]
+    one_person_each: tuple[str, ...] = ()  # fields one name may fill only once between them
 
 
 @dataclass(frozen=True)
@@ -73,7 +77,7 @@ def _value(slot: Slot, text: str, own_domain: str) -> str | None:
         if parts.scheme not in ("http", "https") or not own or not (host == own or host.endswith("." + own)) or " " in value:
             return None
         return f"{parts.scheme}://{parts.netloc}{parts.path}".rstrip("/") or None
-    if "http" in value.casefold():
+    if "http" in value.casefold() or is_bare_answer(value) or is_call_to_action(value):
         return None
     return slot.transform(value) if slot.transform else value
 
@@ -91,9 +95,10 @@ def parse_profile(answer: GroundedAnswer, slots: tuple[Slot, ...], own_domain: s
             label, separator, rest = line.partition(":")
             slot = by_label.get(label.strip(" *").casefold())
             citations = [answer.citations[i] for i in support.citations if i < len(answer.citations)]
+            citations = [citation for citation in citations if not is_user_generated(citation.domain)]
             if not separator or slot is None or not citations or slot.key in taken:
                 continue
-            for part in (re.split(r"[;,]", rest) if slot.many else [rest]):
+            for part in (split_items(rest) if slot.many else [rest]):
                 value = _value(slot, part, own_domain)
                 items = seen.setdefault(slot.key, set())
                 if value is None or value.casefold() in items or len(items) >= (MAX_MANY if slot.many else 1):
@@ -103,6 +108,10 @@ def parse_profile(answer: GroundedAnswer, slots: tuple[Slot, ...], own_domain: s
             if not slot.many and slot.key in seen:
                 taken.add(slot.key)
     return found
+
+
+def _same(name: str) -> str:
+    return normalize_name(name).replace(" ", "")
 
 
 def find_profile(context: StepContext, company, writer: ClaimWriter, question: ProfileQuestion, own_domain: str | None) -> int:
@@ -120,9 +129,18 @@ def find_profile(context: StepContext, company, writer: ClaimWriter, question: P
         return 0
     writer.extracted_by = writer.extracted_by or f"gemini:{context.model or 'unknown'}"
     stored = 0
+    names = {_same(str(value)) for value in EvidenceClaim.objects.filter(
+        company=company, field_definition__field_key__in=question.one_person_each, superseded_by__isnull=True, value__isnull=False,
+    ).values_list("value", flat=True)}
     for item in parse_profile(answer, question.slots, own_domain or ""):
         if item.key not in needed:
             continue
+        if item.key in question.one_person_each:
+            if _same(item.value) in names:
+                open_gap(company, FieldDefinition.get_live(item.key), GapReason.NEEDS_VERIFICATION,
+                         "The search named the same person as for another buying role; no separate person was found.", context.run)
+                continue
+            names.add(_same(item.value))
         claim = writer.claim_from_citation(FieldDefinition.get_live(item.key), item.key, item.value, item.citation, item.line,
                                            source_type_for(item.citation.domain, own_domain or ""))
         stored += 1 if claim is not None else 0

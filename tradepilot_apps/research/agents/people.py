@@ -194,6 +194,7 @@ TEAM_QUESTION = ProfileQuestion(
            Slot("procurement", "people.procurement_buyer", max_words=5, transform=_person),
            Slot("category buyer", "people.category_buyer", max_words=5, transform=_person),
            Slot("quality", "people.technical_quality_influencer", max_words=5, transform=_person)),
+    one_person_each=(F_BUYER, "people.procurement_buyer", "people.category_buyer", "people.technical_quality_influencer"),
 )
 
 
