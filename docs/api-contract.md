@@ -753,6 +753,78 @@ Response `data` (The updated contact; camelCase):
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
 
+#### `GET /api/v1/companies/legal_entity/data/get/`
+
+**Read stored GLEIF data**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+One stored page of one GLEIF dataset, exactly as GLEIF returned it (public data, CC0). The dataset names come from the legal entity list. 404 when the entity is not this company's or the page is not stored.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | Company id |
+| `dataset` | string | yes | Dataset name |
+| `legal_entity_id` | integer | yes | Legal entity id |
+| `page` | integer | no | Page number, from 1 |
+
+Response `data` (One page of registry data; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `legalEntityId` | integer |  |
+| `dataset` | string |  |
+| `page` | integer |  |
+| `pages` | integer |  |
+| `totalRows` | integer, or null |  |
+| `sourceUrl` | string |  |
+| `fetchedAt` | string (date-time) |  |
+| `payload` | any, or null | GLEIF's response exactly as received |
+
+#### `GET /api/v1/companies/legal_entity/get/`
+
+**List a company's legal entities**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The registered entities linked to a company (candidates and a person's primary one), their parents, and which GLEIF datasets are stored for each, with how complete they are. Datasets arrive in the background, so isComplete can be false.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | Company id |
+
+Response `data` (The company's legal entities; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyId` | integer |  |
+| `legalEntities` | array of object |  |
+| `legalEntities[].legalEntityId` | integer |  |
+| `legalEntities[].linkType` | string |  |
+| `legalEntities[].lei` | string, or null |  |
+| `legalEntities[].legalName` | string |  |
+| `legalEntities[].jurisdiction` | string |  |
+| `legalEntities[].registrationNumber` | string, or null |  |
+| `legalEntities[].registryName` | string, or null |  |
+| `legalEntities[].legalForm` | string, or null |  |
+| `legalEntities[].entityStatus` | string |  |
+| `legalEntities[].registeredAddress` | string, or null |  |
+| `legalEntities[].verificationStatus` | string |  |
+| `legalEntities[].parents` | array of object |  |
+| `legalEntities[].parents[].relationshipType` | string |  |
+| `legalEntities[].parents[].legalEntityId` | integer |  |
+| `legalEntities[].parents[].lei` | string, or null |  |
+| `legalEntities[].parents[].legalName` | string |  |
+| `legalEntities[].datasets` | array of object |  |
+| `legalEntities[].datasets[].dataset` | string |  |
+| `legalEntities[].datasets[].pages` | integer |  |
+| `legalEntities[].datasets[].rowsStored` | integer |  |
+| `legalEntities[].datasets[].totalRows` | integer, or null |  |
+| `legalEntities[].datasets[].isComplete` | boolean |  |
+| `legalEntities[].datasets[].fetchedAt` | string (date-time) |  |
+
 ### Group: dictionary
 
 #### `GET /api/v1/dictionary/field/get/`

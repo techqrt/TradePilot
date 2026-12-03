@@ -358,3 +358,41 @@ Owner request: research must use search, not the model's memory, and find as man
 New: SOURCING asks `sourcing.find_profile` (made in, production type, certifications) when its site fields are empty, like company, business model and product (`agents/sourcing.py`). Default `MAX_SOURCE_QUERIES_PER_RUN` raised 40 -> 80 so the extra attempts and questions never run a run out of calls (the paid searches stay bounded by the same budget).
 
 Real run, TANSHU VAIDIK (review database, 2026-11-27): all 11 steps, 31 claims (16 and 18 in the two runs before), 23 of 80 calls, 16 paid searches, $0.229 at list price. Sourcing now has India, a supplier type and six certifications; competition 8 brands (only the `.nudge` attempt searched); trade fairs 1; news, marketplace, people, LinkedIn still empty (nothing cited). **Not verified by a person:** the cited pages behind the certifications and the trade-fair line (the trade-fair value is hedged text: "Bharat Tex (or associated textile exhibition directory event...", which should probably be refused); whether the escalation keeps working over many companies.
+
+## 22. GLEIF legal-entity lookup (built 2026-12-03)
+
+**Source facts** (GLEIF API documentation and LEI Data Terms of Use, read 2026-12-03): `https://api.gleif.org/api/v1`, no key, free, data under CC0 1.0, 60 requests a minute per user. The documentation warns that a name match does not show the LEI belongs to the entity you mean.
+
+**Where it runs:** inside the IDENTITY step, after the website was read (so the company's country may be known). Code: `research/providers/gleif.py` (client, limiter at 50 a minute, call log with cost 0), `research/agents/legal_entity.py`. It does not use the run's call budget. Any failure becomes a gap or a log line and never repeats the step's paid calls.
+
+**Switches (both needed):** `GLEIF_BASE_URL=https://api.gleif.org/api/v1` (https only) and the `GLEIF` provider enabled by an ADMIN in the admin site. The five dictionary fields must be loaded (`load_field_dictionary`).
+
+**What is sent:** the company's name without its legal form. Nothing else.
+
+**Matching:** the record's legal name or another name must equal the company's name (or a legal, trading or former alias) once legal forms are removed. With a known country, the legal or headquarters address must be in it.
+
+| Result | Stored |
+|---|---|
+| Exactly one ACTIVE match in the known country, or a person's PRIMARY entity | candidate, legal name, LEI, direct and ultimate parent |
+| Several matches, unknown country, or an inactive entity | candidates only (at most 5), plus a gap |
+| Same name only in other countries, or no exact name | a gap |
+
+Claims are UNVERIFIED with source type `REGISTRY_GLEIF`. Links are CANDIDATE: nothing becomes PRIMARY or VERIFIED, a REJECTED link is left alone, and **identity confidence is not changed** (the points are a business rule). A stored `LegalEntity` row is refreshed only with the readable registry and legal-form names.
+
+**Limits:** only the first 50 search results are read; GLEIF's name filter is the only search used (fuzzy completion is not); many companies have no LEI; there is no API for a person to mark a candidate PRIMARY or REJECTED (admin site only).
+
+**Real check (throwaway database, public names):** Apple Operations International (IE) filled name, LEI and Apple Inc. as both parents; Apple Inc. and Nestlé S.A. filled name and LEI, no parent reported; "Patagonia" with no country stored two candidates (Cayman Islands, France) and an ambiguity gap; "Patagonia Works" had no exact match. Calls took 0.5 to 1.3 seconds.
+
+## 23. GLEIF: every detail of the matched entity (built 2026-12-03, owner: 'pull all details')
+
+**At once, from the record already received (no extra call):** legal and headquarters address, jurisdiction, registration number, entity status and category, incorporation date, LEI registration status and next renewal, BIC codes, other names (previous names become `FORMER_NAME` aliases, trading names `TRADING_NAME`). City and corporate office address are filled only when the company has no value, because a differently written second value would become a conflict; the registry headquarters address always has its own field.
+
+**In the background** (`research.gleif_details`, bulk queue; or `manage.py gleif_details <company_id> [--entity ID] [--refresh]`): every link the record carries (parents or the reporting exception, direct and ultimate children and their relationship records, ISINs, change history, managing LOU, LEI issuer and its jurisdiction lists) with every page, plus registration and validation authority, legal form, jurisdiction, regions and countries. Responses are stored as received in `legal_entity_registry_page`. Slices of 30 calls, 60 s apart; at most 500 pages per dataset (then marked incomplete); a link that fails three times is given up and the others carry on; pages older than 30 days are read again when the fetch next runs. When complete: readable registry and legal-form names, state name (only if empty), up to 100 direct subsidiaries in `identity.subsidiaries`, and the reason a parent is not reported in the gap.
+
+**Which entities:** the confirmed one (see section 22). Candidates and parents keep their record only.
+
+**Reading it:** `GET companies/legal_entity/get/?company_id=` (entities, parents, datasets and completeness) and `GET companies/legal_entity/data/get/?company_id=&legal_entity_id=&dataset=&page=` (one stored page).
+
+**Dictionary:** 14 more fields (165 rows in the CSV). **Migration:** `companies/0003`.
+
+**GLEIF behaviour found on real calls:** a single-record link given a page size answers HTTP 500; the issuer-jurisdictions next link carries `sort=countryCode`, which GLEIF refuses (retried without it).

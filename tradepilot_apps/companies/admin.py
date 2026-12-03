@@ -7,6 +7,7 @@ from tradepilot_apps.companies.models import (
     CompanyRelationship,
     Contact,
     LegalEntity,
+    LegalEntityRegistryPage,
     LegalEntityRelationship,
 )
 
@@ -86,3 +87,18 @@ class CompanyRelationshipAdmin(SoftDeleteAdmin):
     list_filter = ("relationship_type", "channel_scope", "verification_status")
     raw_id_fields = ("company", "related_company")
     readonly_fields = ("created_at", "updated_at")
+
+
+@admin.register(LegalEntityRegistryPage)
+class LegalEntityRegistryPageAdmin(admin.ModelAdmin):
+    """What GLEIF returned. Read only: it is replaced by asking GLEIF again, never typed."""
+
+    list_display = ("legal_entity", "dataset", "page_number", "row_count", "total_rows", "created_at")
+    list_filter = ("dataset",)
+    search_fields = ("legal_entity__lei", "legal_entity__legal_name")
+
+    def has_add_permission(self, request) -> bool:
+        return False
+
+    def has_change_permission(self, request, obj=None) -> bool:
+        return False

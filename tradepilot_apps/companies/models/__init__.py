@@ -11,11 +11,13 @@ from tradepilot_apps.companies.models.contact import (
     Seniority,
 )
 from tradepilot_apps.companies.models.legal_entity import EntityStatus, LegalEntity
+from tradepilot_apps.companies.models.legal_entity_registry_page import LegalEntityRegistryPage
 from tradepilot_apps.companies.models.legal_entity_relationship import LegalEntityRelationship, LegalRelationshipType
 
 __all__ = [
     "AliasType", "BuyingRole", "ChannelScope", "Company", "CompanyAlias", "CompanyLegalEntity",
     "CompanyRelationship", "Contact", "DataOrigin", "Department", "EntityKind", "EntityStatus",
-    "InfluenceLevel", "LegalEntity", "LegalEntityRelationship", "LegalRelationshipType", "LinkType",
+    "InfluenceLevel", "LegalEntity",
+    "LegalEntityRegistryPage", "LegalEntityRelationship", "LegalRelationshipType", "LinkType",
     "RelationshipType", "Seniority", "normalize_alias",
 ]

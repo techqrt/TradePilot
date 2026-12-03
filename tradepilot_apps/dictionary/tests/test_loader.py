@@ -44,18 +44,18 @@ class LoaderTestCase(TestCase):
 
 
 class RealDraftTests(LoaderTestCase):
-    def test_the_draft_file_loads_146_draft_rows_and_approves_none(self) -> None:
+    def test_the_draft_file_loads_165_draft_rows_and_approves_none(self) -> None:
         output = self.load(DRAFT_CSV)
-        self.assertIn("added: 146", output)
-        self.assertEqual(FieldDefinition.objects.count(), 146)
+        self.assertIn("added: 165", output)
+        self.assertEqual(FieldDefinition.objects.count(), 165)
         self.assertEqual(FieldDefinition.objects.exclude(dictionary_status=DictionaryStatus.DRAFT).count(), 0)
         self.assertEqual(FieldDefinition.objects.filter(approved_by__isnull=False).count(), 0)
 
     def test_ownership_and_shape_match_the_proposal(self) -> None:
         self.load(DRAFT_CSV)
         owners = Counter(FieldDefinition.objects.values_list("owner_type", flat=True))
-        self.assertEqual(dict(owners), {"RESEARCH": 99, "DERIVED": 36, "SALES": 10, "SYSTEM": 1})
-        self.assertEqual(FieldDefinition.objects.filter(cardinality="MANY").count(), 18)
+        self.assertEqual(dict(owners), {"RESEARCH": 118, "DERIVED": 36, "SALES": 10, "SYSTEM": 1})
+        self.assertEqual(FieldDefinition.objects.filter(cardinality="MANY").count(), 22)
         self.assertFalse(FieldDefinition.objects.filter(owner_type__in=["DERIVED", "SYSTEM"], allow_user_entry=True).exists())
         seniority = FieldDefinition.objects.get(field_key="people.decision_maker_seniority")
         self.assertEqual(seniority.enum_values, ["C_LEVEL", "VP", "DIRECTOR", "MANAGER", "OTHER"])
@@ -66,7 +66,7 @@ class RealDraftTests(LoaderTestCase):
         stamps = dict(FieldDefinition.objects.values_list("pk", "updated_at"))
         output = self.load(DRAFT_CSV)
         self.assertIn("added: 0", output)
-        self.assertIn("unchanged: 146", output)
+        self.assertIn("unchanged: 165", output)
         self.assertEqual(dict(FieldDefinition.objects.values_list("pk", "updated_at")), stamps)
 
     def test_row_order_becomes_sort_order(self) -> None:
@@ -95,7 +95,7 @@ class DraftUpdateTests(LoaderTestCase):
     def test_the_draft_sets_one_source_category_everywhere_and_three_for_business_model(self) -> None:
         self.load(DRAFT_CSV)
         counts = Counter(FieldDefinition.objects.values_list("min_source_categories", flat=True))
-        self.assertEqual(counts, Counter({1: 145, 3: 1}))
+        self.assertEqual(counts, Counter({1: 164, 3: 1}))
         self.assertEqual(FieldDefinition.objects.get(field_key="company.business_model").min_source_categories, 3)
         self.assertFalse(FieldDefinition.objects.filter(required_confidence__isnull=False).exists())
 

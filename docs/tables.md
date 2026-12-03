@@ -353,3 +353,7 @@ Development runs on SQLite 3 (`DB_ENGINE=sqlite3`, the default). The server will
 8. **Time.** `USE_TZ = True`, all datetimes timezone-aware, no database-side `NOW()` defaults. `created_at` and `updated_at` are set by Django, not by the database.
 9. **Migrations.** Plain Django operations only. SQLite rebuilds a table to add or change a constraint; that is fine for development data, which is disposable.
 10. **Moving to the server.** Set `DB_ENGINE=postgresql` and the connection values, run `migrate` on an empty database, run the test suite, then load any data. Development data does not move automatically; if some must, use `dumpdata` and `loaddata` after `migrate`.
+
+## legal_entity_registry_page (companies, added 2026-12-03)
+
+One page of one GLEIF dataset about a legal entity, stored as received. `registry_page_id` PK; `legal_entity` FK CASCADE; `dataset` (80); `page_number`; `source_url`; `payload` JSON null; `row_count`; `total_rows` null; `next_url`; `failed_attempts` (0 = read); `created_at`, `updated_at`. Unique (`legal_entity`, `dataset`, `page_number`). A cache of public data, replaced on re-reading.

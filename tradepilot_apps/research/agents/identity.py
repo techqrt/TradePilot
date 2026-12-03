@@ -15,6 +15,7 @@ from tradepilot_apps.common.normalizers import is_valid_domain, normalize_domain
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.dictionary.models import FieldDefinition
 from tradepilot_apps.research.agents.common import ClaimWriter, Fact, checked_fact, open_gap, page_text, parse_json, read_site
+from tradepilot_apps.research.agents.legal_entity import lookup_legal_entity
 from tradepilot_apps.research.models import GapReason
 from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts, public_facts
 from tradepilot_apps.research.providers.website import FetchedPage
@@ -152,6 +153,8 @@ class IdentityHandler(StepHandler):
         else:
             open_gap(company, definitions[FIELD_DOMAIN], GapReason.UNKNOWN,
                      "No website of the company could be read and matched to its name.", context.run)
+
+        added = lookup_legal_entity(context, company) or added  # GLEIF: after the website, which may have told us the country
 
         threshold = configurations.identity_confidence_threshold
         previous = company.identity_confidence or 0

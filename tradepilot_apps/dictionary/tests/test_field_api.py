@@ -127,7 +127,7 @@ class ListFieldsApiTests(FieldApiTestCase):
         call_command("load_field_dictionary", str(DRAFT_CSV), verbosity=0)
         first = self.get("dictionary-field-get-all", limit=100).json()["data"]
         second = self.get("dictionary-field-get-all", limit=100, page_num=2).json()["data"]
-        self.assertEqual((first["totalCount"], first["totalPage"], len(first["data"]), len(second["data"])), (146, 2, 100, 46))
+        self.assertEqual((first["totalCount"], first["totalPage"], len(first["data"]), len(second["data"])), (165, 2, 100, 65))
         self.assertEqual({row["dictionaryStatus"] for row in first["data"] + second["data"]}, {DictionaryStatus.DRAFT})
         sales = self.get("dictionary-field-get-all", owner_type="SALES", limit=100).json()["data"]
         self.assertEqual(sales["totalCount"], 10)

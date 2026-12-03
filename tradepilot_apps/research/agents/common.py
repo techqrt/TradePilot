@@ -193,7 +193,13 @@ class ClaimWriter:
         )
         return self._write(definition, key, value, source, source_type, quote, timezone.now(), by_model=True, scope=scope)
 
-    def _write(self, definition, key, value, source, source_type, quote, verified_at, *, by_model: bool, scope):
+    def claim_from_registry(self, definition, key, value, source, source_type: str, quote: str):
+        """Stores one claim our own code copied from a registry's record (no model)."""
+        return self._write(definition, key, value, source, source_type, quote, timezone.now(), by_model=False, scope=None,
+                           reader=self.extracted_by)
+
+    def _write(self, definition, key, value, source, source_type, quote, verified_at, *, by_model: bool, scope,
+               reader: str = "TradePilot website reader"):
         if definition is None:
             open_gap(self.company, None, "UNAVAILABLE", f"The dictionary field {key} is not loaded.", self.run)
             return None
@@ -205,7 +211,7 @@ class ClaimWriter:
         added = EvidenceIntake.add_claim(
             company=self.company, definition=definition, value=clean, source_type=source_type, source=source,
             research_run=self.run, supporting_evidence=quote, last_verified_at=verified_at, is_ai_generated=by_model,
-            extracted_by=self.extracted_by if by_model else "TradePilot website reader", evidence_scope=scope,
+            extracted_by=self.extracted_by if by_model else reader, evidence_scope=scope,
         )
         close_gaps(self.company, definition, added)
         self.stored += 1
