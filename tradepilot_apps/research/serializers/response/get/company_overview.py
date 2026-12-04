@@ -18,6 +18,8 @@ class BriefScoreSerializer(serializers.Serializer):
     priorityTier = serializers.CharField(allow_null=True)
     configVersion = serializers.IntegerField()
     computedAt = serializers.DateTimeField()
+    scoredByType = serializers.CharField()
+    systemScore = serializers.IntegerField(allow_null=True, help_text="The latest system score, whatever is current")
 
 
 class BriefOpportunitySerializer(serializers.Serializer):

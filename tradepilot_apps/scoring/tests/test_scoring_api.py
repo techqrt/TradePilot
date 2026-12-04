@@ -13,7 +13,8 @@ from tradepilot_apps.scoring.tests.base import even_weights
 CONFIG_KEYS = {"configId", "version", "status", "weights", "formulaDescription", "priorityThresholds", "minimumDataRules",
                "approvedById", "approvedByName", "approvedAt", "createdAt", "updatedAt"}
 SCORE_KEYS = {"scoreId", "companyId", "companyName", "configId", "configVersion", "researchRunId", "overallScore", "priorityTier",
-              "explanation", "scoredByType", "computedAt", "createdAt"}
+              "explanation", "scoredByType", "scoredByName", "recommendedProduct",
+              "recommendedNextAction", "pitchAngle", "computedAt", "createdAt"}
 COMPONENT_KEYS = {"dimension", "value", "insufficientDataReason", "rationale", "weightUsed", "evidenceClaimIds"}
 
 

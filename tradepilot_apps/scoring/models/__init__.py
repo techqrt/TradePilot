@@ -2,6 +2,7 @@ from tradepilot_apps.scoring.models.opportunity_score import (
     OpportunityScore,
     OpportunityScoreComponent,
     PriorityTier,
+    RecommendedNextAction,
     ScoredByType,
 )
 from tradepilot_apps.scoring.models.product_opportunity import OpportunityKind, ProductOpportunity
@@ -14,6 +15,7 @@ __all__ = [
     "OpportunityScoreComponent",
     "PriorityTier",
     "ProductOpportunity",
+    "RecommendedNextAction",
     "ScoredByType",
     "ScoringConfig",
     "validate_weights",

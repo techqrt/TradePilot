@@ -52,11 +52,13 @@ class CompanyBrief:
 
     @staticmethod
     def _score(company_id: int) -> dict | None:
-        score = OpportunityScore.objects.filter(company_id=company_id).select_related("config").order_by("-computed_at", "-score_id").first()
-        if score is None:
+        found = OpportunityScore.current_for([company_id], ["score_id", "overall_score", "priority_tier", "config__version", "computed_at"])
+        if company_id not in found:
             return None
-        return {"scoreId": score.pk, "overallScore": score.overall_score, "priorityTier": score.priority_tier,
-                "configVersion": score.config.version, "computedAt": score.computed_at}
+        score, system = found[company_id]
+        return {"scoreId": score["score_id"], "overallScore": score["overall_score"], "priorityTier": score["priority_tier"],
+                "configVersion": score["config__version"], "computedAt": score["computed_at"], "scoredByType": score["scored_by_type"],
+                "systemScore": system["overall_score"] if system else None}
 
     @staticmethod
     def _opportunities(company_id: int) -> list[dict]:

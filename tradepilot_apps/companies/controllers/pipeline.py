@@ -26,7 +26,8 @@ class PipelineViewController:
     @extend_schema(
         summary="List companies with their pipeline values",
         description="Every active company with its stage, value, probability, weighted value, dates and statuses, main product "
-        "category, business model, contact count and latest score. Any signed-in user. `search_key` looks at the name, domain "
+        "category, business model, contact count and current score (the latest manual one, else the latest system one; `systemScore` "
+        "is shown beside it). Any signed-in user. `search_key` looks at the name, domain "
         "and aliases; `stage`, `owner_id` and `country_code` combine (`stage=NONE` has no stage, `UNRECOGNISED` an old value "
         "outside the list). `sort_by`: displayName, opportunityValue, probability, expectedOrderDate or latestScore; unknown "
         "values come last. `filter_key` is not used here. Amounts are in `currency`. Unknown is null, never 0. Stage and values "

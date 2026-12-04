@@ -1,5 +1,6 @@
 import logging
 
+from django.contrib.auth import get_user_model
 from rest_framework import status
 from rest_framework.response import Response
 
@@ -10,6 +11,7 @@ from tradepilot_apps.common.utils import Utils
 from tradepilot_apps.companies.access import assert_can_edit
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.evidence.models import EvidenceClaim
+from tradepilot_apps.scoring.dataclasses.request.create.manual_score import CreateManualScore
 from tradepilot_apps.scoring.dataclasses.request.create.score import CreateScore
 from tradepilot_apps.scoring.dataclasses.request.get.scoring import GetAllScores, GetScore
 from tradepilot_apps.scoring.models import OpportunityScore, OpportunityScoreComponent
@@ -40,6 +42,20 @@ class ScoreView:
         assert_can_edit(params.user_id, company["created_by_id"], company["owner_id"])
         score = ScoringEngine.score_company(params.company_id)  # 409 when no config is ACTIVE
         logger.info("Company scored: score_id=%s company_id=%s by user_id=%s", score.pk, params.company_id, params.user_id)
+        return Response(status=status.HTTP_201_CREATED, data=Utils.success_response_data(message=self.data_create, data=self._detail(score.pk)))
+
+    @Common(response_handler=ScoreResponseSerializer).exception_handler
+    def create_manual_extract(self, params: CreateManualScore) -> Response:
+        company = Company.get(params.company_id, ["created_by_id", "owner_id"])
+        if company is None:
+            raise NotFoundError("Company not found")
+        assert_can_edit(params.user_id, company["created_by_id"], company["owner_id"])
+        score = ScoringEngine.score_manually(  # 409 when no config is ACTIVE
+            params.company_id, get_user_model().objects.get(pk=params.user_id), params.components,
+            recommended_product=params.recommended_product, recommended_next_action=params.recommended_next_action,
+            pitch_angle=params.pitch_angle,
+        )
+        logger.info("Company scored by hand: score_id=%s company_id=%s by user_id=%s", score.pk, params.company_id, params.user_id)
         return Response(status=status.HTTP_201_CREATED, data=Utils.success_response_data(message=self.data_create, data=self._detail(score.pk)))
 
     @Common(response_handler=ScoreResponseSerializer).exception_handler

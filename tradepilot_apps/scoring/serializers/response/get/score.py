@@ -17,6 +17,10 @@ class ScoreSerializer(serializers.Serializer):
     priorityTier = serializers.CharField(required=False, allow_null=True)
     explanation = serializers.CharField(required=False, allow_blank=True)
     scoredByType = serializers.CharField(required=False)
+    scoredByName = serializers.CharField(required=False, allow_null=True, help_text="Who entered a manual score; null for a system score")
+    recommendedProduct = serializers.CharField(required=False, allow_null=True)
+    recommendedNextAction = serializers.CharField(required=False, allow_null=True)
+    pitchAngle = serializers.CharField(required=False, allow_null=True)
     computedAt = serializers.DateTimeField(required=False)
     createdAt = serializers.DateTimeField(required=False)
 

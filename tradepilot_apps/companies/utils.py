@@ -61,5 +61,6 @@ class PipelineUtils(ColumnMapper):
         "customer_status": "customerStatus", "primary_product_category": "primaryProductCategory",
         "primary_product_category_status": "primaryProductCategoryStatus", "business_model": "businessModel",
         "business_model_status": "businessModelStatus", "latest_score": "latestScore", "priority_tier": "priorityTier",
+        "latest_score_type": "latestScoreType", "system_score": "systemScore",
         "scored_at": "scoredAt", "score_config_version": "scoreConfigVersion",
     }

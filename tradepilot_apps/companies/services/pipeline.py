@@ -24,11 +24,27 @@ FIELDS = {
 }
 WITH_STATUS = ("primary_product_category", "business_model")  # researched, so the reader needs to know how sure it is
 SORTABLE = ("display_name", "opportunity_value", "probability", "expected_order_date", "latest_score")
+SCORE_COLUMNS = ["overall_score", "priority_tier", "computed_at", "config__version"]
 COMPANY_COLUMNS = ["company_id", "display_name", "primary_domain", "country_code", "owner_id", "owner__name"]
 
 
 def _amount(number: Decimal) -> float:
     return float(number.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def profile_values(company_ids: list[int], fields: dict[str, str]) -> dict[int, dict]:
+    """company id -> {name: (value, verification status)} for `fields` ({name: field key}), in one read. A value resting only
+    on RESTRICTED sources is left out, as on the profile."""
+    names = {key: name for name, key in fields.items()}
+    found: dict[int, dict] = {}
+    queryset = (ProfileField.objects.filter(company_id__in=company_ids, field_definition__field_key__in=names)
+                .select_related("field_definition").prefetch_related("selected_claims__source"))
+    for field in queryset:
+        claims = list(field.selected_claims.all())
+        if claims and all(c.source is not None and c.source.compliance_status == ComplianceStatus.RESTRICTED for c in claims):
+            continue
+        found.setdefault(field.company_id, {})[names[field.field_definition.field_key]] = (field.value, field.verification_status)
+    return found
 
 
 class Pipeline:
@@ -38,8 +54,8 @@ class Pipeline:
         companies = Company.get_all(COMPANY_COLUMNS, search_key=search_key, from_date=from_date, to_date=to_date,
                                     named_filters=named_filters)
         ids = [company["company_id"] for company in companies]
-        values = Pipeline._values(ids)
-        scores = Pipeline._latest_scores(ids)
+        values = profile_values(ids, FIELDS)
+        scores = OpportunityScore.current_for(ids, SCORE_COLUMNS)
         contacts = dict(Contact.objects.filter(company_id__in=ids, is_active=True).order_by()
                         .values_list("company_id").annotate(total=Count("contact_id")))
         rows = [Pipeline._row(company, values.get(company["company_id"], {}), scores.get(company["company_id"]),
@@ -63,30 +79,8 @@ class Pipeline:
     # ---- reading ----
 
     @staticmethod
-    def _values(company_ids: list[int]) -> dict[int, dict]:
-        """company id -> {column: (value, verification status)}."""
-        columns = {key: column for column, key in FIELDS.items()}
-        found: dict[int, dict] = {}
-        queryset = (ProfileField.objects.filter(company_id__in=company_ids, field_definition__field_key__in=columns)
-                    .select_related("field_definition").prefetch_related("selected_claims__source"))
-        for field in queryset:
-            claims = list(field.selected_claims.all())
-            if claims and all(c.source is not None and c.source.compliance_status == ComplianceStatus.RESTRICTED for c in claims):
-                continue
-            found.setdefault(field.company_id, {})[columns[field.field_definition.field_key]] = (field.value, field.verification_status)
-        return found
-
-    @staticmethod
-    def _latest_scores(company_ids: list[int]) -> dict[int, dict]:
-        latest: dict[int, dict] = {}
-        rows = (OpportunityScore.objects.filter(company_id__in=company_ids).order_by("company_id", "-computed_at", "-score_id")
-                .values("company_id", "overall_score", "priority_tier", "computed_at", "config__version"))
-        for row in rows:
-            latest.setdefault(row["company_id"], row)
-        return latest
-
-    @staticmethod
-    def _row(company: dict, values: dict, score: dict | None, contact_count: int) -> dict:
+    def _row(company: dict, values: dict, scores: tuple[dict, dict | None] | None, contact_count: int) -> dict:
+        score, system = scores or (None, None)
         value = {column: values.get(column, (None, None))[0] for column in FIELDS}
         amount = rules.money_of(value["opportunity_value"])
         chance = rules.probability_of(value["probability"])
@@ -103,6 +97,8 @@ class Pipeline:
             "expected_order_date": value["expected_order_date"], "po_status": value["po_status"],
             "customer_status": value["customer_status"],
             "latest_score": score["overall_score"] if score else None,
+            "latest_score_type": score["scored_by_type"] if score else None,
+            "system_score": system["overall_score"] if system else None,
             "priority_tier": score["priority_tier"] if score else None,
             "scored_at": score["computed_at"] if score else None,
             "score_config_version": score["config__version"] if score else None,

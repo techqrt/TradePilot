@@ -18,6 +18,18 @@ class ConfigUtils(ColumnMapper):
     }
 
 
+class QueueUtils(ColumnMapper):
+    mapped_columns_name = {
+        "company_id": "companyId", "display_name": "displayName", "primary_domain": "primaryDomain", "country_code": "countryCode",
+        "owner_id": "ownerId", "owner__name": "ownerName", "product_category": "productCategory",
+        "product_category_status": "productCategoryStatus", "state": "state", "current_score_id": "currentScoreId",
+        "current_score": "currentScore", "current_score_type": "currentScoreType", "priority_tier": "priorityTier",
+        "scored_at": "scoredAt", "score_config_version": "scoreConfigVersion", "scored_by_name": "scoredByName",
+        "system_score_id": "systemScoreId", "system_score": "systemScore", "system_scored_at": "systemScoredAt",
+        "recommended_product": "recommendedProduct", "recommended_next_action": "recommendedNextAction", "pitch_angle": "pitchAngle",
+    }
+
+
 class ScoreUtils(ColumnMapper):
     mapped_columns_name = {
         "score_id": "scoreId",
@@ -30,6 +42,10 @@ class ScoreUtils(ColumnMapper):
         "priority_tier": "priorityTier",
         "explanation": "explanation",
         "scored_by_type": "scoredByType",
+        "scored_by__name": "scoredByName",
+        "recommended_product": "recommendedProduct",
+        "recommended_next_action": "recommendedNextAction",
+        "pitch_angle": "pitchAngle",
         "computed_at": "computedAt",
         "created_at": "createdAt",
     }

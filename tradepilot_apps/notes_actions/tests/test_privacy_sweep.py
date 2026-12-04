@@ -3,6 +3,7 @@ import logging
 from django.urls import resolve, reverse
 
 from tradepilot_apps.activity_log.models import ActivityLog
+from tradepilot_apps.common.models import ScoreDimension
 from tradepilot_apps.common.tests.test_route_guard import ROUTES
 from tradepilot_apps.dictionary.models import OwnerType
 from tradepilot_apps.evidence.models import ConflictSet
@@ -28,6 +29,7 @@ MARKS = {
     "decision": "mark-decision-registry-is-right",
     "stage": "mark-stage-negotiating-with-priya",
     "body": "mark-body-pitch-the-buyer",
+    "score": "mark-score-priya-seems-keen",
 }
 
 
@@ -94,6 +96,9 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
         config = ScoringConfig.objects.create(version=1, weights=even_weights(), formula_description=MARKS["body"])
         self.put("scoring-config-activate", {"config_id": config.pk})
         self.post("scoring-score-create", {"company_id": self.company.pk})
+        self.post("scoring-score-create-manual", {
+            "company_id": self.company.pk, "recommended_product": MARKS["score"], "pitch_angle": MARKS["score"] + "-pitch",
+            "components": [{"dimension": name, "value": 50, "rationale": MARKS["score"]} for name in ScoreDimension.values]})
         self.sign_in()
         self.delete("notes-note-delete", note_id=reply)
         self.delete("notes-note-delete", note_id=note)

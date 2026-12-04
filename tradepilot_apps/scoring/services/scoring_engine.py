@@ -1,6 +1,6 @@
 from decimal import ROUND_HALF_UP, Decimal
 
-from tradepilot_apps.common.exceptions import BusinessRuleError, NotFoundError
+from tradepilot_apps.common.exceptions import BusinessRuleError, NotFoundError, ValidationErrors
 from tradepilot_apps.common.models import ComplianceStatus, ScoreDimension, VerificationStatus
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.dictionary.models import OwnerType
@@ -10,6 +10,9 @@ from tradepilot_apps.scoring.models import OpportunityScore, PriorityTier, Score
 from tradepilot_apps.scoring.services import coverage_rules as rules
 
 DEFAULT_MINIMUM_KNOWN = 1
+SYSTEM_BASIS = "Values measure how completely and reliably the profile is known (evidence-weighted coverage), not commercial fit."
+MANUAL_BASIS = "Values were entered by a person."
+NOT_SCORED = "Not scored by the person who entered this score"
 
 
 def _filled(value) -> bool:
@@ -44,6 +47,31 @@ class ScoringEngine:
         return OpportunityScore.record(
             company_id=company_id, config_id=config.pk, scored_by_type=ScoredByType.SYSTEM, components=components,
             overall_score=overall, priority_tier=tier, explanation=explanation, research_run_id=research_run_id,
+        )
+
+    @staticmethod
+    def score_manually(
+        company_id: int, scorer, values: dict[str, tuple[int, str]], recommended_product: str | None = None,
+        recommended_next_action: str | None = None, pitch_angle: str | None = None,
+    ) -> OpportunityScore:
+        """Stores a person's score: {dimension: (value, rationale)}. The overall score and tier are calculated with the
+        ACTIVE config exactly as for a system score, so both read alike; a dimension left out has no value. Too few
+        dimensions for an overall score is refused, so a person's score always has one."""
+        config = ScoringConfig.get_active()
+        if config is None:
+            raise BusinessRuleError("No scoring config is ACTIVE; an ADMIN must approve one before a company can be scored")
+        components = [
+            {"dimension": dimension, "value": values[dimension][0], "rationale": values[dimension][1]} if dimension in values
+            else {"dimension": dimension, "value": None, "insufficient_data_reason": NOT_SCORED}
+            for dimension in ScoreDimension.values
+        ]
+        overall, tier, explanation = ScoringEngine._overall(config, components, MANUAL_BASIS)
+        if overall is None:
+            raise ValidationErrors([{"components": [explanation]}])
+        return OpportunityScore.record(
+            company_id=company_id, config_id=config.pk, scored_by_type=ScoredByType.MANUAL, scored_by=scorer,
+            components=components, overall_score=overall, priority_tier=tier, explanation=explanation,
+            recommended_product=recommended_product, recommended_next_action=recommended_next_action, pitch_angle=pitch_angle,
         )
 
     @staticmethod
@@ -108,13 +136,13 @@ class ScoringEngine:
                 "evidence_claim_ids": claim_ids}
 
     @staticmethod
-    def _overall(config: ScoringConfig, components: list[dict]) -> tuple[int | None, str | None, str]:
+    def _overall(config: ScoringConfig, components: list[dict], basis: str = SYSTEM_BASIS) -> tuple[int | None, str | None, str]:
         weights = {dimension: Decimal(str(weight)) for dimension, weight in config.weights.items()}
         known = [c for c in components if c["value"] is not None and weights[c["dimension"]] > 0]
         unknown = [c["dimension"] for c in components if c["value"] is None]
         minimum = (config.minimum_data_rules or {}).get("minimum_known_dimensions", DEFAULT_MINIMUM_KNOWN)
         total = sum((weights[c["dimension"]] for c in known), Decimal(0))
-        head = f"Scoring config v{config.version}. Values measure how completely and reliably the profile is known (evidence-weighted coverage), not commercial fit."
+        head = f"Scoring config v{config.version}. {basis}"
         if len(known) < minimum or total == 0:
             for c in components:
                 c["weight_used"] = None

@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from tradepilot_apps.common.serializer_validations import SerializerValidations
 from tradepilot_apps.common.swagger import SwaggerPage
 from tradepilot_apps.scoring.models import PriorityTier, ScoredByType
+from tradepilot_apps.scoring.serializers.request.create.manual_score import CreateManualScoreSerializer
 from tradepilot_apps.scoring.serializers.request.create.score import CreateScoreSerializer
 from tradepilot_apps.scoring.serializers.request.get.scoring import GetAllScoresSerializer, GetScoreSerializer
 from tradepilot_apps.scoring.serializers.response.get.score import ScoreResponseSerializer
@@ -37,6 +38,24 @@ class ScoreViewController:
     @SerializerValidations(serializer=CreateScoreSerializer).validate
     def create(request: Request) -> Response:
         return ScoreView().create_extract(params=request.params)
+
+    @staticmethod
+    @extend_schema(
+        summary="Save a manual score",
+        description="A person's own score for a company: each entry of `components` is a dimension with a value (0 to 100) and a "
+        "rationale; each dimension at most once. The overall score and tier are calculated with the ACTIVE scoring config; a "
+        "dimension left out has no value. Fewer dimensions than the config needs for an overall score is a 400. It becomes the "
+        "company's current score until a newer manual score replaces it; later system scores do not. `recommended_next_action` "
+        "is only recorded: no follow-up is created. Only the company's creator, its sales owner, a MANAGER or an ADMIN (403 "
+        "otherwise). 404 when the company does not exist; 409 when no scoring config is ACTIVE.",
+        request=CreateManualScoreSerializer,
+        responses=SwaggerPage.response(description="The new score with its components", response=ScoreResponseSerializer, success=201),
+    )
+    @api_view(["POST"])
+    @permission_classes([IsAuthenticated])
+    @SerializerValidations(serializer=CreateManualScoreSerializer).validate
+    def create_manual(request: Request) -> Response:
+        return ScoreView().create_manual_extract(params=request.params)
 
     @staticmethod
     @extend_schema(

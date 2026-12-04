@@ -6,6 +6,7 @@ from django.utils import timezone
 from tradepilot_apps.common.exceptions import BusinessRuleError, NotFoundError
 from tradepilot_apps.common.model_helpers import validated_filter, validated_named_filters, validated_ordering
 from tradepilot_apps.common.models import ScoreDimension, TimestampedModel
+from tradepilot_apps.common.normalizers import blank_to_none
 from tradepilot_apps.scoring.models.scoring_config import ConfigStatus, ScoringConfig
 
 
@@ -18,6 +19,18 @@ class PriorityTier(models.TextChoices):
 class ScoredByType(models.TextChoices):
     SYSTEM = "SYSTEM"
     MANUAL = "MANUAL"
+
+
+class RecommendedNextAction(models.TextChoices):
+    """What the person who scored a company proposes to do next. A note on the score: it creates no follow-up."""
+
+    EMAIL = "EMAIL"
+    CALL = "CALL"
+    SEND_SAMPLE = "SEND_SAMPLE"
+    SEND_CATALOGUE = "SEND_CATALOGUE"
+    MEETING = "MEETING"
+    RESEARCH_GAP = "RESEARCH_GAP"
+    FOLLOW_UP = "FOLLOW_UP"
 
 
 class OpportunityScore(TimestampedModel):
@@ -40,6 +53,11 @@ class OpportunityScore(TimestampedModel):
         verbose_name="Scorer",
     )
     computed_at = models.DateTimeField(default=timezone.now, verbose_name="Computed at")
+    recommended_product = models.CharField(max_length=255, null=True, blank=True, verbose_name="Recommended product or category")
+    recommended_next_action = models.CharField(
+        max_length=20, choices=RecommendedNextAction.choices, null=True, blank=True, verbose_name="Recommended next action"
+    )
+    pitch_angle = models.TextField(null=True, blank=True, verbose_name="Pitch angle")
 
     class Meta:
         db_table = "opportunity_score"
@@ -93,6 +111,20 @@ class OpportunityScore(TimestampedModel):
         return list(scores.order_by(*validated_ordering(OpportunityScore, ordering)).values(*values))
 
     @staticmethod
+    def current_for(company_ids: list[int], values: list[str]) -> dict[int, tuple[dict, dict | None]]:
+        """company id -> (current score, latest system score or None), as rows holding `values`. The current score is the
+        latest MANUAL one; a company nobody has scored by hand shows its latest SYSTEM one. A later computation never
+        replaces a person's score."""
+        columns = list({*values, "company_id", "scored_by_type"})
+        rows = (OpportunityScore.objects.filter(company_id__in=company_ids)
+                .order_by("company_id", "-computed_at", "-score_id").values(*columns))
+        manual: dict[int, dict] = {}
+        system: dict[int, dict] = {}
+        for row in rows:
+            (manual if row["scored_by_type"] == ScoredByType.MANUAL else system).setdefault(row["company_id"], row)
+        return {pk: (manual.get(pk) or system[pk], system.get(pk)) for pk in {*manual, *system}}
+
+    @staticmethod
     def record(
         *,
         company_id: int,
@@ -104,6 +136,9 @@ class OpportunityScore(TimestampedModel):
         priority_tier: str | None = None,
         explanation: str = "",
         research_run_id: int | None = None,
+        recommended_product: str | None = None,
+        recommended_next_action: str | None = None,
+        pitch_angle: str | None = None,
     ) -> "OpportunityScore":
         """Stores a score together with its components, atomically. A score needs an ACTIVE (approved) config, an
         overall score needs an explanation and at least one component, and every component must say why it has
@@ -134,6 +169,8 @@ class OpportunityScore(TimestampedModel):
                 raise BusinessRuleError("An overall score needs an explanation")
             if not components:
                 raise BusinessRuleError("An overall score needs its components")
+        if recommended_next_action and recommended_next_action not in RecommendedNextAction.values:
+            raise BusinessRuleError("Unknown next action")
         dimensions = [component.get("dimension") for component in components]
         unknown = [dimension for dimension in dimensions if dimension not in ScoreDimension.values]
         if unknown:
@@ -151,6 +188,8 @@ class OpportunityScore(TimestampedModel):
                 company=company, config=config, research_run_id=research_run_id, overall_score=overall_score,
                 priority_tier=priority_tier, explanation=(explanation or "").strip(), scored_by_type=scored_by_type,
                 scored_by=scored_by if scored_by_type == ScoredByType.MANUAL else None,
+                recommended_product=blank_to_none(recommended_product), recommended_next_action=recommended_next_action or None,
+                pitch_angle=blank_to_none(pitch_angle),
             )
             for component in components:
                 row = OpportunityScoreComponent.objects.create(

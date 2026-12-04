@@ -144,6 +144,7 @@ class ListColumnWhitelistTests(TestCase):
         "evidence/claim/get_all/": {}, "evidence/conflict/get_all/": {}, "research/gap/get_all/": {}, "research/run/get_all/": {},
         "notes-actions/note/get_all/": {}, "notes-actions/action/get_all/": {}, "notes-actions/suggestion/get_all/": {},
         "scoring/config/get_all/": {}, "scoring/score/get_all/": {}, "auth/user/get_all/": {}, "tanshu/capability/get_all/": {}, "companies/pipeline/get_all/": {},
+        "scoring/queue/get_all/": {},
     }
     ATTACKS = {
         "sort_by": ["password", "created_by__password", "owner__password", "id; drop table users"],

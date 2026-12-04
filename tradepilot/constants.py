@@ -31,6 +31,7 @@ class Constants:
     moq_range = "The lowest order quantity cannot be above the highest"
     price_range = "The lowest price cannot be above the highest"
     price_needs_currency = "A price needs a currency"
+    dimension_repeated = "Each dimension can appear only once"
     stage_not_allowed = "Allowed stages"
     probability_range = "Probability must be between 0 and 100"
     money_range = "An amount cannot be negative, has at most 2 decimals and is below 1,000,000,000,000"

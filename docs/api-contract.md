@@ -135,12 +135,12 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Pipeline, Create opportunity (`pipeline`, `add-deal`, `opportunity-new`) | `companies/pipeline/get_all/`, `companies/pipeline/summary/get/`, `profile/field/update/`, `profile/field/clear/` with the `internal.*` field keys | Stage, value, probability and PO status are sales-owned dictionary fields: one opportunity per company. Stages: Research, Contacted, Qualified, Quotation, Negotiation, Won, Lost. The Sales Owner is `owner_id` on the company |
 | Evidence and confidence (`evidence-review`) | `evidence/claim/get_all/`, `get/`, `evidence/conflict/get_all/`, `evidence/conflict/resolve/`, `profile/get/` | Resolving a conflict is MANAGER or ADMIN and needs a note |
 | 144-field schema (`schema`) | `dictionary/field/get_all/`, `get/`, `profile/get/` | Fields are data. The dictionary is a draft until the business approves it; the 144 versus 180 to 200 question is open |
-| Opportunity scoring, score detail (`opportunity-scoring`, `opportunity-score-detail`) | none | Not built: the scoring engine and an approved scoring configuration do not exist |
-| Not served yet | none | Dashboard, discover, entity resolution, research workspace, sources and source enrichment, import data, trade search, saved searches, research criteria, Tanshu setup, workflow, settings: later phases (research orchestrator, provider connectors, entity resolution, scoring, import and OCR, dashboard aggregation) |
+| Opportunity scoring, score detail (`opportunity-scoring`, `opportunity-score-detail`) | `scoring/queue/get_all/`, `scoring/queue/summary/get/`, `scoring/score/create/`, `create_manual/`, `get/`, `get_all/` | A manual score is the current one; the latest system score is shown beside it. Scoring needs a config an ADMIN activated. CSV export is built from the queue; importing a file into the queue is not built |
+| Not served yet | none | Dashboard, discover, entity resolution, research workspace, sources and source enrichment, import data, trade search, saved searches, research criteria, workflow, settings: later phases (research orchestrator, provider connectors, entity resolution, import and OCR, dashboard aggregation) |
 
 ## 5. Not available in this version
 
-- No endpoint creates or edits evidence claims, research gaps, conflicts' claims, scores, scoring configurations, provider settings or dictionary versions. The research pipeline that fills them is a later phase; today they are filled by the system's services and the admin site (ADMIN).
+- No endpoint creates or edits evidence claims, research gaps, conflicts' claims, scoring configurations, provider settings or dictionary versions, and no endpoint edits or deletes a score (a newer one is added). The research pipeline that fills them is a later phase; today they are filled by the system's services and the admin site (ADMIN).
 - No list of contacts across companies, no company merge, no import, no file upload, no search across companies' evidence.
 - No real suggestion source exists: suggestions appear when a generator is plugged into `SuggestionIntake`.
 - Company relationships (brands, retail partners, parents) and legal entities have no endpoints yet; they are stored and shown only through the admin site.
@@ -157,15 +157,18 @@ An enum named after one endpoint lists only the values that endpoint accepts (fo
 | Enum | Values |
 | --- | --- |
 | `ActionType` | `EMAIL`, `CALL`, `SEND_SAMPLE`, `SEND_CATALOGUE`, `SEND_QUOTATION`, `MEETING`, `FOLLOW_UP`, `RESEARCH_GAP`, `OTHER` |
+| `Blank` | `` |
 | `BuyingRole` | `ECONOMIC_BUYER`, `PROCUREMENT_BUYER`, `CATEGORY_BUYER`, `TECHNICAL_INFLUENCER`, `FINAL_APPROVER`, `EXECUTIVE`, `OTHER` |
 | `Channel` | `EMAIL`, `CALL`, `LINKEDIN`, `WHATSAPP`, `MEETING` |
 | `CoverageLayerStatus` | `FOUND`, `NOT_FOUND` |
 | `CreateActionStatus` | `DRAFT`, `OPEN`, `DONE` |
 | `Department` | `EXECUTIVE`, `PROCUREMENT`, `SOURCING`, `PRODUCT`, `CATEGORY`, `QUALITY`, `OTHER` |
+| `Dimension` | `COMPANY_FIT`, `PRODUCT_FIT`, `MARKET_FIT`, `SOURCING_FIT`, `PRICE_FIT`, `CHANNEL_FIT`, `SUSTAINABILITY_FIT`, `GROWTH_TRIGGER`, `DECISION_MAKER_ACCESS`, `EXISTING_RELATIONSHIP_STRENGTH`, `DATA_EVIDENCE_CONFIDENCE` |
 | `EntityKind` | `COMPANY`, `BRAND`, `BOTH`, `UNRESOLVED` |
 | `NoteType` | `CALL`, `MEETING`, `EMAIL`, `WHATSAPP`, `REQUIREMENT`, `OBJECTION`, `SAMPLE_FEEDBACK`, `GENERAL` |
 | `Outcome` | `NO_RESPONSE`, `INTERESTED`, `REQUESTED_PRICING`, `REQUESTED_SAMPLE`, `REQUIREMENT_RECEIVED`, `MEETING_BOOKED`, `NOT_INTERESTED`, `OTHER`, `NOT_APPLICABLE` |
 | `Priority` | `LOW`, `MEDIUM`, `HIGH` |
+| `RecommendedNextAction` | `EMAIL`, `CALL`, `SEND_SAMPLE`, `SEND_CATALOGUE`, `MEETING`, `RESEARCH_GAP`, `FOLLOW_UP` |
 | `ResponseSentiment` | `POSITIVE`, `NEUTRAL`, `NEGATIVE` |
 | `Role` | `ADMIN`, `MANAGER`, `SALES` |
 | `Seniority` | `C_LEVEL`, `VP`, `DIRECTOR`, `MANAGER`, `OTHER` |
@@ -973,7 +976,7 @@ Response `data` (The company's legal entities; camelCase; `values=` can trim fie
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-Every active company with its stage, value, probability, weighted value, dates and statuses, main product category, business model, contact count and latest score. Any signed-in user. `search_key` looks at the name, domain and aliases; `stage`, `owner_id` and `country_code` combine (`stage=NONE` has no stage, `UNRECOGNISED` an old value outside the list). `sort_by`: displayName, opportunityValue, probability, expectedOrderDate or latestScore; unknown values come last. `filter_key` is not used here. Amounts are in `currency`. Unknown is null, never 0. Stage and values are changed with `profile/field/update`.
+Every active company with its stage, value, probability, weighted value, dates and statuses, main product category, business model, contact count and current score (the latest manual one, else the latest system one; `systemScore` is shown beside it). Any signed-in user. `search_key` looks at the name, domain and aliases; `stage`, `owner_id` and `country_code` combine (`stage=NONE` has no stage, `UNRECOGNISED` an old value outside the list). `sort_by`: displayName, opportunityValue, probability, expectedOrderDate or latestScore; unknown values come last. `filter_key` is not used here. Amounts are in `currency`. Unknown is null, never 0. Stage and values are changed with `profile/field/update`.
 
 | Query parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -1021,7 +1024,9 @@ Response `data` (A page of the pipeline; camelCase; `values=` can trim fields):
 | `data[].primaryProductCategoryStatus` | string, or null |  |
 | `data[].businessModel` | string, or null |  |
 | `data[].businessModelStatus` | string, or null |  |
-| `data[].latestScore` | integer, or null |  |
+| `data[].latestScore` | integer, or null | The current score: the latest manual one, else the latest system one |
+| `data[].latestScoreType` | string, or null |  |
+| `data[].systemScore` | integer, or null | The latest system score, whatever is current |
 | `data[].priorityTier` | string, or null |  |
 | `data[].scoredAt` | string (date-time), or null |  |
 | `data[].scoreConfigVersion` | integer, or null |  |
@@ -2551,6 +2556,8 @@ Response `data` (The brief; camelCase; `values=` can trim fields):
 | `score.priorityTier` | string, or null |  |
 | `score.configVersion` | integer |  |
 | `score.computedAt` | string (date-time) |  |
+| `score.scoredByType` | string |  |
+| `score.systemScore` | integer, or null | The latest system score, whatever is current |
 | `opportunities` | array of object |  |
 | `opportunities[].kind` | string |  |
 | `opportunities[].rank` | integer, or null |  |
@@ -2991,6 +2998,90 @@ Response `data` (A page of configs; camelCase; `values=` can trim fields):
 | `data[].createdAt` | string (date-time) |  |
 | `data[].updatedAt` | string (date-time) |  |
 
+#### `GET /api/v1/scoring/queue/get_all/`
+
+**List the scoring queue**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Every active company with its current score or none yet. The current score is the latest manual one, else the latest system one; the system score is shown beside it. `state` is SCORED when the current score has an overall number, else PENDING. Any signed-in user. `search_key` looks at the name, domain and aliases; `state`, `category`, `owner_id` and `country_code` combine. `sort_by`: displayName, currentScore or scoredAt; unknown values come last. `filter_key` is not used here. For a CSV export, read every page (limit up to 100).
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `category` | string | no | Main product category containing this text |
+| `country_code` | string | no | Only this country (two letters) |
+| `filter_key` | string | no | Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `owner_id` | integer | no | Only companies of this sales owner |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `state` | string enum | no | one of `PENDING`, `SCORED`; Scored or pending |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of the queue; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].companyId` | integer |  |
+| `data[].displayName` | string |  |
+| `data[].primaryDomain` | string, or null |  |
+| `data[].countryCode` | string, or null |  |
+| `data[].ownerId` | integer, or null |  |
+| `data[].ownerName` | string, or null |  |
+| `data[].productCategory` | string, or null |  |
+| `data[].productCategoryStatus` | string, or null |  |
+| `data[].state` | string | SCORED when the current score has an overall number, else PENDING |
+| `data[].currentScoreId` | integer, or null |  |
+| `data[].currentScore` | integer, or null | The latest manual score, else the latest system one |
+| `data[].currentScoreType` | string, or null |  |
+| `data[].priorityTier` | string, or null |  |
+| `data[].scoredAt` | string (date-time), or null |  |
+| `data[].scoreConfigVersion` | integer, or null |  |
+| `data[].scoredByName` | string, or null |  |
+| `data[].systemScoreId` | integer, or null |  |
+| `data[].systemScore` | integer, or null |  |
+| `data[].systemScoredAt` | string (date-time), or null |  |
+| `data[].recommendedProduct` | string, or null |  |
+| `data[].recommendedNextAction` | string, or null |  |
+| `data[].pitchAngle` | string, or null |  |
+
+#### `GET /api/v1/scoring/queue/summary/get/`
+
+**Totals of the scoring queue**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Companies, how many are scored and pending, and the average current score (null when nothing is scored). Any signed-in user.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `category` | string | no | Main product category containing this text |
+| `country_code` | string | no | Only this country (two letters) |
+| `owner_id` | integer | no | Only companies of this sales owner |
+| `search_key` | string | no | Name, domain or alias |
+
+Response `data` (Totals; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `records` | integer |  |
+| `scored` | integer |  |
+| `pending` | integer |  |
+| `averageScore` | number (double), or null | Of the current scores, one decimal; null when nothing is scored |
+
 #### `POST /api/v1/scoring/score/create/`
 
 **Score a company**
@@ -3020,6 +3111,60 @@ Response `data` (The new score with its components; camelCase):
 | `priorityTier` | string, or null |  |
 | `explanation` | string |  |
 | `scoredByType` | string |  |
+| `scoredByName` | string, or null | Who entered a manual score; null for a system score |
+| `recommendedProduct` | string, or null |  |
+| `recommendedNextAction` | string, or null |  |
+| `pitchAngle` | string, or null |  |
+| `computedAt` | string (date-time) |  |
+| `createdAt` | string (date-time) |  |
+| `components` | array of object |  |
+| `components[].dimension` | string |  |
+| `components[].value` | integer, or null | 0 to 100; null = not enough data (see insufficientDataReason) |
+| `components[].insufficientDataReason` | string |  |
+| `components[].rationale` | string |  |
+| `components[].weightUsed` | number (double), or null | Share of the overall score after the weights were renormalised, in percent |
+| `components[].evidenceClaimIds` | array of integer | Claims behind the value; claims from RESTRICTED sources are never listed |
+
+#### `POST /api/v1/scoring/score/create_manual/`
+
+**Save a manual score**
+
+- Access: Any signed-in user
+- Success: 201. Other answers: 400, 401, 403, 404, 409.
+
+A person's own score for a company: each entry of `components` is a dimension with a value (0 to 100) and a rationale; each dimension at most once. The overall score and tier are calculated with the ACTIVE scoring config; a dimension left out has no value. Fewer dimensions than the config needs for an overall score is a 400. It becomes the company's current score until a newer manual score replaces it; later system scores do not. `recommended_next_action` is only recorded: no follow-up is created. Only the company's creator, its sales owner, a MANAGER or an ADMIN (403 otherwise). 404 when the company does not exist; 409 when no scoring config is ACTIVE.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | min 1 |
+| `components` | array of object | yes |  |
+| `components[].dimension` | string enum | yes | one of `COMPANY_FIT`, `PRODUCT_FIT`, `MARKET_FIT`, `SOURCING_FIT`, `PRICE_FIT`, `CHANNEL_FIT`, `SUSTAINABILITY_FIT`, `GROWTH_TRIGGER`, `DECISION_MAKER_ACCESS`, `EXISTING_RELATIONSHIP_STRENGTH`, `DATA_EVIDENCE_CONFIDENCE`; * `COMPANY_FIT` - Company Fit * `PRODUCT_FIT` - Product Fit * `MARKET_FIT` - Market Fit * `SOURCING_FIT` - Sourcing Fit * `PRICE_FIT` - Price Fit * `CHANNEL_FIT` - Channel Fit * `SUSTAINABILITY_FIT` - Sustainability Fit * `GROWTH_TRIGGER` - Growth Trigger * `DECISION_MAKER_ACCESS` - Decision Maker Access * `EXISTING_RELATIONSHIP_STRENGTH` - Existing Relationship Strength * `DATA_EVIDENCE_CONFIDENCE` - Data Evidence Confidence |
+| `components[].value` | integer | yes | min 0; max 100 |
+| `components[].rationale` | string | yes | max length 2000 |
+| `recommended_product` | string, or null | no | max length 255 |
+| `recommended_next_action` | any, or null | no |  |
+| `pitch_angle` | string, or null | no | max length 2000 |
+
+Response `data` (The new score with its components; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `scoreId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `configId` | integer |  |
+| `configVersion` | integer |  |
+| `researchRunId` | integer, or null |  |
+| `overallScore` | integer, or null |  |
+| `priorityTier` | string, or null |  |
+| `explanation` | string |  |
+| `scoredByType` | string |  |
+| `scoredByName` | string, or null | Who entered a manual score; null for a system score |
+| `recommendedProduct` | string, or null |  |
+| `recommendedNextAction` | string, or null |  |
+| `pitchAngle` | string, or null |  |
 | `computedAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
 | `components` | array of object |  |
@@ -3057,6 +3202,10 @@ Response `data` (The score; camelCase; `values=` can trim fields):
 | `priorityTier` | string, or null |  |
 | `explanation` | string |  |
 | `scoredByType` | string |  |
+| `scoredByName` | string, or null | Who entered a manual score; null for a system score |
+| `recommendedProduct` | string, or null |  |
+| `recommendedNextAction` | string, or null |  |
+| `pitchAngle` | string, or null |  |
 | `computedAt` | string (date-time) |  |
 | `createdAt` | string (date-time) |  |
 | `components` | array of object |  |
@@ -3113,6 +3262,10 @@ Response `data` (A page of scores; camelCase; `values=` can trim fields):
 | `data[].priorityTier` | string, or null |  |
 | `data[].explanation` | string |  |
 | `data[].scoredByType` | string |  |
+| `data[].scoredByName` | string, or null | Who entered a manual score; null for a system score |
+| `data[].recommendedProduct` | string, or null |  |
+| `data[].recommendedNextAction` | string, or null |  |
+| `data[].pitchAngle` | string, or null |  |
 | `data[].computedAt` | string (date-time) |  |
 | `data[].createdAt` | string (date-time) |  |
 
