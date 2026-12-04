@@ -50,3 +50,16 @@ class ContactUtils(ColumnMapper):
         "created_at": "createdAt",
         "updated_at": "updatedAt",
     }
+
+
+class PipelineUtils(ColumnMapper):
+    mapped_columns_name = {
+        "company_id": "companyId", "display_name": "displayName", "primary_domain": "primaryDomain", "country_code": "countryCode",
+        "owner_id": "ownerId", "owner__name": "ownerName", "contact_count": "contactCount", "stage": "stage",
+        "stage_recognised": "stageRecognised", "opportunity_value": "opportunityValue", "probability": "probability",
+        "weighted_value": "weightedValue", "currency": "currency", "expected_order_date": "expectedOrderDate", "po_status": "poStatus",
+        "customer_status": "customerStatus", "primary_product_category": "primaryProductCategory",
+        "primary_product_category_status": "primaryProductCategoryStatus", "business_model": "businessModel",
+        "business_model_status": "businessModelStatus", "latest_score": "latestScore", "priority_tier": "priorityTier",
+        "scored_at": "scoredAt", "score_config_version": "scoreConfigVersion",
+    }

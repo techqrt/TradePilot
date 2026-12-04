@@ -16,6 +16,7 @@ from tradepilot_apps.evidence.serializers.response.get.profile_field import Prof
 from tradepilot_apps.evidence.services.guards import COLUMN_BACKED_KEYS
 from tradepilot_apps.evidence.services.profile_read import ProfileRead
 from tradepilot_apps.evidence.services.profile_service import ProfileService
+from tradepilot_apps.evidence.services.sales_rules import check_sales_value
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +33,7 @@ class ProfileFieldView:
     @Common(response_handler=ProfileFieldResponseSerializer).exception_handler
     def update_extract(self, params: UpdateProfileField) -> Response:
         company, definition, person = self._prepare(params.company_id, params.field_key, params.user_id)
-        ProfileService.set_value(company, definition, params.value, actor=person)
+        ProfileService.set_value(company, definition, check_sales_value(definition.field_key, params.value), actor=person)
         logger.info("Profile field set: company_id=%s field=%s by user_id=%s", company.company_id, definition.field_key, person.user_id)
         return self._answer(self.data_update, company.company_id, definition.field_key)
 

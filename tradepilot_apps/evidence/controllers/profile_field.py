@@ -22,7 +22,9 @@ class ProfileFieldViewController:
         "Status, First Order Value, Repeat Order Potential, Customer Status, Negotiation Status ...) by `field_key`. "
         "The change becomes a USER_PROVIDED claim attributed to the signed-in person; earlier claims are replaced as "
         "the current value but stay as history. `value` is checked against the dictionary row (data type, allowed "
-        "values) and must not be null (use clear). Allowed for the company's creator, its sales owner, a MANAGER or an "
+        "values) and must not be null (use clear). Opportunity Stage must be Research, Contacted, Qualified, Quotation, "
+        "Negotiation, Won or Lost; Probability 0 to 100; Opportunity Value and First Order Value 0 or more, under one "
+        "trillion, at most 2 decimals (400 otherwise). Allowed for the company's creator, its sales owner, a MANAGER or an "
         "ADMIN (403 otherwise). Only sales-owned fields (403 for any other); Sales Owner is the company's owner and "
         "is changed with `companies/company/update` (409). Returns the field as `profile/get` shows it.",
         request=UpdateProfileFieldSerializer,

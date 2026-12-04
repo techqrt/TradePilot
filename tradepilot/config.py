@@ -81,6 +81,7 @@ class Configurations:
     log_level: str
     media_root: str
     num_proxies: int = 0  # reverse proxies in front of the app; the sign-in limits then count the visitor's own address
+    pipeline_currency: str = "USD"  # the one currency of every pipeline amount
     pagination_count: int = 10
     pagination_max_limit: int = 100
 
@@ -130,6 +131,7 @@ class Configurations:
             research_max_runs_per_day=loader.integer("RESEARCH_MAX_RUNS_PER_DAY", default=500, minimum=1, maximum=1000000),
             research_step_max_attempts=loader.integer("RESEARCH_STEP_MAX_ATTEMPTS", default=3, minimum=1, maximum=10),
             num_proxies=loader.integer("NUM_PROXIES", default=0, minimum=0, maximum=5),
+            pipeline_currency=loader.currency("PIPELINE_CURRENCY", default="USD"),
             upload_max_mb=loader.integer("UPLOAD_MAX_MB", default=10, minimum=1, maximum=100),
             log_level=loader.choice("LOG_LEVEL", default="INFO", choices=LOG_LEVELS),
             media_root=loader.optional("MEDIA_ROOT", default=str(BASE_DIR / "media")),
@@ -246,6 +248,12 @@ class _Loader:
         bound = f"{minimum} or more" if maximum is None else f"between {minimum} and {maximum}"
         self._problems.append(f"{name} must be {bound}")
         return default
+
+    def currency(self, name: str, default: str) -> str:
+        value = self.optional(name, default).upper()
+        if len(value) != 3 or not value.isascii() or not value.isalpha():
+            self._problems.append(f"{name} must be a three letter currency code such as USD")
+        return value
 
     def choice(self, name: str, default: str, choices: tuple[str, ...]) -> str:
         value = self.optional(name, default).upper()

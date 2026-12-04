@@ -26,6 +26,7 @@ class ProfileFieldApiTestCase(EvidenceApiTestCase):
         cls.sales_owner = make_definition("internal.sales_owner", label="Sales Owner", **sales)
         cls.derived = make_definition("internal.last_contact_date", owner_type=OwnerType.DERIVED, allow_user_entry=False)
         cls.no_entry = make_definition("internal.no_entry", allow_user_entry=False, **sales)
+        cls.free_text = make_definition("internal.next_step", label="Next step", **sales)
 
     def make_owner(self) -> None:
         Company.update(self.company.pk, {"owner_id": self.user.pk})
@@ -113,22 +114,22 @@ class UpdateSalesFieldTests(ProfileFieldApiTestCase):
         self.assertEqual(self.put("evidence-profile-field-update", {"company_id": self.company.pk, "field_key": "internal.opportunity_stage"}).status_code, 400)
 
     def test_a_second_value_replaces_the_first_and_both_stay_in_the_history(self) -> None:
-        self.update(self.stage, "Lead")
+        self.update(self.stage, "Research")
         field = self.update(self.stage, "Qualified").json()["data"]
         self.assertEqual((field["value"], field["claimCount"]), ("Qualified", 1))
         history = self.get("evidence-claim-get-all", company_id=self.company.pk, field_key="internal.opportunity_stage").json()["data"]
-        self.assertEqual((history["totalCount"], [r["value"] for r in history["data"]]), (2, ["Lead", "Qualified"]))
+        self.assertEqual((history["totalCount"], [r["value"] for r in history["data"]]), (2, ["Research", "Qualified"]))
         self.assertEqual([r["value"] for r in self.get("evidence-claim-get-all", company_id=self.company.pk, current_only="true").json()["data"]["data"]], ["Qualified"])
 
     def test_a_managers_entry_replaces_a_salespersons_and_both_are_attributed(self) -> None:
-        self.update(self.stage, "Lead")
+        self.update(self.stage, "Research")
         self.sign_in_as("manager@example.com")
         self.assertEqual(self.update(self.stage, "Negotiation").json()["data"]["value"], "Negotiation")
         self.assertEqual([c.entered_by_id for c in self.claims("internal.opportunity_stage")], [self.user.pk, self.manager.pk])
         self.assertEqual(ProfileField.objects.get().updated_by_id, self.manager.pk)
 
     def test_a_profile_never_gets_a_conflict_from_a_sales_field(self) -> None:
-        self.update(self.stage, "Lead")
+        self.update(self.stage, "Research")
         self.sign_in_as("manager@example.com")
         self.update(self.stage, "Won")
         field = self.profile_field("internal.opportunity_stage")
@@ -185,12 +186,12 @@ class WhichFieldsTests(ProfileFieldApiTestCase):
 
     def test_a_draft_field_can_be_written_before_the_dictionary_is_approved(self) -> None:
         self.assertEqual(FieldDefinition.get_live("internal.opportunity_stage").dictionary_status, "DRAFT")
-        self.assertEqual(self.update(self.stage, "Lead").status_code, 200)
+        self.assertEqual(self.update(self.stage, "Research").status_code, 200)
 
 
 class PermissionTests(ProfileFieldApiTestCase):
     def test_a_stranger_cannot_write_or_clear_and_nothing_changes(self) -> None:
-        for call in (lambda: self.update(self.stage, "Lead"), lambda: self.clear(self.stage)):
+        for call in (lambda: self.update(self.stage, "Research"), lambda: self.clear(self.stage)):
             response = call()
             self.assertEqual(response.status_code, 403, response.content)
             self.assertIn("created this record", response.json()["message"])
@@ -205,23 +206,23 @@ class PermissionTests(ProfileFieldApiTestCase):
         for email in ("manager@example.com", "admin@example.com"):
             with self.subTest(email=email):
                 self.sign_in_as(email)
-                self.assertEqual(self.update(self.stage, f"By {email}").status_code, 200)
+                self.assertEqual(self.update(self.stage, "Qualified").status_code, 200)
         self.sign_in_as("other.sales@example.com")
         self.assertEqual(self.update(self.stage, "By a stranger").status_code, 403)
         Company.update(self.company.pk, {"owner_id": self.user.pk})  # the sales owner may write
         self.sign_in_as("sales@example.com")
-        self.assertEqual(self.update(self.stage, "By the owner").status_code, 200)
+        self.assertEqual(self.update(self.stage, "Contacted").status_code, 200)
         self.sign_in_as("other.sales@example.com")
         self.assertEqual(self.update(self.stage, "Still a stranger").status_code, 403)
 
     def test_the_creator_may_write(self) -> None:
         mine = Company.create("Mine", self.user.pk)
-        response = self.put("evidence-profile-field-update", {"company_id": mine.pk, "field_key": "internal.opportunity_stage", "value": "Lead"})
+        response = self.put("evidence-profile-field-update", {"company_id": mine.pk, "field_key": "internal.opportunity_stage", "value": "Research"})
         self.assertEqual(response.status_code, 200, response.content)
 
     def test_losing_the_owner_role_ends_the_right_to_write(self) -> None:
         self.make_owner()
-        self.assertEqual(self.update(self.stage, "Lead").status_code, 200)
+        self.assertEqual(self.update(self.stage, "Research").status_code, 200)
         Company.update(self.company.pk, {"owner_id": None})
         self.assertEqual(self.update(self.stage, "Won").status_code, 403)
 
@@ -232,7 +233,7 @@ class ClearSalesFieldTests(ProfileFieldApiTestCase):
         self.make_owner()
 
     def test_clearing_empties_the_field_but_keeps_the_history(self) -> None:
-        self.update(self.stage, "Lead")
+        self.update(self.stage, "Research")
         with self.assertLogs(FIELD_LOGGER, level="INFO"):
             response = self.clear(self.stage)
         self.assertEqual(response.status_code, 200, response.content)
@@ -240,10 +241,10 @@ class ClearSalesFieldTests(ProfileFieldApiTestCase):
         field = response.json()["data"]
         self.assertEqual((field["value"], field["verificationStatus"]), (None, "USER_PROVIDED"))
         self.assertEqual(field, self.profile_field("internal.opportunity_stage"))
-        self.assertEqual([c.value for c in self.claims("internal.opportunity_stage")], ["Lead", None])
+        self.assertEqual([c.value for c in self.claims("internal.opportunity_stage")], ["Research", None])
 
     def test_a_field_can_be_set_again_after_it_was_cleared(self) -> None:
-        self.update(self.stage, "Lead")
+        self.update(self.stage, "Research")
         self.clear(self.stage)
         self.assertEqual(self.update(self.stage, "Won").json()["data"]["value"], "Won")
 
@@ -251,7 +252,7 @@ class ClearSalesFieldTests(ProfileFieldApiTestCase):
         response = self.clear(self.stage)
         self.assertEqual(response.status_code, 409, response.content)
         self.assertIn("no value", response.json()["message"])
-        self.update(self.stage, "Lead")
+        self.update(self.stage, "Research")
         self.clear(self.stage)
         self.assertEqual(self.clear(self.stage).status_code, 409)  # already empty
         self.assertEqual(len(self.claims("internal.opportunity_stage")), 2)  # no empty claims piled up
@@ -268,15 +269,15 @@ class PrivacyAndShapeTests(ProfileFieldApiTestCase):
 
     def test_the_value_is_never_logged(self) -> None:
         with self.assertLogs(FIELD_LOGGER, level="INFO") as logs:
-            self.update(self.stage, SECRET_STAGE)
-            self.clear(self.stage)
+            self.update(self.free_text, SECRET_STAGE)
+            self.clear(self.free_text)
         text = " ".join(logs.output)
-        self.assertIn("field=internal.opportunity_stage", text)
+        self.assertIn("field=internal.next_step", text)
         for private in (SECRET_STAGE, "Jane Private", "555-0100"):
             self.assertNotIn(private, text)
 
     def test_the_activity_log_has_field_names_and_no_value(self) -> None:
-        self.update(self.stage, SECRET_STAGE)
+        self.update(self.free_text, SECRET_STAGE)
         entries = ActivityLog.objects.filter(model__in=["EvidenceClaim", "ProfileField"])
         self.assertTrue(entries.exists())
         self.assertEqual({entry.user_id for entry in entries}, {self.user.pk})
@@ -290,7 +291,7 @@ class PrivacyAndShapeTests(ProfileFieldApiTestCase):
         self.assertEqual(response.json()["status"], False)
 
     def test_a_written_field_shows_in_its_module_in_the_profile(self) -> None:
-        self.update(self.stage, "Lead")
+        self.update(self.stage, "Research")
         data = self.get("evidence-profile-get", company_id=self.company.pk).json()["data"]
         module = [m for m in data["modules"] if m["module"] == "INTERNAL_RELATIONSHIP"][0]
         self.assertIn("internal.opportunity_stage", [f["fieldKey"] for f in module["fields"]])
@@ -304,7 +305,7 @@ class OneFieldReadTests(ProfileFieldApiTestCase):
         from tradepilot_apps.research.models import ResearchGap
 
         Company.update(self.company.pk, {"owner_id": self.user.pk})
-        self.update(self.stage, "Lead")
+        self.update(self.stage, "Research")
         self.update(self.po_status, "PAID")
         ResearchGap.objects.create(company=self.company, field_definition=self.stage, description="g1", reason="UNKNOWN")
         ResearchGap.objects.create(company=self.company, field_definition=self.po_status, description="g2", reason="UNKNOWN")

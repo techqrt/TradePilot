@@ -132,7 +132,7 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Contact page (`contact-detail`) | `companies/contact/get/`, `notes-actions/timeline/get_all/?contact_id=`, `note/get_all/?contact_id=`, `action/get_all/?contact_id=` | |
 | Follow-ups (`followups`) | `notes-actions/action/get_all/`, `action/count/`, `action/update_status/`, `action/update/`, `action/delete/` | Filters: `assigned_to` (`me` allowed), `status`, `priority`, `action_type`, `channel`, `outcome`, `due` (`overdue`, `today`, `this_week`), `due_from`, `due_to` for the calendar |
 | Start follow-up (`followup-new`, `start-followup`) | `notes-actions/action/create/`, `suggestion/get_all/`, `suggestion/accept/`, `suggestion/dismiss/` | One endpoint serves both duplicate screens |
-| Pipeline, Create opportunity (`pipeline`, `add-deal`, `opportunity-new`) | `profile/field/update/`, `profile/field/clear/` with the `internal.*` field keys, `companies/company/get_all/` | Stage, value, probability and PO status are sales-owned dictionary fields; there is no pipeline resource. The Sales Owner is `owner_id` on the company |
+| Pipeline, Create opportunity (`pipeline`, `add-deal`, `opportunity-new`) | `companies/pipeline/get_all/`, `companies/pipeline/summary/get/`, `profile/field/update/`, `profile/field/clear/` with the `internal.*` field keys | Stage, value, probability and PO status are sales-owned dictionary fields: one opportunity per company. Stages: Research, Contacted, Qualified, Quotation, Negotiation, Won, Lost. The Sales Owner is `owner_id` on the company |
 | Evidence and confidence (`evidence-review`) | `evidence/claim/get_all/`, `get/`, `evidence/conflict/get_all/`, `evidence/conflict/resolve/`, `profile/get/` | Resolving a conflict is MANAGER or ADMIN and needs a note |
 | 144-field schema (`schema`) | `dictionary/field/get_all/`, `get/`, `profile/get/` | Fields are data. The dictionary is a draft until the business approves it; the 144 versus 180 to 200 question is open |
 | Opportunity scoring, score detail (`opportunity-scoring`, `opportunity-score-detail`) | none | Not built: the scoring engine and an approved scoring configuration do not exist |
@@ -965,6 +965,104 @@ Response `data` (The company's legal entities; camelCase; `values=` can trim fie
 | `legalEntities[].datasets[].totalRows` | integer, or null |  |
 | `legalEntities[].datasets[].isComplete` | boolean |  |
 | `legalEntities[].datasets[].fetchedAt` | string (date-time) |  |
+
+#### `GET /api/v1/companies/pipeline/get_all/`
+
+**List companies with their pipeline values**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Every active company with its stage, value, probability, weighted value, dates and statuses, main product category, business model, contact count and latest score. Any signed-in user. `search_key` looks at the name, domain and aliases; `stage`, `owner_id` and `country_code` combine (`stage=NONE` has no stage, `UNRECOGNISED` an old value outside the list). `sort_by`: displayName, opportunityValue, probability, expectedOrderDate or latestScore; unknown values come last. `filter_key` is not used here. Amounts are in `currency`. Unknown is null, never 0. Stage and values are changed with `profile/field/update`.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `country_code` | string | no | Only this country (two letters) |
+| `filter_key` | string | no | Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `owner_id` | integer | no | Only companies of this sales owner |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `stage` | string enum | no | one of `Contacted`, `Lost`, `NONE`, `Negotiation`, `Qualified`, `Quotation`, `Research`, `UNRECOGNISED`, `Won`; One stage |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of the pipeline; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].companyId` | integer |  |
+| `data[].displayName` | string |  |
+| `data[].primaryDomain` | string, or null |  |
+| `data[].countryCode` | string, or null |  |
+| `data[].ownerId` | integer, or null |  |
+| `data[].ownerName` | string, or null |  |
+| `data[].contactCount` | integer |  |
+| `data[].stage` | string, or null |  |
+| `data[].stageRecognised` | boolean, or null |  |
+| `data[].opportunityValue` | number (double), or null |  |
+| `data[].probability` | number (double), or null |  |
+| `data[].weightedValue` | number (double), or null |  |
+| `data[].currency` | string |  |
+| `data[].expectedOrderDate` | string, or null |  |
+| `data[].poStatus` | string, or null |  |
+| `data[].customerStatus` | string, or null |  |
+| `data[].primaryProductCategory` | string, or null |  |
+| `data[].primaryProductCategoryStatus` | string, or null |  |
+| `data[].businessModel` | string, or null |  |
+| `data[].businessModelStatus` | string, or null |  |
+| `data[].latestScore` | integer, or null |  |
+| `data[].priorityTier` | string, or null |  |
+| `data[].scoredAt` | string (date-time), or null |  |
+| `data[].scoreConfigVersion` | integer, or null |  |
+
+#### `GET /api/v1/companies/pipeline/summary/get/`
+
+**Totals per pipeline stage**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+How many companies are in each stage, their total and weighted value, those with no stage or an unrecognised one, and the number of companies altogether. Any signed-in user. A total is null when nothing there has a usable value; saved values outside the rules are counted as companies but not added up.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `country_code` | string | no | Only this country (two letters) |
+| `owner_id` | integer | no | Only companies of this sales owner |
+| `search_key` | string | no | Name, domain or alias |
+
+Response `data` (Totals; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `currency` | string |  |
+| `totalCompanies` | integer |  |
+| `stages` | array of object |  |
+| `stages[].count` | integer |  |
+| `stages[].countWithValue` | integer |  |
+| `stages[].totalValue` | number (double), or null | Null when no company here has a usable value |
+| `stages[].weightedValue` | number (double), or null | Sum of value x probability, where both are known |
+| `stages[].stage` | string |  |
+| `noStage` | object |  |
+| `noStage.count` | integer |  |
+| `noStage.countWithValue` | integer |  |
+| `noStage.totalValue` | number (double), or null | Null when no company here has a usable value |
+| `noStage.weightedValue` | number (double), or null | Sum of value x probability, where both are known |
+| `unrecognised` | object |  |
+| `unrecognised.count` | integer |  |
+| `unrecognised.countWithValue` | integer |  |
+| `unrecognised.totalValue` | number (double), or null | Null when no company here has a usable value |
+| `unrecognised.weightedValue` | number (double), or null | Sum of value x probability, where both are known |
 
 #### `GET /api/v1/companies/provider_data/get/`
 
@@ -2332,7 +2430,7 @@ Response `data` (The field after the change; camelCase):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-Set a sales-owned profile field (Opportunity Stage, Value, Probability, Expected Order Date, PO Status, First Order Value, Repeat Order Potential, Customer Status, Negotiation Status ...) by `field_key`. The change becomes a USER_PROVIDED claim attributed to the signed-in person; earlier claims are replaced as the current value but stay as history. `value` is checked against the dictionary row (data type, allowed values) and must not be null (use clear). Allowed for the company's creator, its sales owner, a MANAGER or an ADMIN (403 otherwise). Only sales-owned fields (403 for any other); Sales Owner is the company's owner and is changed with `companies/company/update` (409). Returns the field as `profile/get` shows it.
+Set a sales-owned profile field (Opportunity Stage, Value, Probability, Expected Order Date, PO Status, First Order Value, Repeat Order Potential, Customer Status, Negotiation Status ...) by `field_key`. The change becomes a USER_PROVIDED claim attributed to the signed-in person; earlier claims are replaced as the current value but stay as history. `value` is checked against the dictionary row (data type, allowed values) and must not be null (use clear). Opportunity Stage must be Research, Contacted, Qualified, Quotation, Negotiation, Won or Lost; Probability 0 to 100; Opportunity Value and First Order Value 0 or more, under one trillion, at most 2 decimals (400 otherwise). Allowed for the company's creator, its sales owner, a MANAGER or an ADMIN (403 otherwise). Only sales-owned fields (403 for any other); Sales Owner is the company's owner and is changed with `companies/company/update` (409). Returns the field as `profile/get` shows it.
 
 Request body (JSON, snake_case):
 

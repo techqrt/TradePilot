@@ -4,7 +4,9 @@ from django.urls import resolve, reverse
 
 from tradepilot_apps.activity_log.models import ActivityLog
 from tradepilot_apps.common.tests.test_route_guard import ROUTES
+from tradepilot_apps.dictionary.models import OwnerType
 from tradepilot_apps.evidence.models import ConflictSet
+from tradepilot_apps.evidence.tests.factories import make_definition
 from tradepilot_apps.notes_actions.models import Action
 from tradepilot_apps.notes_actions.services.suggestion_intake import SuggestionIntake
 from tradepilot_apps.notes_actions.tests.test_suggestion_intake import IntakeTestCase
@@ -36,6 +38,7 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.prepare_research()
+        make_definition("internal.next_step", label="Next step", owner_type=OwnerType.SALES, module="INTERNAL_RELATIONSHIP")
         self.writes: list[tuple[str, int, int]] = []  # (route, status, activity rows the request added)
 
     def _written(self, send, name: str, *args, **kwargs):
@@ -74,8 +77,8 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
         self.put("notes-suggestion-accept", {"suggestion_id": accepted.pk, "message": MARKS["message"], "title": MARKS["subject"]})
         self.put("notes-suggestion-dismiss", {"suggestion_id": dismissed.pk, "decision_reason": MARKS["reason"]})
         self.sign_in_as("manager@example.com")  # the company belongs to the admin, so a sales user may not edit its profile
-        self.put("evidence-profile-field-update", {"company_id": self.company.pk, "field_key": "internal.opportunity_stage", "value": MARKS["stage"]})
-        self.put("evidence-profile-field-clear", {"company_id": self.company.pk, "field_key": "internal.opportunity_stage"})
+        self.put("evidence-profile-field-update", {"company_id": self.company.pk, "field_key": "internal.next_step", "value": MARKS["stage"]})
+        self.put("evidence-profile-field-clear", {"company_id": self.company.pk, "field_key": "internal.next_step"})
         self.sign_in()
         self.conflict()
         self.sign_in_as("manager@example.com")
