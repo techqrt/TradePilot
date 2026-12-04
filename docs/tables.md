@@ -365,3 +365,7 @@ What a data provider returned about a company, as received. `provider_record_id`
 ## erased_person (evidence, added 2026-12-03)
 
 That someone was erased. `erased_person_id` PK; `name_hash` (SHA-256 of the normalized name); `email_hash` null; `erased_by` FK user PROTECT; `claims_removed`; `rows_scrubbed`; `created_at`, `updated_at`.
+
+## tanshu_profile (tanshu, added 2026-12-04)
+
+What Tanshu says about itself, one record. `profile_id` PK, always 1 (check); `company_name` null; `website` null; `overview`, `sales_strengths`, `sourcing_strengths` text; `target_customer_types`, `target_markets` JSON lists; `updated_by` FK user PROTECT; `created_at`, `updated_at`. Internal master data, never sent to a model.

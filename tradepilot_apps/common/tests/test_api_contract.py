@@ -7,7 +7,7 @@ from tradepilot_apps.common.api_contract import BEGIN, END, api_routes, build_sc
 CONTRACT = Path(__file__).resolve().parents[3] / "docs" / "api-contract.md"
 SUCCESS_CODES = {"auth/register/": "202", "auth/user/create/": "201", "companies/company/create/": "201",
                  "companies/contact/create/": "201", "notes-actions/note/create/": "201", "notes-actions/action/create/": "201",
-                 "research/run/create/": "201", "scoring/score/create/": "201"}
+                 "research/run/create/": "201", "scoring/score/create/": "201", "tanshu/capability/create/": "201"}
 # Routes that carry a throttle class can answer 429; the set is read from the views, so a new throttle shows up here.
 THROTTLED = {path for path, (view, _) in api_routes().items() if view.throttle_classes}
 

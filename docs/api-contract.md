@@ -3018,4 +3018,273 @@ Response `data` (A page of scores; camelCase; `values=` can trim fields):
 | `data[].computedAt` | string (date-time) |  |
 | `data[].createdAt` | string (date-time) |  |
 
+### Group: tanshu
+
+#### `POST /api/v1/tanshu/capability/create/`
+
+**Add a Tanshu capability (MANAGER or ADMIN)**
+
+- Access: MANAGER or ADMIN
+- Success: 201. Other answers: 400, 401, 403, 404, 409.
+
+Add something Tanshu can supply. MANAGER or ADMIN only. Category and product name are required. A price needs a currency; a low value cannot be above the high one. Research compares a company's product categories with the words of the category, product name and description, so write them descriptively.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `description` | string | no | max length 5000 |
+| `differentiators` | string | no | max length 5000 |
+| `materials` | array of string | no |  |
+| `target_markets` | array of string | no |  |
+| `certifications` | array of string | no |  |
+| `moq_min` | integer, or null | no | min 0; max 2000000000 |
+| `moq_max` | integer, or null | no | min 0; max 2000000000 |
+| `price_min` | string (decimal), or null | no |  |
+| `price_max` | string (decimal), or null | no |  |
+| `price_currency` | any, or null | no |  |
+| `lead_time_days` | integer, or null | no | min 0; max 36500 |
+| `category` | string | yes | max length 255 |
+| `product_name` | string | yes | max length 255 |
+
+Response `data` (The new capability; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `capabilityId` | integer |  |
+| `category` | string |  |
+| `productName` | string |  |
+| `description` | string |  |
+| `materials` | array of string |  |
+| `moqMin` | integer, or null |  |
+| `moqMax` | integer, or null |  |
+| `priceMin` | number (double), or null |  |
+| `priceMax` | number (double), or null |  |
+| `priceCurrency` | string, or null |  |
+| `targetMarkets` | array of string |  |
+| `certifications` | array of string |  |
+| `differentiators` | string |  |
+| `leadTimeDays` | integer, or null |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `DELETE /api/v1/tanshu/capability/delete/`
+
+**Delete a Tanshu capability (MANAGER or ADMIN)**
+
+- Access: MANAGER or ADMIN
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Deactivate a capability. MANAGER or ADMIN only. It leaves every list; recommendations already made keep pointing at it.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `capability_id` | integer | yes | Capability id |
+
+Response `data` (Capability deactivated; camelCase):
+
+#### `GET /api/v1/tanshu/capability/get/`
+
+**Get one Tanshu capability**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+One active capability. Any signed-in user. Use `values` to pick fields.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `capability_id` | integer | yes | Capability id |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (The capability; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `capabilityId` | integer |  |
+| `category` | string |  |
+| `productName` | string |  |
+| `description` | string |  |
+| `materials` | array of string |  |
+| `moqMin` | integer, or null |  |
+| `moqMax` | integer, or null |  |
+| `priceMin` | number (double), or null |  |
+| `priceMax` | number (double), or null |  |
+| `priceCurrency` | string, or null |  |
+| `targetMarkets` | array of string |  |
+| `certifications` | array of string |  |
+| `differentiators` | string |  |
+| `leadTimeDays` | integer, or null |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/tanshu/capability/get_all/`
+
+**List Tanshu capabilities**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Active capabilities, by category then product. Any signed-in user. `search_key` looks at the product name, the category and the description; `category` filters by one category (any letter case). Sort with response field names.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `category` | string | no |  |
+| `filter_key` | string enum | no | one of `category`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of capabilities; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].capabilityId` | integer |  |
+| `data[].category` | string |  |
+| `data[].productName` | string |  |
+| `data[].description` | string |  |
+| `data[].materials` | array of string |  |
+| `data[].moqMin` | integer, or null |  |
+| `data[].moqMax` | integer, or null |  |
+| `data[].priceMin` | number (double), or null |  |
+| `data[].priceMax` | number (double), or null |  |
+| `data[].priceCurrency` | string, or null |  |
+| `data[].targetMarkets` | array of string |  |
+| `data[].certifications` | array of string |  |
+| `data[].differentiators` | string |  |
+| `data[].leadTimeDays` | integer, or null |  |
+| `data[].createdById` | integer |  |
+| `data[].createdByName` | string |  |
+| `data[].createdAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/tanshu/capability/update/`
+
+**Update a Tanshu capability (MANAGER or ADMIN)**
+
+- Access: MANAGER or ADMIN
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Change a capability. MANAGER or ADMIN only. Send only what changes; send [] to clear a list.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `description` | string | no | max length 5000 |
+| `differentiators` | string | no | max length 5000 |
+| `materials` | array of string | no |  |
+| `target_markets` | array of string | no |  |
+| `certifications` | array of string | no |  |
+| `moq_min` | integer, or null | no | min 0; max 2000000000 |
+| `moq_max` | integer, or null | no | min 0; max 2000000000 |
+| `price_min` | string (decimal), or null | no |  |
+| `price_max` | string (decimal), or null | no |  |
+| `price_currency` | any, or null | no |  |
+| `lead_time_days` | integer, or null | no | min 0; max 36500 |
+| `capability_id` | integer | yes | min 1 |
+| `category` | string | no | max length 255 |
+| `product_name` | string | no | max length 255 |
+
+Response `data` (The updated capability; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `capabilityId` | integer |  |
+| `category` | string |  |
+| `productName` | string |  |
+| `description` | string |  |
+| `materials` | array of string |  |
+| `moqMin` | integer, or null |  |
+| `moqMax` | integer, or null |  |
+| `priceMin` | number (double), or null |  |
+| `priceMax` | number (double), or null |  |
+| `priceCurrency` | string, or null |  |
+| `targetMarkets` | array of string |  |
+| `certifications` | array of string |  |
+| `differentiators` | string |  |
+| `leadTimeDays` | integer, or null |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/tanshu/profile/get/`
+
+**Get the Tanshu company profile**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+What Tanshu says about itself. Any signed-in user. Empty until first saved.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (The profile; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyName` | string, or null |  |
+| `website` | string, or null |  |
+| `overview` | string |  |
+| `targetCustomerTypes` | array of string |  |
+| `targetMarkets` | array of string |  |
+| `salesStrengths` | string |  |
+| `sourcingStrengths` | string |  |
+| `updatedByName` | string, or null |  |
+| `updatedAt` | string (date-time), or null |  |
+
+#### `PUT /api/v1/tanshu/profile/update/`
+
+**Save the Tanshu company profile (MANAGER or ADMIN)**
+
+- Access: MANAGER or ADMIN
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Save the one company profile. MANAGER or ADMIN only. Send only what changes; the first save creates it. There is no draft state: what is saved is what everyone sees.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_name` | string, or null | no | max length 255 |
+| `website` | any, or null | no |  |
+| `overview` | string | no | max length 5000 |
+| `sales_strengths` | string | no | max length 5000 |
+| `sourcing_strengths` | string | no | max length 5000 |
+| `target_customer_types` | array of string | no |  |
+| `target_markets` | array of string | no |  |
+
+Response `data` (The saved profile; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyName` | string, or null |  |
+| `website` | string, or null |  |
+| `overview` | string |  |
+| `targetCustomerTypes` | array of string |  |
+| `targetMarkets` | array of string |  |
+| `salesStrengths` | string |  |
+| `sourcingStrengths` | string |  |
+| `updatedByName` | string, or null |  |
+| `updatedAt` | string (date-time), or null |  |
+
 <!-- END GENERATED -->

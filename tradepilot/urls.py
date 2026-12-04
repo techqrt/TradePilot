@@ -16,6 +16,7 @@ api_v1_patterns = [
     path("research/", include("tradepilot_apps.research.urls")),
     path("notes-actions/", include("tradepilot_apps.notes_actions.urls")),
     path("scoring/", include("tradepilot_apps.scoring.urls")),
+    path("tanshu/", include("tradepilot_apps.tanshu.urls")),
 ]
 
 urlpatterns = [

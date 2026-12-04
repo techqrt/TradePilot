@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from tradepilot_apps.tanshu.models import TanshuCapability
+from tradepilot_apps.tanshu.models import TanshuCapability, TanshuProfile
 
 
 @admin.register(TanshuCapability)
@@ -16,6 +16,24 @@ class TanshuCapabilityAdmin(admin.ModelAdmin):
         if not change:
             obj.created_by = request.user
         super().save_model(request, obj, form, change)
+
+    def has_delete_permission(self, request, obj=None) -> bool:
+        return False
+
+
+@admin.register(TanshuProfile)
+class TanshuProfileAdmin(admin.ModelAdmin):
+    """One record about Tanshu itself."""
+
+    list_display = ("company_name", "website", "updated_by", "updated_at")
+    readonly_fields = ("updated_by", "created_at", "updated_at")
+
+    def save_model(self, request, obj, form, change) -> None:
+        obj.updated_by = request.user
+        super().save_model(request, obj, form, change)
+
+    def has_add_permission(self, request) -> bool:
+        return not TanshuProfile.objects.exists()
 
     def has_delete_permission(self, request, obj=None) -> bool:
         return False
