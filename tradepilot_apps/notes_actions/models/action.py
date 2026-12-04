@@ -332,6 +332,10 @@ class Action(TimestampedModel, SoftDeleteModel):
         action.save()
 
     @staticmethod
+    def count_live_for_assignee(user_id: int) -> int:
+        return Action.objects.filter(assigned_to_id=user_id, is_active=True, company__is_active=True, status__in=ACTIVE_STATUSES).count()
+
+    @staticmethod
     def has_live_for_contact(contact_id: int) -> bool:
         return Action.objects.filter(contact_id=contact_id, is_active=True, status__in=ACTIVE_STATUSES).exists()
 

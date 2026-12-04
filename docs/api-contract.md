@@ -284,7 +284,7 @@ Response `data` (New token pair; camelCase):
 - Access: Public (no token)
 - Success: 202. Other answers: 400, 401, 403, 404, 409, 429.
 
-Register an account. Open to anyone. The person chooses a role (SALES, MANAGER or ADMIN), but the account is created inactive and cannot sign in until an ADMIN activates it, so the role is only a request. The response is the same whether or not the email is already registered (202), and an existing account is never changed. Limited to 5 registrations an hour per address (429).
+Register an account. Open to anyone. The account is created inactive and stored as SALES whatever role is asked for; an ADMIN activates it and chooses the role (`auth/user/update`). The response is the same whether or not the email is already registered (202), and an existing account is never changed. Limited to 5 registrations an hour per address (429).
 
 Request body (JSON, snake_case):
 
@@ -327,6 +327,99 @@ Response `data` (The created user; camelCase):
 | `lastLogin` | string (date-time), or null |  |
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/auth/user/get_all/`
+
+**List people**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Any signed-in user gets active people with `userId`, `name` and `role`, to choose an owner or an assignee. An ADMIN also gets email, active state, last sign-in and dates, and sees inactive accounts (pending registrations are `filter_key=isActive&filter_value=false`). Sorted by name; `search_key` looks at the name (and, for an ADMIN, the email). `role` filters by role.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `filter_key` | string enum | no | one of `isActive (ADMIN)`, `role`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `role` | string enum | no | one of `ADMIN`, `MANAGER`, `SALES` |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of people; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].userId` | integer |  |
+| `data[].email` | string (email) |  |
+| `data[].name` | string |  |
+| `data[].role` | string |  |
+| `data[].isActive` | boolean |  |
+| `data[].lastLogin` | string (date-time), or null |  |
+| `data[].createdAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/auth/user/reset_password/`
+
+**Set someone's password (ADMIN)**
+
+- Access: ADMIN only
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+For a person who cannot sign in. ADMIN only; the new password must pass the password rules and is never returned. Signs the person out of every session. Your own password is changed with `update_password` (409 here).
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `target_user_id` | integer | yes | min 1 |
+| `new_password` | string | yes | max length 128 |
+
+Response `data` (Password reset; camelCase):
+
+#### `PUT /api/v1/auth/user/update/`
+
+**Update an account**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+An ADMIN changes a person's name, role or active state (activating a registration included). Anyone may change their own name. Nobody changes their own role or deactivates themselves (409). Deactivating or changing a role ends the person's refresh tokens; a deactivated person is refused at once. The answer says how many companies they own and how many follow-ups are still assigned to them.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `target_user_id` | integer | yes | min 1 |
+| `name` | string | no | max length 255 |
+| `role` | string enum | no | one of `ADMIN`, `MANAGER`, `SALES`; * `ADMIN` - Admin * `MANAGER` - Manager * `SALES` - Sales |
+| `is_active` | boolean | no |  |
+
+Response `data` (The account; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `userId` | integer |  |
+| `email` | string (email) |  |
+| `name` | string |  |
+| `role` | string |  |
+| `isActive` | boolean |  |
+| `lastLogin` | string (date-time), or null |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+| `ownedCompanies` | integer | Active companies this person is the sales owner of |
+| `openFollowUps` | integer | Open or in-progress follow-ups assigned to this person |
 
 #### `PUT /api/v1/auth/user/update_password/`
 
@@ -628,6 +721,7 @@ Response `data` (The created contact; camelCase):
 | `confidence` | integer, or null |  |
 | `lastVerifiedAt` | string (date-time), or null |  |
 | `createdById` | integer |  |
+| `createdByName` | string |  |
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
 
@@ -684,6 +778,7 @@ Response `data` (The contact; camelCase; `values=` can trim fields):
 | `confidence` | integer, or null |  |
 | `lastVerifiedAt` | string (date-time), or null |  |
 | `createdById` | integer |  |
+| `createdByName` | string |  |
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
 
@@ -740,6 +835,7 @@ Response `data` (A page of contacts; camelCase; `values=` can trim fields):
 | `data[].confidence` | integer, or null |  |
 | `data[].lastVerifiedAt` | string (date-time), or null |  |
 | `data[].createdById` | integer |  |
+| `data[].createdByName` | string |  |
 | `data[].createdAt` | string (date-time) |  |
 | `data[].updatedAt` | string (date-time) |  |
 
@@ -794,6 +890,7 @@ Response `data` (The updated contact; camelCase):
 | `confidence` | integer, or null |  |
 | `lastVerifiedAt` | string (date-time), or null |  |
 | `createdById` | integer |  |
+| `createdByName` | string |  |
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
 
@@ -2503,6 +2600,7 @@ Response `data` (The run after cancelling; camelCase):
 | `maxGroundedQueries` | integer |  |
 | `groundedQueriesUsed` | integer |  |
 | `requestedById` | integer |  |
+| `requestedByName` | string |  |
 | `startedAt` | string (date-time), or null |  |
 | `finishedAt` | string (date-time), or null |  |
 | `createdAt` | string (date-time) |  |
@@ -2557,6 +2655,7 @@ Response `data` (The new run; camelCase):
 | `maxGroundedQueries` | integer |  |
 | `groundedQueriesUsed` | integer |  |
 | `requestedById` | integer |  |
+| `requestedByName` | string |  |
 | `startedAt` | string (date-time), or null |  |
 | `finishedAt` | string (date-time), or null |  |
 | `createdAt` | string (date-time) |  |
@@ -2608,6 +2707,7 @@ Response `data` (The run; camelCase; `values=` can trim fields):
 | `maxGroundedQueries` | integer |  |
 | `groundedQueriesUsed` | integer |  |
 | `requestedById` | integer |  |
+| `requestedByName` | string |  |
 | `startedAt` | string (date-time), or null |  |
 | `finishedAt` | string (date-time), or null |  |
 | `createdAt` | string (date-time) |  |
@@ -2677,6 +2777,7 @@ Response `data` (A page of runs; camelCase; `values=` can trim fields):
 | `data[].maxGroundedQueries` | integer |  |
 | `data[].groundedQueriesUsed` | integer |  |
 | `data[].requestedById` | integer |  |
+| `data[].requestedByName` | string |  |
 | `data[].startedAt` | string (date-time), or null |  |
 | `data[].finishedAt` | string (date-time), or null |  |
 | `data[].createdAt` | string (date-time) |  |

@@ -12,3 +12,9 @@ class AccountUtils(ColumnMapper):
         "created_at": "createdAt",
         "updated_at": "updatedAt",
     }
+
+
+class UserDirectoryUtils(ColumnMapper):
+    """What every signed-in person may know about a colleague: enough to choose an owner or an assignee, no address."""
+
+    mapped_columns_name = {"user_id": "userId", "name": "name", "role": "role"}

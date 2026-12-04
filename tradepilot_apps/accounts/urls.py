@@ -10,5 +10,8 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("me/", AuthViewController.me, name="auth-me"),
     path("register/", UserViewController.register, name="auth-register"),
     path("user/create/", UserViewController.create, name="auth-user-create"),
+    path("user/get_all/", UserViewController.get_all, name="auth-user-get-all"),
+    path("user/update/", UserViewController.update, name="auth-user-update"),
+    path("user/reset_password/", UserViewController.reset_password, name="auth-user-reset-password"),
     path("user/update_password/", UserViewController.update_password, name="auth-user-update-password"),
 ]

@@ -35,6 +35,7 @@ class RunUtils(ColumnMapper):
         "max_grounded_queries": "maxGroundedQueries",
         "grounded_queries_used": "groundedQueriesUsed",
         "requested_by_id": "requestedById",
+        "requested_by__name": "requestedByName",
         "started_at": "startedAt",
         "finished_at": "finishedAt",
         "created_at": "createdAt",

@@ -20,6 +20,7 @@ class RunSerializer(serializers.Serializer):
     maxGroundedQueries = serializers.IntegerField(required=False)
     groundedQueriesUsed = serializers.IntegerField(required=False)
     requestedById = serializers.IntegerField(required=False)
+    requestedByName = serializers.CharField(required=False)
     startedAt = serializers.DateTimeField(required=False, allow_null=True)
     finishedAt = serializers.DateTimeField(required=False, allow_null=True)
     createdAt = serializers.DateTimeField(required=False)

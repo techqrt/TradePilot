@@ -46,6 +46,7 @@ class ContactUtils(ColumnMapper):
         "confidence": "confidence",
         "last_verified_at": "lastVerifiedAt",
         "created_by_id": "createdById",
+        "created_by__name": "createdByName",
         "created_at": "createdAt",
         "updated_at": "updatedAt",
     }

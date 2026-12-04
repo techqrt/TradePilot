@@ -11,7 +11,7 @@ from tradepilot_apps.research.services.handlers import HANDLERS
 from tradepilot_apps.research.tests.helpers import ResearchSwitchedOn
 
 RUN_KEYS = {"runId", "companyId", "companyName", "status", "stopReason", "lane", "identityConfidenceAtStart", "identityConfidenceAtEnd",
-            "identityOverrideReason", "maxSourceQueries", "queriesUsed", "maxGroundedQueries", "groundedQueriesUsed", "requestedById",
+            "identityOverrideReason", "maxSourceQueries", "queriesUsed", "maxGroundedQueries", "groundedQueriesUsed", "requestedById", "requestedByName",
             "startedAt", "finishedAt", "createdAt", "updatedAt"}
 STEP_KEYS = {"stepId", "agentType", "position", "status", "attempts", "queriesUsed", "addedEvidence", "failureCode", "startedAt", "finishedAt"}
 

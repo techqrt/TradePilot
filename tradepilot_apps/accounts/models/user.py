@@ -1,8 +1,10 @@
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager
 from django.db import models
+from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils import timezone
 
+from tradepilot_apps.common.model_helpers import case_insensitive, validated_filter, validated_named_filters, validated_ordering
 from tradepilot_apps.common.models import TimestampedModel
 from tradepilot_apps.common.normalizers import normalize_email
 
@@ -88,3 +90,35 @@ class User(AbstractBaseUser, TimestampedModel):
     @staticmethod
     def get(user_id: int, values: list[str]) -> dict | None:
         return User.objects.filter(user_id=user_id, is_active=True).values(*values).first()
+
+    FILTERABLE = {"role", "is_active"}
+
+    @staticmethod
+    def get_all(
+        values: list[str],
+        ordering: str | None = None,
+        filter_key: str = "",
+        filter_value: str = "",
+        search_key: str = "",
+        from_date=None,
+        to_date=None,
+        named_filters: dict | None = None,
+        full_view: bool = False,
+    ) -> list[dict]:
+        """People, by name. Without `full_view` (anyone but an ADMIN) only active people are listed and the search looks
+        at names only, so nothing about an address or a closed account can be probed."""
+        filters = validated_filter(filter_key, filter_value, User.FILTERABLE, User)
+        filters.update(validated_named_filters(named_filters, User.FILTERABLE))
+        if not full_view:
+            filters["is_active"] = True
+        users = User.objects.filter(**filters)
+        if search_key.strip():
+            term = search_key.strip()
+            match = Q(name__icontains=term)
+            users = users.filter(match | Q(email__icontains=term) if full_view else match)
+        if from_date and full_view:
+            users = users.filter(created_at__gte=from_date)
+        if to_date and full_view:
+            users = users.filter(created_at__lte=to_date)
+        order = validated_ordering(User, ordering) if ordering else ["name", "user_id"]
+        return list(users.order_by(*case_insensitive(order, {"name"})).values(*values))

@@ -11,16 +11,24 @@ from rest_framework.response import Response
 from tradepilot.constants import Constants
 from tradepilot_apps.accounts.dataclasses.request.create.register import Register
 from tradepilot_apps.accounts.dataclasses.request.create.user import CreateUser
+from tradepilot_apps.accounts.dataclasses.request.get.user import GetAllUsers
 from tradepilot_apps.accounts.dataclasses.request.update.password import ChangePassword
+from tradepilot_apps.accounts.dataclasses.request.update.user import ResetPassword, UpdateUser
 from tradepilot_apps.accounts.models import IssuedRefreshToken, User, UserRole
 from tradepilot_apps.accounts.serializers.response.get.password_changed import PasswordChangedResponseSerializer
 from tradepilot_apps.accounts.serializers.response.get.register import RegisterResponseSerializer
 from tradepilot_apps.accounts.serializers.response.get.user_created import UserCreatedResponseSerializer
+from tradepilot_apps.accounts.serializers.response.get.user_updated import UserUpdatedResponseSerializer
+from tradepilot_apps.accounts.serializers.response.get_all.user import UserListResponseSerializer
 from tradepilot_apps.accounts.tokens import TrackedRefreshToken, token_pair_data
-from tradepilot_apps.accounts.utils import AccountUtils
+from tradepilot_apps.accounts.utils import AccountUtils, UserDirectoryUtils
 from tradepilot_apps.common.common import Common
-from tradepilot_apps.common.exceptions import ConflictError, ValidationErrors
+from tradepilot_apps.common.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationErrors
+from tradepilot_apps.common.pagination import page_of
+from tradepilot_apps.common.serializers.response import EnvelopeSerializer
 from tradepilot_apps.common.utils import Utils
+from tradepilot_apps.companies.models import Company
+from tradepilot_apps.notes_actions.models import Action
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +37,9 @@ class UserView:
     def __init__(self) -> None:
         self.data_create = "User created"
         self.data_password_changed = "Password changed"
+        self.data_get_all = "Users fetched"
+        self.data_update = "User updated"
+        self.data_password_reset = "Password reset"
         # The same text whether or not the email was already registered, so it cannot be used to find out
         # which people have accounts.
         self.data_register = (
@@ -51,6 +62,74 @@ class UserView:
             status=status.HTTP_201_CREATED,
             data=Utils.success_response_data(message=self.data_create, data=mapper.mapper([row])[0]),
         )
+
+    @Common(response_handler=UserListResponseSerializer).exception_handler
+    def get_all_extract(self, params: GetAllUsers) -> Response:
+        full_view = self._actor(params.user_id).role == UserRole.ADMIN
+        mapper = (AccountUtils if full_view else UserDirectoryUtils)(columns_required=params.values_list)
+        rows = User.get_all(
+            values=mapper.db_columns, ordering=mapper.ordering_for(params.sort_by, params.is_descending),
+            filter_key=mapper.filter_column_for(params.filter_key), filter_value=params.filter_value, search_key=params.search_key,
+            from_date=params.from_date, to_date=params.to_date, named_filters=params.named_filters, full_view=full_view,
+        )
+        return Response(status=status.HTTP_200_OK, data=Utils.success_response_data(message=self.data_get_all, data=page_of(rows, mapper, params)))
+
+    @Common(response_handler=UserUpdatedResponseSerializer).exception_handler
+    def update_extract(self, params: UpdateUser) -> Response:
+        fields = params.fields
+        with transaction.atomic():
+            actor = self._actor(params.user_id)
+            own = params.target_user_id == actor.user_id
+            if actor.role != UserRole.ADMIN and not (own and set(fields) <= {"name"}):
+                raise ForbiddenError(Constants.only_own_name)
+            target = self._target(params.target_user_id)
+            role_changed = "role" in fields and fields["role"] != target.role
+            deactivated = fields.get("is_active") is False and target.is_active
+            if own and (role_changed or deactivated):  # so there is always an ADMIN left
+                raise ConflictError(Constants.own_role_or_active)
+            for name, value in fields.items():
+                setattr(target, name, value)
+            target.save(update_fields=[*fields, "updated_at"])
+            if role_changed or deactivated:
+                IssuedRefreshToken.revoke_all_for_user(target.user_id)
+        logger.info("User updated: user_id=%s fields=%s by user_id=%s", target.user_id, sorted(fields), params.user_id)
+        mapper = AccountUtils()
+        row = mapper.mapper([User.objects.filter(pk=target.pk).values(*mapper.db_columns).first()])[0]
+        row["ownedCompanies"] = Company.objects.filter(owner_id=target.pk, is_active=True).count()
+        row["openFollowUps"] = Action.count_live_for_assignee(target.pk)
+        return Response(status=status.HTTP_200_OK, data=Utils.success_response_data(message=self.data_update, data=row))
+
+    @Common(response_handler=EnvelopeSerializer).exception_handler
+    def reset_password_extract(self, params: ResetPassword) -> Response:
+        with transaction.atomic():
+            if params.target_user_id == params.user_id:
+                raise ConflictError(Constants.use_change_password)
+            target = self._target(params.target_user_id)
+            try:
+                validate_password(params.new_password, target)
+            except DjangoValidationError as error:
+                raise ValidationErrors([{"new_password": list(error.messages)}]) from error
+            target.set_password(params.new_password)
+            target.save(update_fields=["password", "updated_at"])
+            # Every session of that person ends: refresh tokens here, access tokens by CHECK_REVOKE_TOKEN.
+            IssuedRefreshToken.revoke_all_for_user(target.user_id)
+        logger.info("Password reset for user_id=%s by user_id=%s", target.user_id, params.user_id)
+        return Response(status=status.HTTP_200_OK, data=Utils.success_response_data(message=self.data_password_reset))
+
+    @staticmethod
+    def _actor(user_id: int) -> User:
+        actor = User.get_active(user_id)
+        if actor is None:
+            raise AuthenticationFailed(Constants.invalid_credentials)
+        return actor
+
+    @staticmethod
+    def _target(user_id: int) -> User:
+        """Any account, active or not: an ADMIN activates pending registrations here."""
+        target = User.objects.filter(pk=user_id).first()
+        if target is None:
+            raise NotFoundError(Constants.user_not_found)
+        return target
 
     @Common(response_handler=RegisterResponseSerializer).exception_handler
     def register_extract(self, params: Register) -> Response:
