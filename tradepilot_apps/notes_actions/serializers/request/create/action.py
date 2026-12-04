@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from tradepilot.constants import Constants
 from tradepilot_apps.common.models import Channel, Priority
-from tradepilot_apps.common.serializers.fields import StrictChoiceField
+from tradepilot_apps.common.serializers.fields import AwareDateTimeField, StrictCharField, StrictChoiceField
 from tradepilot_apps.notes_actions.dataclasses.request.create.action import CreateAction
 from tradepilot_apps.notes_actions.models.action import ActionOutcome, ActionStatus, ActionType, ResponseSentiment
 
@@ -21,7 +21,7 @@ class ActionFieldsSerializer(serializers.Serializer):
     subject = serializers.CharField(max_length=500, required=False, allow_null=True, allow_blank=True)
     message = serializers.CharField(max_length=10000, required=False, allow_null=True, allow_blank=True)
     priority = StrictChoiceField(choices=Priority.choices, required=False)
-    due_at = serializers.DateTimeField(required=False, allow_null=True)
+    due_at = AwareDateTimeField(required=False, allow_null=True)
     assigned_to_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
     outcome = StrictChoiceField(choices=ActionOutcome.choices, required=False, allow_null=True)
     response_sentiment = StrictChoiceField(choices=ResponseSentiment.choices, required=False, allow_null=True)
@@ -33,9 +33,9 @@ class ActionFieldsSerializer(serializers.Serializer):
 class CreateActionSerializer(ActionFieldsSerializer):
     company_id = serializers.IntegerField(min_value=1)
     action_type = StrictChoiceField(choices=ActionType.choices)
-    title = serializers.CharField(max_length=255, required=False)
+    title = StrictCharField(max_length=255, required=False)
     status = StrictChoiceField(choices=CREATE_STATUSES, default=ActionStatus.DRAFT)
-    completed_at = serializers.DateTimeField(required=False)
+    completed_at = AwareDateTimeField(required=False)
 
     def validate(self, attrs: dict) -> dict:
         finished = attrs["status"] == ActionStatus.DONE

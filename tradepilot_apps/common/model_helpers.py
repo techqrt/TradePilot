@@ -1,6 +1,7 @@
 from typing import Any
 
-from django.db.models import Model
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import BooleanField, Model
 from django.db.models.functions import Lower
 
 from tradepilot.constants import Constants
@@ -40,14 +41,32 @@ def validated_ordering(model: type[Model], ordering: str | None) -> list[str]:
     return [ordering, primary_key]
 
 
-def validated_filter(filter_key: str, filter_value: str, allowed: set[str]) -> dict[str, Any]:
-    """Turns `filter_key` / `filter_value` into one safe equality filter. `true` and `false` become booleans."""
+def validated_filter(filter_key: str, filter_value: str, allowed: set[str], model: type[Model]) -> dict[str, Any]:
+    """Turns `filter_key` / `filter_value` into one safe equality filter, converted to the column's type. A value the
+    column cannot hold is a 400, never a database error."""
     if not filter_key:
         return {}
     if filter_key not in allowed:
         raise ValidationErrors([f"{Constants.invalid_column}: {filter_key}"])
-    lowered = filter_value.lower()
-    return {filter_key: lowered == "true"} if lowered in ("true", "false") else {filter_key: filter_value}
+    return {filter_key: _column_value(model, filter_key, filter_value)}
+
+
+def _column_value(model: type[Model], column: str, text: str) -> Any:
+    field = None
+    for part in column.split("__"):  # 'field_definition__field_key' walks to the related model
+        field = model._meta.get_field(part)
+        model = getattr(field, "related_model", None) or model
+    if isinstance(field, BooleanField):
+        if text.lower() in ("true", "false"):
+            return text.lower() == "true"
+    else:
+        try:
+            value = field.to_python(text)
+        except (DjangoValidationError, ValueError, TypeError):
+            value = None
+        if value is not None and not (isinstance(value, int) and abs(value) >= 2**63):
+            return value
+    raise ValidationErrors([f"{Constants.invalid_filter_value}: {column}"])
 
 
 def validated_named_filters(named_filters: dict[str, Any] | None, allowed: set[str]) -> dict[str, Any]:

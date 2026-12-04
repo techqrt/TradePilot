@@ -87,7 +87,7 @@ class OpportunityScore(TimestampedModel):
         named_filters: dict | None = None,
     ) -> list[dict]:
         """The score history, newest first. Scores of inactive companies are never returned."""
-        filters = validated_filter(filter_key, filter_value, OpportunityScore.FILTERABLE)
+        filters = validated_filter(filter_key, filter_value, OpportunityScore.FILTERABLE, OpportunityScore)
         filters.update(validated_named_filters(named_filters, OpportunityScore.FILTERABLE))
         scores = OpportunityScore.objects.filter(company__is_active=True, **filters)
         return list(scores.order_by(*validated_ordering(OpportunityScore, ordering)).values(*values))

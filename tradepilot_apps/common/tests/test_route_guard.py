@@ -17,7 +17,7 @@ PREFIX = "api/v1/"
 # The whole access model in one place. A new endpoint that is not listed here fails these tests until someone decides.
 PUBLIC = {"auth/login/", "auth/refresh/", "auth/register/"}
 ADMIN_ONLY = {"auth/user/create/", "scoring/config/activate/"}
-MANAGER_OR_ADMIN = {"companies/company/delete/", "evidence/conflict/resolve/"}
+MANAGER_OR_ADMIN = {"companies/company/delete/", "companies/company/restore/", "evidence/conflict/resolve/"}
 
 
 ROUTES = api_routes()

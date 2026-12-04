@@ -4,6 +4,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from tradepilot.config import configurations
+from tradepilot.constants import Constants
 from tradepilot_apps.common.dataclasses.get_all import GetAll
 from tradepilot_apps.common.serializers.request.get import VALUES_PATTERN
 
@@ -32,6 +33,9 @@ class GetAllSerializer(serializers.Serializer):
     to_date = serializers.DateField(input_formats=[DATE_INPUT_FORMAT], required=False, default=None)
 
     def validate(self, attrs: dict) -> dict:
+        sent = getattr(self, "initial_data", {})
+        if "company_id" in self.fields and "company_id" in sent and str(sent["company_id"]).strip() == "":
+            raise serializers.ValidationError({"company_id": [Constants.blank_company_id]})
         from_date, to_date = attrs.get("from_date"), attrs.get("to_date")
         if from_date and to_date and from_date > to_date:
             raise serializers.ValidationError({"from_date": "from_date must not be after to_date"})

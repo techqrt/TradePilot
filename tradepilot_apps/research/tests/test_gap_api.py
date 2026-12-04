@@ -57,7 +57,7 @@ class ListGapsApiTests(GapApiTestCase):
         self.gap("c", self.model_field, "UNKNOWN", status="RESOLVED")
         cases = [({"status": "OPEN"}, ["b", "a"]), ({"status": "RESOLVED"}, ["c"]), ({"reason": "CONFLICTING"}, ["b"]),
                  ({"field_key": "company.business_model"}, ["c", "b"]), ({"field_key": "company.business_model", "status": "OPEN"}, ["b"]),
-                 ({"status": "", "reason": "", "field_key": "", "company_id": ""}, ["c", "b", "a"])]
+                 ({"status": "", "reason": "", "field_key": ""}, ["c", "b", "a"])]
         for params, expected in cases:
             with self.subTest(params=params):
                 self.assertEqual(self.descriptions(self.get("research-gap-get-all", **params)), expected)

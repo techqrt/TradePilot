@@ -193,7 +193,8 @@ class ListContactsApiTests(ContactApiTestCase):
         self.contact("Ours")
         self.contact("Theirs", company=self.other_company)
         self.assertEqual(self.names(self.get("companies-contact-get-all", company_id=self.company.pk)), ["Ours"])
-        self.assertEqual(self.names(self.get("companies-contact-get-all", company_id="")), ["Ours", "Theirs"])
+        self.assertEqual(self.get("companies-contact-get-all", company_id="").status_code, 400)
+        self.assertEqual(self.names(self.get("companies-contact-get-all")), ["Ours", "Theirs"])
         self.assertEqual(self.get("companies-contact-get-all", company_id=999999).status_code, 404)
         self.assertEqual(self.get("companies-contact-get-all", company_id="x").status_code, 400)
 

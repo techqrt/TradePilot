@@ -81,7 +81,8 @@ class SuggestionViewController:
     @extend_schema(
         summary="Accept a suggestion as an action",
         description="Accept a suggestion (the UI's \"Use suggestion\"). Any signed-in person can. In one transaction this "
-        "creates exactly one action owned by you and marks the suggestion ACCEPTED. Optional overrides: `assigned_to_id`, "
+        "creates exactly one action recorded as created by you (assigned to nobody unless `assigned_to_id` is sent) and marks "
+        "the suggestion ACCEPTED. 409 when its contact is marked do not contact. Optional overrides: `assigned_to_id`, "
         "`due_at`, `priority`, `title`, `message`. The action is a DRAFT unless both an assignee and a due time are "
         "known, otherwise OPEN. A suggestion can be decided once: accepting or dismissing it again is a 409. Later edits "
         "to the action never touch the suggestion. Nothing is sent.",

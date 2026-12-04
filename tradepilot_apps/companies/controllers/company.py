@@ -7,14 +7,15 @@ from rest_framework.response import Response
 
 from tradepilot_apps.accounts.permissions import IsManagerOrAdminRole
 from tradepilot_apps.common.serializer_validations import SerializerValidations
-from tradepilot_apps.common.serializers.response import EnvelopeSerializer
 from tradepilot_apps.common.swagger import SwaggerPage
 from tradepilot_apps.companies.models import EntityKind
 from tradepilot_apps.companies.serializers.request.create.company import CreateCompanySerializer
 from tradepilot_apps.companies.serializers.request.delete.company import DeleteCompanySerializer
 from tradepilot_apps.companies.serializers.request.get.company import GetAllCompaniesSerializer, GetCompanySerializer
 from tradepilot_apps.companies.serializers.request.update.company import UpdateCompanySerializer
+from tradepilot_apps.companies.serializers.request.update.company_restore import RestoreCompanySerializer
 from tradepilot_apps.companies.serializers.response.get.company import CompanyResponseSerializer
+from tradepilot_apps.companies.serializers.response.get.company_deleted import CompanyDeletedResponseSerializer
 from tradepilot_apps.companies.serializers.response.get_all.company import CompanyListResponseSerializer
 from tradepilot_apps.companies.views.company import CompanyView
 
@@ -65,15 +66,30 @@ class CompanyViewController:
     @extend_schema(
         summary="Delete a company (MANAGER or ADMIN)",
         description="Deactivate a company (soft delete; its notes, actions, contacts and evidence are kept). "
-        "MANAGER or ADMIN only. A deactivated company and its contacts disappear from every read.",
+        "MANAGER or ADMIN only. A deactivated company and its contacts disappear from every read; the answer counts the "
+        "contacts (and do-not-contact people) and follow-ups hidden with it. `company/restore` brings it back.",
         parameters=[COMPANY_ID],
-        responses=SwaggerPage.response(description="Company deactivated", response=EnvelopeSerializer),
+        responses=SwaggerPage.response(description="Company deactivated", response=CompanyDeletedResponseSerializer),
     )
     @api_view(["DELETE"])
     @permission_classes([IsManagerOrAdminRole])
     @SerializerValidations(serializer=DeleteCompanySerializer).validate
     def delete(request: Request) -> Response:
         return CompanyView().delete_extract(params=request.params)
+
+    @staticmethod
+    @extend_schema(
+        summary="Restore a deleted company (MANAGER or ADMIN)",
+        description="Bring a deleted company back with its contacts, follow-ups, notes and evidence. MANAGER or ADMIN only. "
+        "404 for an unknown id, 409 when the company is not deleted or was merged into another.",
+        request=RestoreCompanySerializer,
+        responses=SwaggerPage.response(description="The restored company", response=CompanyResponseSerializer),
+    )
+    @api_view(["PUT"])
+    @permission_classes([IsManagerOrAdminRole])
+    @SerializerValidations(serializer=RestoreCompanySerializer).validate
+    def restore(request: Request) -> Response:
+        return CompanyView().restore_extract(params=request.params)
 
     @staticmethod
     @extend_schema(

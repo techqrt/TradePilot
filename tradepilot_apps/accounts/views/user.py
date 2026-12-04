@@ -12,7 +12,7 @@ from tradepilot.constants import Constants
 from tradepilot_apps.accounts.dataclasses.request.create.register import Register
 from tradepilot_apps.accounts.dataclasses.request.create.user import CreateUser
 from tradepilot_apps.accounts.dataclasses.request.update.password import ChangePassword
-from tradepilot_apps.accounts.models import IssuedRefreshToken, User
+from tradepilot_apps.accounts.models import IssuedRefreshToken, User, UserRole
 from tradepilot_apps.accounts.serializers.response.get.password_changed import PasswordChangedResponseSerializer
 from tradepilot_apps.accounts.serializers.response.get.register import RegisterResponseSerializer
 from tradepilot_apps.accounts.serializers.response.get.user_created import UserCreatedResponseSerializer
@@ -81,17 +81,18 @@ class UserView:
 
     @staticmethod
     def _register(params: Register, password_hash: str) -> bool:
-        """Creates an inactive account with the requested role. Never touches an existing account."""
+        """Creates an inactive SALES account. The requested role is only noted in the log: the ADMIN who activates the
+        account chooses the real one. Never touches an existing account."""
         try:
             with transaction.atomic():
                 if User.objects.filter(email=params.email).exists():
                     return False
                 user = User.objects.create(
-                    email=params.email, name=params.name, role=params.role, password=password_hash, is_active=False
+                    email=params.email, name=params.name, role=UserRole.SALES, password=password_hash, is_active=False
                 )
         except IntegrityError:  # another request registered the same email a moment earlier
             return False
-        logger.info("Registration received: user_id=%s requested_role=%s", user.user_id, user.role)
+        logger.info("Registration received: user_id=%s requested_role=%s", user.user_id, params.role)
         return True
 
     @staticmethod

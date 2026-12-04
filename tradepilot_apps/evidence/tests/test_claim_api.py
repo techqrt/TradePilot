@@ -105,7 +105,7 @@ class ListClaimsApiTests(ClaimApiTestCase):
         b = self.research(self.model_field, "Retailer", source_type=SourceType.GOVERNMENT_REGISTRY, status="INFERRED")
         cases = [({"field_key": "company.status"}, [a.pk]), ({"verification_status": "INFERRED"}, [b.pk]),
                  ({"source_type": "GOVERNMENT_REGISTRY"}, [b.pk]), ({"field_key": "company.status", "verification_status": "INFERRED"}, []),
-                 ({"field_key": "", "verification_status": "", "source_type": "", "conflict_set_id": "", "company_id": ""}, [a.pk, b.pk])]
+                 ({"field_key": "", "verification_status": "", "source_type": "", "conflict_set_id": ""}, [a.pk, b.pk])]
         for params, expected in cases:
             with self.subTest(params=params):
                 self.assertEqual(self.ids(self.get("evidence-claim-get-all", **params)), expected)

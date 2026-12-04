@@ -22,6 +22,10 @@ MAX_OPPORTUNITIES = 3
 GAP_ORDER = (GapReason.NEEDS_VERIFICATION, GapReason.BELOW_THRESHOLD, GapReason.AMBIGUOUS, GapReason.UNAVAILABLE, GapReason.UNKNOWN)
 
 
+def conflict_key(conflict_id: int) -> str:
+    return f"rules:conflict:{conflict_id}"
+
+
 class ResearchSuggestionSource(SuggestionSource):
     @property
     def name(self) -> str:
@@ -45,7 +49,7 @@ class ResearchSuggestionSource(SuggestionSource):
                 company_id=company_id, suggestion_type=SuggestionType.RESEARCH_GAP, title=f"Decide the conflict on {label}"[:255],
                 rationale=f"Two or more sources disagree about {label}, and no one has decided which is right yet.",
                 missing_information=f"A manager or admin must pick the right claim for {label}, or accept it as unresolved.",
-                dedupe_key=f"rules:conflict:{conflict.conflict_id}", generated_by=SOURCE_NAME, priority_hint="HIGH",
+                dedupe_key=conflict_key(conflict.conflict_id), generated_by=SOURCE_NAME, priority_hint="HIGH",
                 evidence_claim_ids=self._visible_claim_ids(company_id, conflict_set=conflict),
             ))
         return drafts

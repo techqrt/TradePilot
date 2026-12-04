@@ -9,17 +9,19 @@ from tradepilot_apps.accounts.models import User
 from tradepilot_apps.common.common import Common
 from tradepilot_apps.common.exceptions import NotFoundError, ValidationErrors
 from tradepilot_apps.common.pagination import page_of
-from tradepilot_apps.common.serializers.response import EnvelopeSerializer
 from tradepilot_apps.common.utils import Utils
 from tradepilot_apps.companies.access import assert_can_edit
 from tradepilot_apps.companies.dataclasses.request.create.company import CreateCompany
 from tradepilot_apps.companies.dataclasses.request.delete.company import DeleteCompany
 from tradepilot_apps.companies.dataclasses.request.get.company import GetAllCompanies, GetCompany
 from tradepilot_apps.companies.dataclasses.request.update.company import UpdateCompany
-from tradepilot_apps.companies.models import Company
+from tradepilot_apps.companies.dataclasses.request.update.company_restore import RestoreCompany
+from tradepilot_apps.companies.models import Company, Contact
 from tradepilot_apps.companies.serializers.response.get.company import CompanyResponseSerializer
+from tradepilot_apps.companies.serializers.response.get.company_deleted import CompanyDeletedResponseSerializer
 from tradepilot_apps.companies.serializers.response.get_all.company import CompanyListResponseSerializer
 from tradepilot_apps.companies.utils import CompanyUtils
+from tradepilot_apps.notes_actions.models import Action
 from tradepilot_apps.research.services.trigger import ResearchTrigger
 
 logger = logging.getLogger(__name__)
@@ -32,6 +34,7 @@ class CompanyView:
         self.data_create = "Company created"
         self.data_update = "Company updated"
         self.data_delete = "Company deleted"
+        self.data_restore = "Company restored"
         self.data_get = "Company fetched"
         self.data_get_all = "Companies fetched"
         self.data_no_match = "Company not found"
@@ -66,12 +69,24 @@ class CompanyView:
             data=Utils.success_response_data(message=self.data_update, data=self._row(params.company_id)),
         )
 
-    @Common(response_handler=EnvelopeSerializer).exception_handler
+    @Common(response_handler=CompanyDeletedResponseSerializer).exception_handler
     def delete_extract(self, params: DeleteCompany) -> Response:
         with transaction.atomic():
+            contacts = Contact.objects.filter(company_id=params.company_id, is_active=True)
+            hidden = {
+                "hiddenContacts": contacts.count(), "hiddenDoNotContact": contacts.filter(do_not_contact=True).count(),
+                "hiddenFollowUps": Action.objects.filter(company_id=params.company_id, is_active=True).count(),
+            }
             Company.remove(params.company_id)
         logger.info("Company deactivated: company_id=%s by user_id=%s", params.company_id, params.user_id)
-        return Response(status=status.HTTP_200_OK, data=Utils.success_response_data(message=self.data_delete))
+        return Response(status=status.HTTP_200_OK, data=Utils.success_response_data(message=self.data_delete, data=hidden))
+
+    @Common(response_handler=CompanyResponseSerializer).exception_handler
+    def restore_extract(self, params: RestoreCompany) -> Response:
+        with transaction.atomic():
+            Company.restore(params.company_id)
+        logger.info("Company restored: company_id=%s by user_id=%s", params.company_id, params.user_id)
+        return Response(status=status.HTTP_200_OK, data=Utils.success_response_data(message=self.data_restore, data=self._row(params.company_id)))
 
     @Common(response_handler=CompanyResponseSerializer).exception_handler
     def get_extract(self, params: GetCompany) -> Response:

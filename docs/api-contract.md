@@ -4,7 +4,7 @@ Written for: front-end developers (and anyone else) who build a client against t
 
 This is the S16 deliverable. The live source of truth is the OpenAPI schema served at `/api/schema/` (Swagger UI at `/api/schema/swagger-ui/`, ReDoc at `/api/schema/redoc/`); they are open when `DEBUG` is on and otherwise need a bearer token. The endpoint reference in section 6 is **generated from that schema**; a test fails when this file is out of date, so what you read here matches the running code. Everything outside the generated part is written by hand.
 
-Status of the backend: 45 endpoints under `/api/v1/`. There is no frontend in this repository; the React project in the repository root is a read-only reference.
+Status of the backend: the endpoints under `/api/v1/` listed in section 6. The frontend lives outside this repository; the React project in the repository root is a read-only reference.
 
 ## 1. Conventions
 
@@ -102,7 +102,10 @@ Rules a client should reflect:
 - An online listing is not physical-store evidence: only a claim whose `evidenceScope` is `PHYSICAL_STORE` supports a physical-store relationship.
 - Notes, actions and contacts typed by people are **internal**. They never become evidence claims and never appear in the evidence endpoints.
 - If a company's identity confidence is missing or below 95, the system stores an AI suggestion as a research gap titled "Resolve identity first: ..." instead of a recommendation.
-- There is no opportunity score. No scoring configuration is approved yet, so no endpoint returns a number; a screen should show the gap instead.
+- Opportunity scores exist only under a configuration an ADMIN activated; a score can be empty (not enough data) and must be shown as such, never as 0.
+- Send parameters where the method expects them: GET and DELETE in the address, POST and PUT in the body. The other place is ignored.
+- Times sent to the API must carry a time zone. An empty `company_id` is an error; leave it out to list every company.
+- No new follow-up can be planned for a contact marked do not contact, and a contact with open or in-progress follow-ups cannot be deleted.
 
 ## 3. Typical flows
 
@@ -117,11 +120,11 @@ Rules a client should reflect:
 
 ## 4. Screens of the reference UI and the endpoints behind them
 
-The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That project is a static prototype with demo data; none of it is wired to this API yet.
+The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That project is a static prototype with demo data; the frontend connects its own copy of these screens to this API.
 
 | Screen (file) | Endpoints | Notes |
 |---|---|---|
-| Login (`login`) | `auth/login/`, `auth/me/`, `auth/refresh/`, `auth/logout/`, `auth/register/` | Registration creates an inactive account that an ADMIN must activate in the admin site |
+| Login (`login`) | `auth/login/`, `auth/me/`, `auth/refresh/`, `auth/logout/`, `auth/register/` | Registration creates an inactive SALES account; an ADMIN activates it and sets its role in the admin site |
 | Companies, Add company (`companies`, `company-new`, `add-company`) | `companies/company/get_all/`, `create/`, `update/`, `delete/` | Filters: `entity_kind`, `country_code`, `owner_id`; `search_key` looks at the name, domain and aliases |
 | Prospects, Add prospect (`prospects`, `prospect-new`, `add-prospect`) | the same company endpoints | A prospect is a company in the funnel; there is no separate prospect resource |
 | Company page (`company`) | `companies/company/get/`, `profile/get/`, `research/gap/get_all/`, `evidence/claim/get_all/`, `notes-actions/note/get_all/`, `action/get_all/`, `suggestion/get_all/`, `timeline/get_all/`, `engagement/get/` | The profile holds the 144 draft fields as dictionary rows |
@@ -399,13 +402,19 @@ Response `data` (The created company; camelCase):
 - Access: MANAGER or ADMIN
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-Deactivate a company (soft delete; its notes, actions, contacts and evidence are kept). MANAGER or ADMIN only. A deactivated company and its contacts disappear from every read.
+Deactivate a company (soft delete; its notes, actions, contacts and evidence are kept). MANAGER or ADMIN only. A deactivated company and its contacts disappear from every read; the answer counts the contacts (and do-not-contact people) and follow-ups hidden with it. `company/restore` brings it back.
 
 | Query parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `company_id` | integer | yes | Company id |
 
 Response `data` (Company deactivated; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `hiddenContacts` | integer |  |
+| `hiddenDoNotContact` | integer |  |
+| `hiddenFollowUps` | integer |  |
 
 #### `GET /api/v1/companies/company/get/`
 
@@ -491,6 +500,41 @@ Response `data` (A page of companies; camelCase; `values=` can trim fields):
 | `data[].createdByName` | string |  |
 | `data[].createdAt` | string (date-time) |  |
 | `data[].updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/companies/company/restore/`
+
+**Restore a deleted company (MANAGER or ADMIN)**
+
+- Access: MANAGER or ADMIN
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Bring a deleted company back with its contacts, follow-ups, notes and evidence. MANAGER or ADMIN only. 404 for an unknown id, 409 when the company is not deleted or was merged into another.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | min 1 |
+
+Response `data` (The restored company; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyId` | integer |  |
+| `displayName` | string |  |
+| `entityKind` | string |  |
+| `primaryDomain` | string, or null |  |
+| `countryCode` | string, or null |  |
+| `identityConfidence` | integer, or null |  |
+| `identityResolvedAt` | string (date-time), or null |  |
+| `ownerId` | integer, or null |  |
+| `ownerName` | string, or null |  |
+| `externalRef` | string, or null |  |
+| `mergedIntoId` | integer, or null |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
 
 #### `PUT /api/v1/companies/company/update/`
 
@@ -1836,7 +1880,7 @@ Response `data` (The updated note; camelCase):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-Accept a suggestion (the UI's "Use suggestion"). Any signed-in person can. In one transaction this creates exactly one action owned by you and marks the suggestion ACCEPTED. Optional overrides: `assigned_to_id`, `due_at`, `priority`, `title`, `message`. The action is a DRAFT unless both an assignee and a due time are known, otherwise OPEN. A suggestion can be decided once: accepting or dismissing it again is a 409. Later edits to the action never touch the suggestion. Nothing is sent.
+Accept a suggestion (the UI's "Use suggestion"). Any signed-in person can. In one transaction this creates exactly one action recorded as created by you (assigned to nobody unless `assigned_to_id` is sent) and marks the suggestion ACCEPTED. 409 when its contact is marked do not contact. Optional overrides: `assigned_to_id`, `due_at`, `priority`, `title`, `message`. The action is a DRAFT unless both an assignee and a due time are known, otherwise OPEN. A suggestion can be decided once: accepting or dismissing it again is a 409. Later edits to the action never touch the suggestion. Nothing is sent.
 
 Request body (JSON, snake_case):
 
@@ -2540,7 +2584,7 @@ Response `data` (The new run; camelCase):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-One run with its status, stop reason, calls used against its budget, every step in order (status, attempts, whether it added evidence, a short failure code) and an estimated cost at list price. Any signed-in user.
+One run with its status, stop reason, calls used against its budget, every step in order (status, attempts, whether it added evidence, a short failure code) and an estimated cost at list price. Any signed-in user. STOPPED_THRESHOLDS_MET means every planned step finished, whatever the identity confidence. `groundedQueriesUsed` counts calls that were allowed to search; `cost.searches` counts the searches that actually ran (the paid ones).
 
 | Query parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -2591,7 +2635,7 @@ Response `data` (The run; camelCase; `values=` can trim fields):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-Research runs, newest first (no steps; use `run/get` for those). Runs of a deactivated company are never returned (404 when company_id points at one). Sort with response field names (runId, createdAt, status, queriesUsed); filter_key: status, lane, companyId, requestedById.
+Research runs, newest first (no steps; use `run/get` for those). Runs of a deactivated company are never returned (404 when company_id points at one). Sort with response field names (runId, createdAt, status, queriesUsed); filter_key: status, lane, companyId, requestedById. `search_key` looks at the company name; `from_date` and `to_date` at when the run was asked for.
 
 | Query parameter | Type | Required | Notes |
 | --- | --- | --- | --- |

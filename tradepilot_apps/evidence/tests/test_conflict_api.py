@@ -44,7 +44,7 @@ class ListConflictsApiTests(ConflictApiTestCase):
         other = Company.create("Other Co", self.admin.pk)
         for params, expected in (({"status": "OPEN"}, 1), ({"status": "RESOLVED"}, 0), ({"field_key": "company.status"}, 1),
                                  ({"field_key": "company.business_model"}, 0), ({"company_id": other.pk}, 0),
-                                 ({"status": "", "company_id": "", "field_key": ""}, 1)):
+                                 ({"status": "", "field_key": ""}, 1)):
             with self.subTest(params=params):
                 self.assertEqual(self.get("evidence-conflict-get-all", **params).json()["data"]["totalCount"], expected)
         for params in ({"status": "DONE"}, {"company_id": "x"}):

@@ -152,7 +152,7 @@ class ScoringConfig(TimestampedModel):
         named_filters: dict | None = None,
     ) -> list[dict]:
         """Every config, newest version first. A config is read-only over HTTP except for `activate`."""
-        filters = validated_filter(filter_key, filter_value, ScoringConfig.FILTERABLE)
+        filters = validated_filter(filter_key, filter_value, ScoringConfig.FILTERABLE, ScoringConfig)
         filters.update(validated_named_filters(named_filters, ScoringConfig.FILTERABLE))
         configs = ScoringConfig.objects.filter(**filters)
         return list(configs.order_by(*validated_ordering(ScoringConfig, ordering)).values(*values))

@@ -102,11 +102,21 @@ class ResearchRun(TimestampedModel):
         filter_key: str = "",
         filter_value: str = "",
         named_filters: dict | None = None,
+        search_key: str = "",
+        from_date=None,
+        to_date=None,
     ) -> list[dict]:
-        """The run list, newest first. Runs of inactive companies are never returned."""
-        filters = validated_filter(filter_key, filter_value, ResearchRun.FILTERABLE)
+        """The run list, newest first. Runs of inactive companies are never returned. `search_key` looks at the company
+        name; the dates at when the run was asked for."""
+        filters = validated_filter(filter_key, filter_value, ResearchRun.FILTERABLE, ResearchRun)
         filters.update(validated_named_filters(named_filters, ResearchRun.FILTERABLE))
         runs = ResearchRun.objects.filter(company__is_active=True, **filters)
+        if search_key.strip():
+            runs = runs.filter(company__display_name__icontains=search_key.strip())
+        if from_date:
+            runs = runs.filter(created_at__gte=from_date)
+        if to_date:
+            runs = runs.filter(created_at__lte=to_date)
         return list(runs.order_by(*validated_ordering(ResearchRun, ordering)).values(*values))
 
     def __str__(self) -> str:

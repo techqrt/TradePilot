@@ -442,7 +442,7 @@ class ListActionsApiTests(ActionApiTestCase):
                  ({"channel": "EMAIL"}, ["Email"]), ({"outcome": "MEETING_BOOKED"}, ["Met"]), ({"contact_id": self.contact.pk}, ["Call Pat"]),
                  ({"assigned_to": self.manager.pk}, ["Email"]), ({"assigned_to": "me"}, ["Met"]),
                  ({"company_id": self.company.pk, "action_type": "CALL"}, ["Call Pat"]),
-                 ({"status": "", "priority": "", "assigned_to": "", "company_id": "", "due": "", "due_from": "", "due_to": ""}, ["Met", "Elsewhere", "Email", "Call Pat"])]
+                 ({"status": "", "priority": "", "assigned_to": "", "due": "", "due_from": "", "due_to": ""}, ["Met", "Elsewhere", "Email", "Call Pat"])]
         for params, expected in cases:
             with self.subTest(params=params):
                 self.assertEqual(self.titles(self.get("notes-action-get-all", **params)), expected)

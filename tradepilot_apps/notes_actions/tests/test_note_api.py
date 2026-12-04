@@ -310,7 +310,7 @@ class ListNotesApiTests(NoteApiTestCase):
         cases = [({"company_id": self.company.pk}, ["Objection", "Call"]), ({"note_type": "CALL"}, ["Elsewhere", "Call"]),
                  ({"company_id": self.company.pk, "note_type": "CALL"}, ["Call"]), ({"contact_id": self.contact.pk}, ["Call"]),
                  ({"created_by_id": self.user.pk}, ["Elsewhere", "Objection", "Call"]), ({"created_by_id": self.manager.pk}, []),
-                 ({"company_id": "", "note_type": "", "verification_status": "", "contact_id": ""}, ["Elsewhere", "Objection", "Call"])]
+                 ({"note_type": "", "verification_status": "", "contact_id": ""}, ["Elsewhere", "Objection", "Call"])]
         for params, expected in cases:
             with self.subTest(params=params):
                 self.assertEqual(self.names(self.get("notes-note-get-all", **params)), expected)

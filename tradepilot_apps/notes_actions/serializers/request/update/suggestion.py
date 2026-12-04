@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from tradepilot_apps.common.models import Priority
-from tradepilot_apps.common.serializers.fields import StrictChoiceField
+from tradepilot_apps.common.serializers.fields import AwareDateTimeField, StrictChoiceField
 from tradepilot_apps.notes_actions.dataclasses.request.update.suggestion import AcceptSuggestion, DismissSuggestion
 
 
@@ -11,7 +11,7 @@ class AcceptSuggestionSerializer(serializers.Serializer):
 
     suggestion_id = serializers.IntegerField(min_value=1)
     assigned_to_id = serializers.IntegerField(min_value=1, required=False)
-    due_at = serializers.DateTimeField(required=False)
+    due_at = AwareDateTimeField(required=False)
     priority = StrictChoiceField(choices=Priority.choices, required=False)
     title = serializers.CharField(max_length=255, required=False)
     message = serializers.CharField(max_length=10000, required=False, allow_blank=True)

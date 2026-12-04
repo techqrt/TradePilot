@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from tradepilot.constants import Constants
-from tradepilot_apps.common.serializers.fields import StrictChoiceField
+from tradepilot_apps.common.serializers.fields import StrictCharField, StrictChoiceField
 from tradepilot_apps.companies.dataclasses.request.update.company import UpdateCompany
 from tradepilot_apps.companies.models import EntityKind
 from tradepilot_apps.companies.serializers.request.fields import COUNTRY_CODE_PATTERN, checked_domain
@@ -11,7 +11,7 @@ class UpdateCompanySerializer(serializers.Serializer):
     """Send only what changes. A field set to null is cleared; a field left out is not touched."""
 
     company_id = serializers.IntegerField(min_value=1)
-    display_name = serializers.CharField(max_length=255, required=False)
+    display_name = StrictCharField(max_length=255, required=False)
     entity_kind = StrictChoiceField(choices=EntityKind.choices, required=False)
     primary_domain = serializers.CharField(max_length=255, required=False, allow_null=True, allow_blank=True)
     country_code = serializers.RegexField(COUNTRY_CODE_PATTERN, required=False, allow_null=True, allow_blank=True)

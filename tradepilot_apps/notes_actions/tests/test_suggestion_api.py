@@ -162,7 +162,7 @@ class ListSuggestionsApiTests(SuggestionApiTestCase):
         cases = [({"state": "ACCEPTED"}, ["Accepted one"]), ({"state": "SUGGESTED"}, ["Gap", "Timing"]), ({"suggestion_type": "TIMING"}, ["Timing"]),
                  ({"suggestion_type": "RESEARCH_GAP"}, ["Gap"]), ({"contact_id": self.contact.pk}, ["Timing"]), ({"verification_status": "INFERRED"}, ["Accepted one", "Gap", "Timing"]),
                  ({"verification_status": "VERIFIED"}, []), ({"company_id": self.company.pk, "state": "SUGGESTED", "suggestion_type": "TIMING"}, ["Timing"]),
-                 ({"state": "", "suggestion_type": "", "company_id": "", "min_confidence": "", "verification_status": ""}, ["Accepted one", "Gap", "Timing"])]
+                 ({"state": "", "suggestion_type": "", "min_confidence": "", "verification_status": ""}, ["Accepted one", "Gap", "Timing"])]
         for params, expected in cases:
             with self.subTest(params=params):
                 self.assertEqual(sorted(self.titles(self.get("notes-suggestion-get-all", **params))), expected)

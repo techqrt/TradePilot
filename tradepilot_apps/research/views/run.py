@@ -70,6 +70,9 @@ class RunView:
             filter_key=mapper.filter_column_for(params.filter_key),
             filter_value=params.filter_value,
             named_filters=params.named_filters,
+            search_key=params.search_key,
+            from_date=params.from_date,
+            to_date=params.to_date,
         )
         return Response(status=status.HTTP_200_OK, data=Utils.success_response_data(message=self.data_get_all, data=page_of(rows, mapper, params)))
 

@@ -80,6 +80,7 @@ class Configurations:
     upload_max_mb: int
     log_level: str
     media_root: str
+    num_proxies: int = 0  # reverse proxies in front of the app; the sign-in limits then count the visitor's own address
     pagination_count: int = 10
     pagination_max_limit: int = 100
 
@@ -128,6 +129,7 @@ class Configurations:
             research_max_runs_per_user_per_day=loader.integer("RESEARCH_MAX_RUNS_PER_USER_PER_DAY", default=50, minimum=1, maximum=100000),
             research_max_runs_per_day=loader.integer("RESEARCH_MAX_RUNS_PER_DAY", default=500, minimum=1, maximum=1000000),
             research_step_max_attempts=loader.integer("RESEARCH_STEP_MAX_ATTEMPTS", default=3, minimum=1, maximum=10),
+            num_proxies=loader.integer("NUM_PROXIES", default=0, minimum=0, maximum=5),
             upload_max_mb=loader.integer("UPLOAD_MAX_MB", default=10, minimum=1, maximum=100),
             log_level=loader.choice("LOG_LEVEL", default="INFO", choices=LOG_LEVELS),
             media_root=loader.optional("MEDIA_ROOT", default=str(BASE_DIR / "media")),

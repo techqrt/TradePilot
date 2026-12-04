@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from tradepilot_apps.common.serializers.fields import StrictChoiceField
+from tradepilot_apps.common.serializers.fields import AwareDateTimeField, StrictChoiceField
 from tradepilot_apps.notes_actions.dataclasses.request.update.action_status import UpdateActionStatus
 from tradepilot_apps.notes_actions.models.action import ActionOutcome, ActionStatus, ResponseSentiment
 
@@ -19,7 +19,7 @@ class UpdateActionStatusSerializer(serializers.Serializer):
     outcome_note = serializers.CharField(max_length=5000, required=False, allow_blank=True)
     response_sentiment = StrictChoiceField(choices=ResponseSentiment.choices, required=False)
     assigned_to_id = serializers.IntegerField(min_value=1, required=False)
-    due_at = serializers.DateTimeField(required=False)
+    due_at = AwareDateTimeField(required=False)
 
     def create(self, validated_data: dict) -> UpdateActionStatus:
         return UpdateActionStatus(**validated_data)

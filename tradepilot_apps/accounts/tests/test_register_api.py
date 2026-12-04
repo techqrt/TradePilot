@@ -39,13 +39,13 @@ class RegisterTests(RegisterTestCase):
         self.assertEqual(created.role, UserRole.SALES)
         self.assertTrue(created.password.startswith("argon2$"))
 
-    def test_every_role_can_be_requested_but_none_is_granted_yet(self) -> None:
+    def test_any_role_can_be_asked_for_but_every_account_is_stored_as_sales(self) -> None:
         for role in ("SALES", "MANAGER", "ADMIN"):
             with self.subTest(role=role):
                 email = f"requested.{role.lower()}@example.com"
                 self.assertEqual(self.register(email=email, role=role).status_code, 202)
                 created = User.objects.get(email=email)
-                self.assertEqual(created.role, role)
+                self.assertEqual(created.role, UserRole.SALES)
                 self.assertFalse(created.is_active)
                 self.assertFalse(created.is_staff)
 
@@ -58,12 +58,12 @@ class RegisterTests(RegisterTestCase):
         self.assertEqual(pending.status_code, 401)
         self.assertEqual(pending.json(), wrong.json())
 
-    def test_once_activated_the_requested_role_applies(self) -> None:
+    def test_activating_a_request_for_admin_grants_no_admin(self) -> None:
         self.register(role="ADMIN")
         User.objects.filter(email="new.person@example.com").update(is_active=True)
         response = self.login(email="new.person@example.com", password=NEW_PASSWORD)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["data"]["user"]["role"], "ADMIN")
+        self.assertEqual(response.json()["data"]["user"]["role"], "SALES")
 
     def test_response_has_no_account_data_and_no_password(self) -> None:
         body = self.register().content.decode()
@@ -185,7 +185,7 @@ class ApprovalInAdminTests(RegisterTestCase):
         self.assertFalse(User.objects.filter(is_active=False).exists())
         self.assertGreater(User.objects.get(email="one@example.com").updated_at, before)
         self.client.logout()
-        self.assertEqual(self.login(email="two@example.com", password=NEW_PASSWORD).json()["data"]["user"]["role"], "MANAGER")
+        self.assertEqual(self.login(email="two@example.com", password=NEW_PASSWORD).json()["data"]["user"]["role"], "SALES")
 
     def test_non_admins_cannot_use_the_admin_action(self) -> None:
         self.register(email="one@example.com")

@@ -21,6 +21,7 @@ from tradepilot_apps.companies.models import Company, Contact
 from tradepilot_apps.companies.serializers.response.get.contact import ContactResponseSerializer
 from tradepilot_apps.companies.serializers.response.get_all.contact import ContactListResponseSerializer
 from tradepilot_apps.companies.utils import ContactUtils
+from tradepilot_apps.notes_actions.models import Action
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +80,8 @@ class ContactView:
         if user is None or not (user.user_id == row["created_by_id"] or user.role in MANAGER_ROLES):
             raise ForbiddenError(Constants.only_manager_or_creator)
         with transaction.atomic():
+            if Action.has_live_for_contact(params.contact_id):
+                raise ConflictError(Constants.contact_has_follow_ups)
             Contact.remove(params.contact_id)
         logger.info("Contact deactivated: contact_id=%s by user_id=%s", params.contact_id, params.user_id)
         return Response(status=status.HTTP_200_OK, data=Utils.success_response_data(message=self.data_delete))

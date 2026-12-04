@@ -96,7 +96,7 @@ class ConflictSet(TimestampedModel):
         filter_value: str = "",
         named_filters: dict | None = None,
     ) -> list[dict]:
-        filters = validated_filter(filter_key, filter_value, ConflictSet.FILTERABLE)
+        filters = validated_filter(filter_key, filter_value, ConflictSet.FILTERABLE, ConflictSet)
         filters.update(validated_named_filters(named_filters, ConflictSet.FILTERABLE))
         rows = ConflictSet._visible().filter(**filters)
         result = list(rows.order_by(*validated_ordering(ConflictSet, ordering)).values(*values))
@@ -140,4 +140,8 @@ class ConflictSet(TimestampedModel):
             from tradepilot_apps.evidence.services.profile_service import ProfileService
 
             ProfileService.refresh(conflict.company, conflict.field_definition)
+            from tradepilot_apps.notes_actions.models import ActionSuggestion
+            from tradepilot_apps.research.services.suggestion_source import conflict_key
+
+            ActionSuggestion.close_waiting(conflict.company_id, conflict_key(conflict.pk), person, "The conflict was decided")
             return conflict

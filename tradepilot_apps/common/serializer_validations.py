@@ -33,10 +33,12 @@ class SerializerValidations:
 
     @staticmethod
     def _input_data(request: Request) -> Any:
-        """Query parameters first, then the body, so the body wins on a clash.
-        Multi-valued form fields keep only their last value; send lists as JSON."""
+        """GET and DELETE take their parameters from the address, POST and PUT from the body, never both: so a write
+        (with any text it carries) never sits in an access log. Multi-valued form fields keep only their last value."""
+        if request.method in ("GET", "HEAD", "DELETE"):
+            return Utils.get_query_params(request)
         body = request.data
         if not isinstance(body, Mapping):
             return body
         body_data = body.dict() if hasattr(body, "dict") else dict(body)
-        return {**Utils.get_query_params(request), **body_data}
+        return body_data

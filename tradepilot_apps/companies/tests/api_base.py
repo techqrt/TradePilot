@@ -1,3 +1,5 @@
+from urllib.parse import urlencode
+
 from django.urls import reverse
 
 from tradepilot_apps.accounts.models import User, UserRole
@@ -39,7 +41,7 @@ class CompaniesApiTestCase(AuthTestCase):
         return self.client.put(reverse(name), payload or {}, format="json")
 
     def delete(self, name: str, **params):
-        return self.client.delete(reverse(name), params)
+        return self.client.delete(f"{reverse(name)}?{urlencode(params)}")  # a DELETE takes its parameters from the address
 
     # ---- rows ----
 

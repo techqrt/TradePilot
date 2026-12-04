@@ -190,7 +190,7 @@ class FieldDefinition(TimestampedModel):
         named_filters: dict | None = None,
     ) -> list[dict]:
         """Deprecated versions are listed only when asked for with a `dictionary_status` filter."""
-        filters = validated_filter(filter_key, filter_value, FieldDefinition.FILTERABLE)
+        filters = validated_filter(filter_key, filter_value, FieldDefinition.FILTERABLE, FieldDefinition)
         filters.update(validated_named_filters(named_filters, FieldDefinition.FILTERABLE))
         rows = FieldDefinition.objects.filter(**filters)
         if "dictionary_status" not in filters:

@@ -83,7 +83,7 @@ class ResearchGap(TimestampedModel):
         named_filters: dict | None = None,
     ) -> list[dict]:
         """The Research Gap List. Gaps of inactive companies are never returned."""
-        filters = validated_filter(filter_key, filter_value, ResearchGap.FILTERABLE)
+        filters = validated_filter(filter_key, filter_value, ResearchGap.FILTERABLE, ResearchGap)
         filters.update(validated_named_filters(named_filters, ResearchGap.FILTERABLE))
         gaps = ResearchGap.objects.filter(company__is_active=True, **filters)
         if search_key.strip():

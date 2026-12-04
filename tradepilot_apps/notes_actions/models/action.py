@@ -3,11 +3,12 @@ from django.core.exceptions import ValidationError
 from datetime import datetime, timedelta
 
 from django.db import models, transaction
-from django.db.models import BooleanField, Count, ExpressionWrapper, Q
-from django.db.models.functions import Length
+from django.db.models import BooleanField, Count, ExpressionWrapper, Q, Value
+from django.db.models.functions import Coalesce, Length
 from django.db.models.lookups import Exact
 from django.utils import timezone
 
+from tradepilot.constants import Constants
 from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError, ValidationErrors
 from tradepilot_apps.common.model_helpers import (
     apply_fields,
@@ -215,6 +216,7 @@ class Action(TimestampedModel, SoftDeleteModel):
         Action._check_assignee(action)
         Action._check_ready_for(action, status)
         Action._check_consistency(action)
+        Action._check_may_plan(action)
         action.save()
         return action
 
@@ -258,6 +260,7 @@ class Action(TimestampedModel, SoftDeleteModel):
         )
         Action._check_assignee(action)
         Action._check_consistency(action)
+        Action._check_may_plan(action)
         action.save()
         return action
 
@@ -273,6 +276,9 @@ class Action(TimestampedModel, SoftDeleteModel):
         if action.status == ActionStatus.OPEN:
             Action._check_ready_for(action, ActionStatus.OPEN)
         Action._check_consistency(action)
+        planned = action.status in (ActionStatus.DRAFT, *ACTIVE_STATUSES)
+        if planned and any(fields.get(name) is not None for name in ("contact_id", "assigned_to_id", "due_at")):
+            Action._check_may_plan(action)
         action.save()
         return action
 
@@ -313,6 +319,8 @@ class Action(TimestampedModel, SoftDeleteModel):
                 Action._check_ready_for(action, ActionStatus.OPEN)
             action.status = to_status
             Action._check_consistency(action)
+            if to_status in ACTIVE_STATUSES:
+                Action._check_may_plan(action)
             action.save()
             return action
 
@@ -322,6 +330,10 @@ class Action(TimestampedModel, SoftDeleteModel):
         Action._assert_can_change(action, actor)
         action.is_active = False
         action.save()
+
+    @staticmethod
+    def has_live_for_contact(contact_id: int) -> bool:
+        return Action.objects.filter(contact_id=contact_id, is_active=True, status__in=ACTIVE_STATUSES).exists()
 
     @staticmethod
     def get(action_id: int, values: list[str]) -> dict | None:
@@ -363,7 +375,8 @@ class Action(TimestampedModel, SoftDeleteModel):
     @staticmethod
     def _visible():
         return Action.objects.filter(is_active=True, company__is_active=True).annotate(
-            is_overdue=ExpressionWrapper(Action._overdue_condition(), output_field=BooleanField())
+            # no due time makes the condition unknown in SQL: that is 'not overdue'
+            is_overdue=Coalesce(ExpressionWrapper(Action._overdue_condition(), output_field=BooleanField()), Value(False))
         )
 
     @staticmethod
@@ -372,7 +385,7 @@ class Action(TimestampedModel, SoftDeleteModel):
 
     @staticmethod
     def _filtered(filter_key, filter_value, search_key, from_date, to_date, named_filters, due, due_from, due_to):
-        filters = validated_filter(filter_key, filter_value, Action.FILTERABLE)
+        filters = validated_filter(filter_key, filter_value, Action.FILTERABLE, Action)
         filters.update(validated_named_filters(named_filters, Action.FILTERABLE))
         actions = Action._visible().filter(**filters)
         if due:
@@ -430,6 +443,13 @@ class Action(TimestampedModel, SoftDeleteModel):
 
         if related.get("contact_id") is not None and Contact.get(related["contact_id"], ["company_id"]) is None:
             raise ValidationErrors([{"contact_id": ["No active contact has this id"]}])
+
+    @staticmethod
+    def _check_may_plan(action: "Action") -> None:
+        """Nothing new is planned for a person marked do not contact. Recording what already happened, cancelling and
+        finishing stay possible."""
+        if action.contact_id is not None and action.contact.do_not_contact:
+            raise BusinessRuleError(Constants.do_not_contact)
 
     @staticmethod
     def _check_consistency(action: "Action") -> None:

@@ -9,6 +9,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("company/create/", CompanyViewController.create, name="companies-company-create"),
     path("company/update/", CompanyViewController.update, name="companies-company-update"),
     path("company/delete/", CompanyViewController.delete, name="companies-company-delete"),
+    path("company/restore/", CompanyViewController.restore, name="companies-company-restore"),
     path("company/get/", CompanyViewController.get, name="companies-company-get"),
     path("company/get_all/", CompanyViewController.get_all, name="companies-company-get-all"),
     path("legal_entity/get/", LegalEntityViewController.get, name="companies-legal-entity-get"),

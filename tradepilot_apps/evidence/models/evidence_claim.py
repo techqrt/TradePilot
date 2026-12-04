@@ -153,7 +153,7 @@ class EvidenceClaim(TimestampedModel):
         include_restricted: bool = False,
     ) -> list[dict]:
         """`current_only` leaves out claims that a later claim superseded."""
-        filters = validated_filter(filter_key, filter_value, EvidenceClaim.FILTERABLE)
+        filters = validated_filter(filter_key, filter_value, EvidenceClaim.FILTERABLE, EvidenceClaim)
         filters.update(validated_named_filters(named_filters, EvidenceClaim.FILTERABLE))
         claims = EvidenceClaim.visible(include_restricted).filter(**filters)
         if current_only:

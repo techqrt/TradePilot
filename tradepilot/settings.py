@@ -136,7 +136,7 @@ REST_FRAMEWORK = {
     },
     # 0 = use the connecting address only, so a client cannot dodge the per-address throttle by sending an
     # X-Forwarded-For header. Behind a reverse proxy, set this to the number of proxies at deployment.
-    "NUM_PROXIES": 0,
+    "NUM_PROXIES": configurations.num_proxies,
 }
 
 SIMPLE_JWT = {

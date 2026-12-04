@@ -165,7 +165,7 @@ class Note(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
         top_level_only: bool = False,
     ) -> list[dict]:
         """Active notes of active companies. Conflicting notes are never hidden; filter on `verification_status` to find them."""
-        filters = validated_filter(filter_key, filter_value, Note.FILTERABLE)
+        filters = validated_filter(filter_key, filter_value, Note.FILTERABLE, Note)
         filters.update(validated_named_filters(named_filters, Note.FILTERABLE))
         notes = Note._visible().filter(**filters)
         if top_level_only:

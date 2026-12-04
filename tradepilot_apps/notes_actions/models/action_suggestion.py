@@ -112,7 +112,7 @@ class ActionSuggestion(EvidenceBackedModel, TimestampedModel):
         min_confidence: int | None = None,
     ) -> list[dict]:
         """`min_confidence` is a filter a person chooses; without it nothing is hidden for being low-confidence."""
-        filters = validated_filter(filter_key, filter_value, ActionSuggestion.FILTERABLE)
+        filters = validated_filter(filter_key, filter_value, ActionSuggestion.FILTERABLE, ActionSuggestion)
         filters.update(validated_named_filters(named_filters, ActionSuggestion.FILTERABLE))
         suggestions = ActionSuggestion._visible().filter(**filters)
         if min_confidence is not None:
@@ -165,6 +165,16 @@ class ActionSuggestion(EvidenceBackedModel, TimestampedModel):
             suggestion.decided_at = timezone.now()
             suggestion.save()
         return suggestion, action
+
+    @staticmethod
+    def close_waiting(company_id: int, dedupe_key: str, person, reason: str) -> None:
+        """Dismisses the waiting suggestion that asked for something `person` has now done. Nothing when none is waiting."""
+        for suggestion in ActionSuggestion.objects.filter(company_id=company_id, dedupe_key=dedupe_key, state=SuggestionState.SUGGESTED):
+            suggestion.state = SuggestionState.DISMISSED
+            suggestion.decided_by = person
+            suggestion.decided_at = timezone.now()
+            suggestion.decision_reason = reason
+            suggestion.save()
 
     @staticmethod
     def dismiss(suggestion_id: int, actor, reason: str) -> "ActionSuggestion":

@@ -131,6 +131,7 @@ class Contact(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
             raise NotFoundError("Company not found")
         contact = Contact(company_id=company_id, full_name=full_name, created_by_id=created_by_id, data_origin=data_origin)
         apply_fields(contact, optional, Contact.UPDATABLE)
+        contact._keep_do_not_contact()
         contact.save()
         return contact
 
@@ -139,8 +140,16 @@ class Contact(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
         """Changes only the given columns; a key set to None clears that column."""
         contact = Contact._get_active(contact_id)
         apply_fields(contact, fields, Contact.UPDATABLE)
+        if "email" in fields:
+            contact._keep_do_not_contact()
         contact.save()
         return contact
+
+    def _keep_do_not_contact(self) -> None:
+        """Deleting a contact must not forget that this address asked not to be contacted."""
+        email = normalize_email(self.email)
+        if email and Contact.objects.filter(company_id=self.company_id, is_active=False, do_not_contact=True, email=email).exists():
+            self.do_not_contact = True
 
     @staticmethod
     def remove(contact_id: int) -> None:
@@ -164,7 +173,7 @@ class Contact(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
         to_date: datetime | None = None,
         named_filters: dict | None = None,
     ) -> list[dict]:
-        filters = validated_filter(filter_key, filter_value, Contact.FILTERABLE)
+        filters = validated_filter(filter_key, filter_value, Contact.FILTERABLE, Contact)
         filters.update(validated_named_filters(named_filters, Contact.FILTERABLE))
         filters.setdefault("is_active", True)
         filters["company__is_active"] = True  # a deactivated company takes its contacts out of every list

@@ -98,6 +98,7 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
         self.delete("companies-contact-delete", contact_id=pat)
         self.sign_in_as("manager@example.com")
         self.delete("companies-company-delete", company_id=extra)
+        self.put("companies-company-restore", {"company_id": extra})
         self.sign_in()
         # Reads and refusals: free text typed into a filter or a bad request must not be echoed into the log either.
         for name, query in (("notes-note-get-all", {"search_key": MARKS["note"]}), ("companies-contact-get-all", {"company_id": self.company.pk, "search_key": MARKS["email"]}),

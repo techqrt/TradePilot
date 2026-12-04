@@ -8,7 +8,8 @@ from django.db.models.functions import Length
 from django.db.models.lookups import Exact
 from django.utils import timezone
 
-from tradepilot_apps.common.exceptions import NotFoundError, ValidationErrors
+from tradepilot.constants import Constants
+from tradepilot_apps.common.exceptions import BusinessRuleError, NotFoundError, ValidationErrors
 from tradepilot_apps.common.model_helpers import (
     apply_fields,
     case_insensitive,
@@ -138,6 +139,20 @@ class Company(TimestampedModel, SoftDeleteModel):
         company.save()
 
     @staticmethod
+    def restore(company_id: int) -> "Company":
+        """Brings a soft-deleted company back, with everything that was kept."""
+        company = Company.objects.filter(pk=company_id).first()
+        if company is None:
+            raise NotFoundError("Company not found")
+        if company.merged_into_id is not None:
+            raise BusinessRuleError(Constants.company_merged)
+        if company.is_active:
+            raise BusinessRuleError(Constants.company_not_deleted)
+        company.is_active = True
+        company.save()
+        return company
+
+    @staticmethod
     def record_identity(company_id: int, confidence: int, resolved: bool = False) -> "Company":
         """The only way identity_confidence is written. Called by the system (entity resolution), never by a person."""
         if not 0 <= confidence <= 100:
@@ -165,7 +180,7 @@ class Company(TimestampedModel, SoftDeleteModel):
     ) -> list[dict]:
         """`values`, `ordering`, `filter_key` and the keys of `named_filters` must be column names;
         anything else is rejected. `named_filters` are several equality filters at once (country and owner)."""
-        filters = validated_filter(filter_key, filter_value, Company.FILTERABLE)
+        filters = validated_filter(filter_key, filter_value, Company.FILTERABLE, Company)
         filters.update(validated_named_filters(named_filters, Company.FILTERABLE))
         filters.setdefault("is_active", True)
         companies = Company.objects.filter(**filters)

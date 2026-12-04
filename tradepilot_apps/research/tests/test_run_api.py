@@ -236,7 +236,7 @@ class ListRunsTests(RunApiTestCase):
 
     def test_blank_filters_mean_not_sent(self) -> None:
         self.make_runs()
-        self.assertEqual(len(self.listed(company_id="", status="", lane="")), 3)
+        self.assertEqual(len(self.listed(status="", lane="")), 3)
 
     def test_unknown_filter_values_are_refused(self) -> None:
         self.assertEqual(self.get("research-run-get-all", status="NOPE").status_code, 400)

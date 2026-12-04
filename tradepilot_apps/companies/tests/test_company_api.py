@@ -409,7 +409,8 @@ class DeleteCompanyApiTests(CompaniesApiTestCase):
                 with self.assertLogs(COMPANY_LOGGER, level="INFO"):
                     response = self.delete("companies-company-delete", company_id=company.pk)
                 self.assertEqual(response.status_code, 200, response.content)
-                self.assertEqual(response.json(), {"status": True, "message": "Company deleted"})
+                self.assertEqual(response.json(), {"status": True, "message": "Company deleted",
+                                                   "data": {"hiddenContacts": 0, "hiddenDoNotContact": 0, "hiddenFollowUps": 0}})
                 self.assertFalse(Company.objects.get(pk=company.pk).is_active)  # kept for the records that point at it
                 self.assertEqual(self.get("companies-company-get", company_id=company.pk).status_code, 404)
 
@@ -427,11 +428,12 @@ class DeleteCompanyApiTests(CompaniesApiTestCase):
         self.assertEqual(self.delete("companies-company-delete", company_id=999999).status_code, 404)
         self.assertEqual(self.delete("companies-company-delete").status_code, 400)
 
-    def test_the_id_may_also_come_in_the_body(self) -> None:
+    def test_an_id_in_the_body_is_not_read(self) -> None:
         company = self.make_company()
         self.sign_in_as("manager@example.com")
         response = self.client.delete(reverse("companies-company-delete"), {"company_id": company.pk}, format="json")
-        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertTrue(Company.objects.get(pk=company.pk).is_active)
 
     def test_the_companys_contacts_and_listing_disappear_with_it(self) -> None:
         company = self.make_company()

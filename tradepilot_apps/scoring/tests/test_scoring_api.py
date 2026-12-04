@@ -307,7 +307,7 @@ class ReadScoreTests(ScoringApiTestCase):
     def test_blank_filter_boxes_mean_not_sent(self) -> None:
         self.score()
         everything = self.get("scoring-score-get-all").json()["data"]["totalCount"]
-        blanks = {"company_id": "", "config_id": "", "priority_tier": "", "scored_by_type": ""}
+        blanks = {"config_id": "", "priority_tier": "", "scored_by_type": ""}
         for name, value in blanks.items():
             with self.subTest(filter=name):
                 response = self.get("scoring-score-get-all", **{name: value})

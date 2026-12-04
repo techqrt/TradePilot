@@ -39,7 +39,9 @@ class RunViewController:
     @extend_schema(
         summary="Get one research run",
         description="One run with its status, stop reason, calls used against its budget, every step in order (status, "
-        "attempts, whether it added evidence, a short failure code) and an estimated cost at list price. Any signed-in user.",
+        "attempts, whether it added evidence, a short failure code) and an estimated cost at list price. Any signed-in user. "
+        "STOPPED_THRESHOLDS_MET means every planned step finished, whatever the identity confidence. `groundedQueriesUsed` counts "
+        "calls that were allowed to search; `cost.searches` counts the searches that actually ran (the paid ones).",
         parameters=[OpenApiParameter(name="run_id", required=True, type=OpenApiTypes.INT, location=OpenApiParameter.QUERY)],
         responses=SwaggerPage.response(description="The run", response=RunResponseSerializer),
     )
@@ -54,7 +56,8 @@ class RunViewController:
         summary="List research runs",
         description="Research runs, newest first (no steps; use `run/get` for those). Runs of a deactivated company are never "
         "returned (404 when company_id points at one). Sort with response field names (runId, createdAt, status, queriesUsed); "
-        "filter_key: status, lane, companyId, requestedById.",
+        "filter_key: status, lane, companyId, requestedById. `search_key` looks at the company name; `from_date` and `to_date` "
+        "at when the run was asked for.",
         parameters=[
             *SwaggerPage.get_all_parameters(filter_keys=["status", "lane", "companyId", "requestedById"]),
             OpenApiParameter(name="company_id", required=False, type=OpenApiTypes.INT, location=OpenApiParameter.QUERY),

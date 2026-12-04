@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from tradepilot.constants import Constants
+from tradepilot_apps.common.serializers.fields import StrictBooleanField, StrictCharField
 from tradepilot_apps.companies.dataclasses.request.update.contact import UpdateContact
 from tradepilot_apps.companies.serializers.request.create.contact import ContactFieldsSerializer
 
@@ -10,8 +11,8 @@ class UpdateContactSerializer(ContactFieldsSerializer):
     A contact cannot be moved to another company."""
 
     contact_id = serializers.IntegerField(min_value=1)
-    full_name = serializers.CharField(max_length=255, required=False)
-    do_not_contact = serializers.BooleanField(required=False)
+    full_name = StrictCharField(max_length=255, required=False)
+    do_not_contact = StrictBooleanField(required=False)
 
     def validate(self, attrs: dict) -> dict:
         if set(attrs) == {"contact_id"}:
