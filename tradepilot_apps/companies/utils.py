@@ -64,3 +64,32 @@ class PipelineUtils(ColumnMapper):
         "latest_score_type": "latestScoreType", "system_score": "systemScore",
         "scored_at": "scoredAt", "score_config_version": "scoreConfigVersion",
     }
+
+
+class ResolutionUtils(ColumnMapper):
+    mapped_columns_name = {
+        "company_id": "companyId", "display_name": "displayName", "primary_domain": "primaryDomain", "country_code": "countryCode",
+        "owner_id": "ownerId", "owner__name": "ownerName", "identity_confidence": "identityConfidence", "state": "state",
+        "candidate_count": "candidateCount", "confirmed_legal_entity_id": "confirmedLegalEntityId",
+        "confirmed_legal_name": "confirmedLegalName", "confirmed_lei": "confirmedLei", "import_file_name": "importFileName",
+        "import_row_number": "importRowNumber", "created_at": "createdAt",
+    }
+
+
+class AliasUtils(ColumnMapper):
+    mapped_columns_name = {
+        "alias_id": "aliasId", "alias_type": "aliasType", "value": "value", "verification_status": "verificationStatus",
+        "confidence": "confidence", "evidence_claim_count": "evidenceClaimCount", "created_at": "createdAt",
+    }
+
+
+class RelationshipUtils(ColumnMapper):
+    """`direction` is worked out per row, not a column, so it cannot be sorted or filtered on."""
+
+    mapped_columns_name = {
+        "company_relationship_id": "relationshipId", "direction": "direction", "relationship_type": "relationshipType",
+        "company_id": "companyId", "company__display_name": "companyName", "related_company_id": "relatedCompanyId",
+        "related_company__display_name": "relatedCompanyName", "related_name": "relatedName", "channel_scope": "channelScope",
+        "geography": "geography", "verification_status": "verificationStatus", "confidence": "confidence",
+        "evidence_claim_count": "evidenceClaimCount", "created_at": "createdAt",
+    }

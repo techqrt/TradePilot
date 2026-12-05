@@ -31,6 +31,8 @@ class CompanyAlias(EvidenceBackedModel, TimestampedModel):
     value = models.CharField(max_length=255, verbose_name="Value")
     normalized_value = models.CharField(max_length=255, editable=False, verbose_name="Normalized value")
 
+    FILTERABLE = {"alias_type", "verification_status"}
+
     class Meta(EvidenceBackedModel.Meta):
         db_table = "company_alias"
         ordering = ["company", "alias_type", "normalized_value"]

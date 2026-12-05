@@ -19,7 +19,23 @@ class ParentLinkSerializer(serializers.Serializer):
     legalName = serializers.CharField()
 
 
+class MatchReasonsSerializer(serializers.Serializer):
+    """Null means there was nothing to compare."""
+
+    nameMatches = serializers.BooleanField(allow_null=True)
+    countryMatches = serializers.BooleanField(allow_null=True)
+    entityActive = serializers.BooleanField(allow_null=True)
+    registrationIssued = serializers.BooleanField(allow_null=True)
+
+
 class LegalEntityLinkSerializer(serializers.Serializer):
+    otherNames = serializers.ListField(child=serializers.CharField())
+    matchReasons = MatchReasonsSerializer()
+    decidedById = serializers.IntegerField(allow_null=True)
+    decidedByName = serializers.CharField(allow_null=True)
+    decidedAt = serializers.DateTimeField(allow_null=True)
+    decisionNote = serializers.CharField(allow_blank=True)
+    evidenceClaimIds = serializers.ListField(child=serializers.IntegerField())
     legalEntityId = serializers.IntegerField()
     linkType = serializers.CharField()
     lei = serializers.CharField(allow_null=True)

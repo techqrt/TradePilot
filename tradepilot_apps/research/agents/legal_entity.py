@@ -7,6 +7,7 @@ PRIMARY or VERIFIED here, a link a person REJECTED is left alone, and identity c
 
 import logging
 import re
+from types import SimpleNamespace
 
 from django.db import transaction
 from django.utils import timezone
@@ -117,6 +118,14 @@ def lookup_legal_entity(context, company: Company) -> bool:
         return False
 
 
+def lookup_for_person(company: Company, client, guard) -> str | None:
+    """The same lookup asked for by a person, outside a research run: free, and errors are not swallowed. Returns what GLEIF
+    answered (a QueryOutcome), or None when the name is too short to search for."""
+    context = SimpleNamespace(run=None, step=None, registry_outcome=None)
+    _lookup(context, company, client, guard)
+    return context.registry_outcome
+
+
 def _lookup(context, company: Company, client, guard) -> bool:
     definitions = {key: FieldDefinition.get_live(key) for key in FIELD_KEYS}
     names = company_names(company)
@@ -125,6 +134,7 @@ def _lookup(context, company: Company, client, guard) -> bool:
         return False
     reply = gleif.logged_call(lambda: client.search(" ".join(legal_words(company.display_name))),
                               label="gleif.search", run=context.run, step=context.step, guard=guard)
+    context.registry_outcome = reply.outcome
     if reply.outcome not in (QueryOutcome.FOUND, QueryOutcome.NO_MATCH):
         open_gap(company, definitions[F_LEI], GapReason.UNAVAILABLE, "GLEIF could not be asked; try the run again later.", context.run)
         return False

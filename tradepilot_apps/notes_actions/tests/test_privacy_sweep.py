@@ -1,18 +1,24 @@
 import logging
+from unittest import mock
 
+import httpx
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import resolve, reverse
 
 from tradepilot_apps.activity_log.models import ActivityLog
 from tradepilot_apps.common.models import ScoreDimension
 from tradepilot_apps.common.tests.test_route_guard import ROUTES
+from tradepilot_apps.companies.models import LegalEntity
 from tradepilot_apps.dictionary.models import OwnerType
 from tradepilot_apps.evidence.models import ConflictSet
 from tradepilot_apps.evidence.tests.factories import make_definition
 from tradepilot_apps.notes_actions.models import Action
 from tradepilot_apps.notes_actions.services.suggestion_intake import SuggestionIntake
 from tradepilot_apps.notes_actions.tests.test_suggestion_intake import IntakeTestCase
+from tradepilot_apps.research.providers import gleif
+from tradepilot_apps.research.services.limits import LocalStore, ProviderGuard
 from tradepilot_apps.research.tests.helpers import ResearchSwitchedOn
+from tradepilot_apps.research.tests.test_gleif import BASE, LEI_A, item
 from tradepilot_apps.scoring.models import ScoringConfig
 from tradepilot_apps.scoring.tests.base import even_weights
 
@@ -42,6 +48,14 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
         super().setUp()
         self.prepare_research()
         make_definition("internal.next_step", label="Next step", owner_type=OwnerType.SALES, module="INTERNAL_RELATIONSHIP")
+        found = lambda request: (httpx.Response(200, json={"data": [item(LEI_A, self.company.display_name)]})
+                                 if request.url.path.endswith("lei-records") else httpx.Response(404, json={}))
+        client = gleif.GleifClient(BASE, transport=httpx.MockTransport(found))
+        guard = ProviderGuard(LocalStore(), 1000, prefix="test:sweep")
+        for name, value in (("build_gleif_client", lambda: client), ("default_gleif_guard", lambda: guard)):
+            patcher = mock.patch.object(gleif, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.writes: list[tuple[str, int, int]] = []  # (route, status, activity rows the request added)
 
     def _written(self, send, name: str, *args, **kwargs):
@@ -96,6 +110,12 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
         self.sign_in_as("manager@example.com")
         conflict = ConflictSet.objects.get(company=self.company)
         self.put("evidence-conflict-resolve", {"conflict_id": conflict.pk, "accept_as_unresolved": True, "note": MARKS["decision"]})
+        self.sign_in()
+        self.sign_in_as("manager@example.com")
+        self.put("companies-legal-entity-lookup", {"company_id": self.company.pk})
+        entity = LegalEntity.objects.get(lei=LEI_A).pk
+        for decision in ("confirm", "reject"):
+            self.put(f"companies-legal-entity-{decision}", {"company_id": self.company.pk, "legal_entity_id": entity, "note": MARKS["decision"]})
         self.sign_in()
         extra = self.post("companies-company-create", {"display_name": "Second Example Co"}).json()["data"]["companyId"]
         self.put("companies-company-update", {"company_id": extra, "country_code": "GB"})

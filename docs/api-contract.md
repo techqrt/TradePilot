@@ -10,7 +10,7 @@ Status of the backend: the endpoints under `/api/v1/` listed in section 6. The f
 
 **Base URL.** `http://127.0.0.1:8000/api/v1/` in development. Every path in this document is relative to the site root and starts with `/api/v1/`.
 
-**Verbs.** One verb per route, PMS style: `GET` reads (`get`, `get_all`, `count`), `POST` creates, `PUT` changes (`update`, `update_status`, `accept`, `dismiss`, `resolve`, `clear`, `update_mapping`, `run`), `DELETE` removes. Any other verb on a route is `405`. Resources are not nested; you pass ids as query parameters (reads and deletes) or in the JSON body (creates and updates). The one exception is the file upload, which is sent as multipart form data.
+**Verbs.** One verb per route, PMS style: `GET` reads (`get`, `get_all`, `count`), `POST` creates, `PUT` changes (`update`, `update_status`, `accept`, `dismiss`, `resolve`, `clear`, `update_mapping`, `run`, `confirm`, `reject`, `lookup`), `DELETE` removes. Any other verb on a route is `405`. Resources are not nested; you pass ids as query parameters (reads and deletes) or in the JSON body (creates and updates). The one exception is the file upload, which is sent as multipart form data.
 
 **Naming.** Requests use `snake_case` (query parameters and JSON bodies). Responses use `camelCase`. Dates and times in responses are ISO 8601 strings in UTC.
 
@@ -36,6 +36,7 @@ Status of the backend: the endpoints under `/api/v1/` listed in section 6. The f
 | Update or delete a note | its author only (not even an ADMIN) |
 | Update, move or delete an action | its creator, its assignee, MANAGER, ADMIN |
 | Accept or dismiss a suggestion | any signed-in user |
+| Confirm, reject or look up a company's legal entity | the company's creator, its sales owner, MANAGER, ADMIN |
 | Set or clear a sales-owned profile field | the company's creator, its sales owner, MANAGER, ADMIN |
 | Decide an evidence conflict | MANAGER or ADMIN |
 | Start a research run on a company | the company's creator, its sales owner, MANAGER, ADMIN |
@@ -59,6 +60,7 @@ Status of the backend: the endpoints under `/api/v1/` listed in section 6. The f
 | 409 | A business rule or conflict: duplicate email, a status move that is not allowed, a second accept of a suggestion, a delete that is blocked, a research run asked for while one is active, or while research cannot start (the message says why) |
 | 429 | Too many attempts (login, register, change password). The `Retry-After` header says how many seconds to wait |
 | 500 | Unexpected failure (logged on the server) |
+| 503 | An outside registry could not be asked right now (`legal_entity/lookup/`); try again later |
 
 **Throttles.** Login: 10 a minute per address and 5 a minute per account. Register: 5 an hour per address. Change password: 5 a minute per user. The same limits protect `/admin/login/` (a web form, not part of this API).
 
@@ -120,6 +122,7 @@ Rules a client should reflect:
 7. **History:** `notes-actions/timeline/get_all/?company_id=` (or `contact_id=`) and `notes-actions/engagement/get/?company_id=`.
 8. **Research a company:** `research/run/create/` (201, status `PLANNED`; the work runs in the background) → poll `research/run/get/?run_id=` for the step list, calls used against the budget, stop reason and estimated cost → `research/run/cancel/` to stop it. What it found shows up in `profile/get/`, `evidence/claim/get_all/` and `research/gap/get_all/` as `UNVERIFIED` claims with their page and quote. Research is off until the server has a key, a queue and an enabled provider; until then `run/create` answers 409 with the reason.
 9. **Import a file of companies:** `intake/import/create/` (multipart, field `file`, `.csv` UTF-8 or `.xlsx`; the first row names the columns) → `import/update_mapping/` (start from `suggestedMapping`) → `import/row/get_all/?batch_id=` to show errors and likely duplicates → `import/run/` (`include_duplicate_rows` lists the duplicate rows to import anyway) → `row/get_all/` again for what happened to each row; `import/delete/` cancels an upload that was not run. Imported companies are not researched automatically.
+10. **Say which legal entity a company is:** `companies/resolution/get_all/?state=NEEDS_REVIEW` → `companies/legal_entity/get/?company_id=` for the candidates and why each may match (`matchReasons`; null means nothing to compare, and there is no percentage) → `legal_entity/confirm/` or `legal_entity/reject/`. With no candidates, `legal_entity/lookup/` asks GLEIF (free, a few seconds). Confirming raises identity confidence to the threshold, so later suggestions are no longer held back; suggestions already stored as research gaps stay as they are.
 
 ## 4. Screens of the reference UI and the endpoints behind them
 
@@ -140,14 +143,15 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | 144-field schema (`schema`) | `dictionary/field/get_all/`, `get/`, `profile/get/` | Fields are data. The dictionary is a draft until the business approves it; the 144 versus 180 to 200 question is open |
 | Opportunity scoring, score detail (`opportunity-scoring`, `opportunity-score-detail`) | `scoring/queue/get_all/`, `scoring/queue/summary/get/`, `scoring/score/create/`, `create_manual/`, `get/`, `get_all/` | A manual score is the current one; the latest system score is shown beside it. Scoring needs a config an ADMIN activated. CSV export is built from the queue; imported companies appear in it as pending |
 | Import data (`import-data`) | `intake/import/create/`, `update_mapping/`, `row/get_all/`, `run/`, `delete/`, `get/`, `get_all/` | Companies, with an optional contact, pipeline values and a note per row. The upload limit is 10 MB (the screen says 25) and 1,000 rows. No trade records |
-| Not served yet | none | Dashboard, discover, entity resolution, research workspace, sources and source enrichment, trade search, saved searches, research criteria, workflow, settings: later phases (research orchestrator, provider connectors, entity resolution, OCR, dashboard aggregation) |
+| Entity resolution (`entity-resolution`) | `companies/resolution/get_all/`, `companies/legal_entity/get/`, `data/get/`, `confirm/`, `reject/`, `lookup/`, `companies/alias/get_all/`, `companies/relationship/get_all/` | Candidates come from GLEIF only; a company GLEIF does not list cannot be confirmed. Merging duplicate companies is not available yet |
+| Not served yet | none | Dashboard, discover, research workspace, sources and source enrichment, trade search, saved searches, research criteria, workflow, settings: later phases (research orchestrator, provider connectors, OCR, dashboard aggregation) |
 
 ## 5. Not available in this version
 
 - No endpoint creates or edits evidence claims, research gaps, conflicts' claims, scoring configurations, provider settings or dictionary versions, and no endpoint edits or deletes a score (a newer one is added). The research pipeline that fills them is a later phase; today they are filled by the system's services and the admin site (ADMIN).
 - No list of contacts across companies, no company merge, no file attachments (the import reads a file and keeps its rows, not the file), no old `.xls`, no import of trade records or updates to existing companies, no search across companies' evidence.
 - No real suggestion source exists: suggestions appear when a generator is plugged into `SuggestionIntake`.
-- Company relationships (brands, retail partners, parents) and legal entities have no endpoints yet; they are stored and shown only through the admin site.
+- Aliases and relationships can only be read. No endpoint adds a legal entity by hand or confirms a company the registry does not list.
 - Open business decisions that change what the API returns: dictionary approval and field ownership, confidence thresholds per field, scoring weights and tier thresholds, provider access and quotas. They are tracked in `docs/data-dictionary.md` section sign-offs.
 
 ## 6. Endpoint reference (generated)
@@ -168,6 +172,7 @@ An enum named after one endpoint lists only the values that endpoint accepts (fo
 | `CreateActionStatus` | `DRAFT`, `OPEN`, `DONE` |
 | `Department` | `EXECUTIVE`, `PROCUREMENT`, `SOURCING`, `PRODUCT`, `CATEGORY`, `QUALITY`, `OTHER` |
 | `Dimension` | `COMPANY_FIT`, `PRODUCT_FIT`, `MARKET_FIT`, `SOURCING_FIT`, `PRICE_FIT`, `CHANNEL_FIT`, `SUSTAINABILITY_FIT`, `GROWTH_TRIGGER`, `DECISION_MAKER_ACCESS`, `EXISTING_RELATIONSHIP_STRENGTH`, `DATA_EVIDENCE_CONFIDENCE` |
+| `Direction` | `OUTGOING`, `INCOMING` |
 | `EntityKind` | `COMPANY`, `BRAND`, `BOTH`, `UNRESOLVED` |
 | `NoteType` | `CALL`, `MEETING`, `EMAIL`, `WHATSAPP`, `REQUIREMENT`, `OBJECTION`, `SAMPLE_FEEDBACK`, `GENERAL` |
 | `Outcome` | `NO_RESPONSE`, `INTERESTED`, `REQUESTED_PRICING`, `REQUESTED_SAMPLE`, `REQUIREMENT_RECEIVED`, `MEETING_BOOKED`, `NOT_INTERESTED`, `OTHER`, `NOT_APPLICABLE` |
@@ -177,6 +182,7 @@ An enum named after one endpoint lists only the values that endpoint accepts (fo
 | `ResponseSentiment` | `POSITIVE`, `NEUTRAL`, `NEGATIVE` |
 | `Role` | `ADMIN`, `MANAGER`, `SALES` |
 | `Seniority` | `C_LEVEL`, `VP`, `DIRECTOR`, `MANAGER`, `OTHER` |
+| `State` | `NEEDS_REVIEW`, `NO_CANDIDATES`, `RESOLVED` |
 | `UpdateActionStatusStatus` | `OPEN`, `IN_PROGRESS`, `DONE`, `CANCELLED` |
 | `VerificationStatus` | `USER_PROVIDED`, `CONFLICTING`, `VERIFIED` |
 
@@ -455,6 +461,47 @@ Response `data` (A fresh token pair; camelCase):
 | `expiresIn` | integer | Seconds until the access token expires |
 
 ### Group: companies
+
+#### `GET /api/v1/companies/alias/get_all/`
+
+**List a company's other names**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Aliases: legal, trading, former and brand names, domains and handles. `search_key` looks in the value. Rows resting only on restricted evidence are left out. Any signed-in user.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | Company id |
+| `filter_key` | string enum | no | one of `aliasType`, `verificationStatus`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of aliases; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].aliasId` | integer |  |
+| `data[].aliasType` | string |  |
+| `data[].value` | string |  |
+| `data[].verificationStatus` | string |  |
+| `data[].confidence` | integer, or null |  |
+| `data[].evidenceClaimCount` | integer |  |
+| `data[].createdAt` | string (date-time) |  |
 
 #### `POST /api/v1/companies/company/create/`
 
@@ -902,6 +949,64 @@ Response `data` (The updated contact; camelCase):
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
 
+#### `PUT /api/v1/companies/legal_entity/confirm/`
+
+**Confirm a company's legal entity**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+A person says this entity is the company. It becomes the only PRIMARY link (a previous one returns to CANDIDATE), identity confidence rises to the threshold and is marked resolved. Nothing is copied into the profile: the next research run or lookup does that, and values already taken from another entity are not removed. The company's creator, its sales owner, a MANAGER or an ADMIN.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | min 1 |
+| `legal_entity_id` | integer | yes | min 1 |
+| `note` | string | no | max length 500 |
+
+Response `data` (The company's legal entities; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyId` | integer |  |
+| `legalEntities` | array of object |  |
+| `legalEntities[].otherNames` | array of string |  |
+| `legalEntities[].matchReasons` | object | Null means there was nothing to compare. |
+| `legalEntities[].matchReasons.nameMatches` | boolean, or null |  |
+| `legalEntities[].matchReasons.countryMatches` | boolean, or null |  |
+| `legalEntities[].matchReasons.entityActive` | boolean, or null |  |
+| `legalEntities[].matchReasons.registrationIssued` | boolean, or null |  |
+| `legalEntities[].decidedById` | integer, or null |  |
+| `legalEntities[].decidedByName` | string, or null |  |
+| `legalEntities[].decidedAt` | string (date-time), or null |  |
+| `legalEntities[].decisionNote` | string |  |
+| `legalEntities[].evidenceClaimIds` | array of integer |  |
+| `legalEntities[].legalEntityId` | integer |  |
+| `legalEntities[].linkType` | string |  |
+| `legalEntities[].lei` | string, or null |  |
+| `legalEntities[].legalName` | string |  |
+| `legalEntities[].jurisdiction` | string |  |
+| `legalEntities[].registrationNumber` | string, or null |  |
+| `legalEntities[].registryName` | string, or null |  |
+| `legalEntities[].legalForm` | string, or null |  |
+| `legalEntities[].entityStatus` | string |  |
+| `legalEntities[].registeredAddress` | string, or null |  |
+| `legalEntities[].verificationStatus` | string |  |
+| `legalEntities[].parents` | array of object |  |
+| `legalEntities[].parents[].relationshipType` | string |  |
+| `legalEntities[].parents[].legalEntityId` | integer |  |
+| `legalEntities[].parents[].lei` | string, or null |  |
+| `legalEntities[].parents[].legalName` | string |  |
+| `legalEntities[].datasets` | array of object |  |
+| `legalEntities[].datasets[].dataset` | string |  |
+| `legalEntities[].datasets[].pages` | integer |  |
+| `legalEntities[].datasets[].rowsStored` | integer |  |
+| `legalEntities[].datasets[].totalRows` | integer, or null |  |
+| `legalEntities[].datasets[].isComplete` | boolean |  |
+| `legalEntities[].datasets[].fetchedAt` | string (date-time) |  |
+
 #### `GET /api/v1/companies/legal_entity/data/get/`
 
 **Read stored GLEIF data**
@@ -950,6 +1055,131 @@ Response `data` (The company's legal entities; camelCase; `values=` can trim fie
 | --- | --- | --- |
 | `companyId` | integer |  |
 | `legalEntities` | array of object |  |
+| `legalEntities[].otherNames` | array of string |  |
+| `legalEntities[].matchReasons` | object | Null means there was nothing to compare. |
+| `legalEntities[].matchReasons.nameMatches` | boolean, or null |  |
+| `legalEntities[].matchReasons.countryMatches` | boolean, or null |  |
+| `legalEntities[].matchReasons.entityActive` | boolean, or null |  |
+| `legalEntities[].matchReasons.registrationIssued` | boolean, or null |  |
+| `legalEntities[].decidedById` | integer, or null |  |
+| `legalEntities[].decidedByName` | string, or null |  |
+| `legalEntities[].decidedAt` | string (date-time), or null |  |
+| `legalEntities[].decisionNote` | string |  |
+| `legalEntities[].evidenceClaimIds` | array of integer |  |
+| `legalEntities[].legalEntityId` | integer |  |
+| `legalEntities[].linkType` | string |  |
+| `legalEntities[].lei` | string, or null |  |
+| `legalEntities[].legalName` | string |  |
+| `legalEntities[].jurisdiction` | string |  |
+| `legalEntities[].registrationNumber` | string, or null |  |
+| `legalEntities[].registryName` | string, or null |  |
+| `legalEntities[].legalForm` | string, or null |  |
+| `legalEntities[].entityStatus` | string |  |
+| `legalEntities[].registeredAddress` | string, or null |  |
+| `legalEntities[].verificationStatus` | string |  |
+| `legalEntities[].parents` | array of object |  |
+| `legalEntities[].parents[].relationshipType` | string |  |
+| `legalEntities[].parents[].legalEntityId` | integer |  |
+| `legalEntities[].parents[].lei` | string, or null |  |
+| `legalEntities[].parents[].legalName` | string |  |
+| `legalEntities[].datasets` | array of object |  |
+| `legalEntities[].datasets[].dataset` | string |  |
+| `legalEntities[].datasets[].pages` | integer |  |
+| `legalEntities[].datasets[].rowsStored` | integer |  |
+| `legalEntities[].datasets[].totalRows` | integer, or null |  |
+| `legalEntities[].datasets[].isComplete` | boolean |  |
+| `legalEntities[].datasets[].fetchedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/companies/legal_entity/lookup/`
+
+**Ask GLEIF about one company**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Searches GLEIF for the company's name without a research run: free, no AI. Matches are stored as candidates under the same rules as research (exactly one active match in the known country fills the legal name and LEI, still unconfirmed). 409 when GLEIF is switched off or the name is too short; 503 when GLEIF cannot be asked right now. Takes a few seconds. The company's creator, its sales owner, a MANAGER or an ADMIN.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | min 1 |
+
+Response `data` (The company's legal entities; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyId` | integer |  |
+| `legalEntities` | array of object |  |
+| `legalEntities[].otherNames` | array of string |  |
+| `legalEntities[].matchReasons` | object | Null means there was nothing to compare. |
+| `legalEntities[].matchReasons.nameMatches` | boolean, or null |  |
+| `legalEntities[].matchReasons.countryMatches` | boolean, or null |  |
+| `legalEntities[].matchReasons.entityActive` | boolean, or null |  |
+| `legalEntities[].matchReasons.registrationIssued` | boolean, or null |  |
+| `legalEntities[].decidedById` | integer, or null |  |
+| `legalEntities[].decidedByName` | string, or null |  |
+| `legalEntities[].decidedAt` | string (date-time), or null |  |
+| `legalEntities[].decisionNote` | string |  |
+| `legalEntities[].evidenceClaimIds` | array of integer |  |
+| `legalEntities[].legalEntityId` | integer |  |
+| `legalEntities[].linkType` | string |  |
+| `legalEntities[].lei` | string, or null |  |
+| `legalEntities[].legalName` | string |  |
+| `legalEntities[].jurisdiction` | string |  |
+| `legalEntities[].registrationNumber` | string, or null |  |
+| `legalEntities[].registryName` | string, or null |  |
+| `legalEntities[].legalForm` | string, or null |  |
+| `legalEntities[].entityStatus` | string |  |
+| `legalEntities[].registeredAddress` | string, or null |  |
+| `legalEntities[].verificationStatus` | string |  |
+| `legalEntities[].parents` | array of object |  |
+| `legalEntities[].parents[].relationshipType` | string |  |
+| `legalEntities[].parents[].legalEntityId` | integer |  |
+| `legalEntities[].parents[].lei` | string, or null |  |
+| `legalEntities[].parents[].legalName` | string |  |
+| `legalEntities[].datasets` | array of object |  |
+| `legalEntities[].datasets[].dataset` | string |  |
+| `legalEntities[].datasets[].pages` | integer |  |
+| `legalEntities[].datasets[].rowsStored` | integer |  |
+| `legalEntities[].datasets[].totalRows` | integer, or null |  |
+| `legalEntities[].datasets[].isComplete` | boolean |  |
+| `legalEntities[].datasets[].fetchedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/companies/legal_entity/reject/`
+
+**Reject a legal entity candidate**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+A person says this entity is not the company; it is not proposed again. Rejecting the confirmed one also clears the identity confidence. Values already taken from it stay in the profile. The company's creator, its sales owner, a MANAGER or an ADMIN.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | min 1 |
+| `legal_entity_id` | integer | yes | min 1 |
+| `note` | string | no | max length 500 |
+
+Response `data` (The company's legal entities; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyId` | integer |  |
+| `legalEntities` | array of object |  |
+| `legalEntities[].otherNames` | array of string |  |
+| `legalEntities[].matchReasons` | object | Null means there was nothing to compare. |
+| `legalEntities[].matchReasons.nameMatches` | boolean, or null |  |
+| `legalEntities[].matchReasons.countryMatches` | boolean, or null |  |
+| `legalEntities[].matchReasons.entityActive` | boolean, or null |  |
+| `legalEntities[].matchReasons.registrationIssued` | boolean, or null |  |
+| `legalEntities[].decidedById` | integer, or null |  |
+| `legalEntities[].decidedByName` | string, or null |  |
+| `legalEntities[].decidedAt` | string (date-time), or null |  |
+| `legalEntities[].decisionNote` | string |  |
+| `legalEntities[].evidenceClaimIds` | array of integer |  |
 | `legalEntities[].legalEntityId` | integer |  |
 | `legalEntities[].linkType` | string |  |
 | `legalEntities[].lei` | string, or null |  |
@@ -1097,6 +1327,105 @@ Response `data` (The stored records; camelCase; `values=` can trim fields):
 | `records[].dataset` | string |  |
 | `records[].fetchedAt` | string (date-time) |  |
 | `records[].payload` | any, or null | The provider's response exactly as received |
+
+#### `GET /api/v1/companies/relationship/get_all/`
+
+**List a company's relationships**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Parents, brands, customers, suppliers, retail partners and so on, recorded on this company (OUTGOING) or on another that points at it (INCOMING). Read `relationshipType` from the side of `companyId`. Rows resting only on restricted evidence, or involving a deleted company, are left out. Registry parents are in `legal_entity/get`. Any signed-in user.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | Company id |
+| `filter_key` | string enum | no | one of `channelScope`, `relationshipType`, `verificationStatus`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of relationships; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].relationshipId` | integer |  |
+| `data[].direction` | string enum | one of `OUTGOING`, `INCOMING`; * `OUTGOING` - OUTGOING * `INCOMING` - INCOMING |
+| `data[].relationshipType` | string |  |
+| `data[].companyId` | integer |  |
+| `data[].companyName` | string |  |
+| `data[].relatedCompanyId` | integer, or null |  |
+| `data[].relatedCompanyName` | string, or null |  |
+| `data[].relatedName` | string |  |
+| `data[].channelScope` | string, or null |  |
+| `data[].geography` | string, or null |  |
+| `data[].verificationStatus` | string |  |
+| `data[].confidence` | integer, or null |  |
+| `data[].evidenceClaimCount` | integer |  |
+| `data[].createdAt` | string (date-time) |  |
+
+#### `GET /api/v1/companies/resolution/get_all/`
+
+**List companies and where their identity stands**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Every active company. `state`: RESOLVED (a legal entity is confirmed, or identity confidence reached the threshold), NEEDS_REVIEW (there are candidates to look at) or NO_CANDIDATES. Imported companies show the row number, and the file name to the uploader, a MANAGER or an ADMIN. `search_key` looks at the name, domain and aliases. `sort_by`: displayName, createdAt, candidateCount or identityConfidence. `filter_key` is not used here. Any signed-in user.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `country_code` | string | no | Only this country (two letters) |
+| `filter_key` | string | no | Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `owner_id` | integer | no | Only companies of this sales owner |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `state` | string enum | no | one of `NEEDS_REVIEW`, `NO_CANDIDATES`, `RESOLVED`; One state |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of companies; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].companyId` | integer |  |
+| `data[].displayName` | string |  |
+| `data[].primaryDomain` | string, or null |  |
+| `data[].countryCode` | string, or null |  |
+| `data[].ownerId` | integer, or null |  |
+| `data[].ownerName` | string, or null |  |
+| `data[].identityConfidence` | integer, or null |  |
+| `data[].state` | string enum | one of `NEEDS_REVIEW`, `NO_CANDIDATES`, `RESOLVED`; * `NEEDS_REVIEW` - NEEDS_REVIEW * `NO_CANDIDATES` - NO_CANDIDATES * `RESOLVED` - RESOLVED |
+| `data[].candidateCount` | integer |  |
+| `data[].confirmedLegalEntityId` | integer, or null |  |
+| `data[].confirmedLegalName` | string, or null |  |
+| `data[].confirmedLei` | string, or null |  |
+| `data[].importFileName` | string, or null |  |
+| `data[].importRowNumber` | integer, or null |  |
+| `data[].createdAt` | string (date-time) |  |
 
 ### Group: dictionary
 

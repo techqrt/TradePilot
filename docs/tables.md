@@ -88,8 +88,9 @@ Constraints: unique `lei` (NULLs allowed, many); `legal_entity_lei_length` (`cha
 Indexes: `(jurisdiction, registration_number)` (non-unique: registries reuse numbers across jurisdictions and we do not assume otherwise).
 
 ### `company_legal_entity` , CompanyLegalEntity (EB)
-Columns: `company_legal_entity_id`, `company` FK, `legal_entity` FK, `link_type` enum (`PRIMARY`, `CANDIDATE`, `REJECTED`).
+Columns: `company_legal_entity_id`, `company` FK, `legal_entity` FK, `link_type` enum (`PRIMARY`, `CANDIDATE`, `REJECTED`), `decided_by` FK users null, `decided_at` null, `decision_note` text (500, blank allowed).
 Constraints: unique `(company, legal_entity)`; partial unique on `company` where `link_type = 'PRIMARY'`.
+Service (`EntityDecisions`): a person confirms (PRIMARY, `USER_PROVIDED`; identity confidence raised to the threshold and marked resolved; a previous PRIMARY returns to CANDIDATE with its decision cleared) or rejects (REJECTED; rejecting the PRIMARY clears the identity). Only the company's creator, its sales owner, MANAGER, ADMIN.
 
 ### `legal_entity_relationship` , LegalEntityRelationship (EB)
 Columns: `legal_entity_relationship_id`, `child` FK `legal_entity`, `parent` FK `legal_entity`, `relationship_type` enum (`DIRECT_PARENT`, `ULTIMATE_PARENT`).

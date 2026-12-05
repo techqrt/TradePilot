@@ -154,12 +154,22 @@ class Company(TimestampedModel, SoftDeleteModel):
 
     @staticmethod
     def record_identity(company_id: int, confidence: int, resolved: bool = False) -> "Company":
-        """The only way identity_confidence is written. Called by the system (entity resolution), never by a person."""
+        """The only way identity_confidence is set. Called by entity resolution (research, or a person confirming a legal entity),
+        never from a value a person types."""
         if not 0 <= confidence <= 100:
             raise ValidationErrors(["identity_confidence must be between 0 and 100"])
         company = Company._get_active(company_id)
         company.identity_confidence = confidence
         company.identity_resolved_at = timezone.now() if resolved else company.identity_resolved_at
+        company.save()
+        return company
+
+    @staticmethod
+    def clear_identity(company_id: int) -> "Company":
+        """Back to unknown: the confirmation the confidence rested on was withdrawn."""
+        company = Company._get_active(company_id)
+        company.identity_confidence = None
+        company.identity_resolved_at = None
         company.save()
         return company
 

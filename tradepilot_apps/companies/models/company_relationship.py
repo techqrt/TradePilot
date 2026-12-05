@@ -44,6 +44,8 @@ class CompanyRelationship(EvidenceBackedModel, TimestampedModel):
     channel_scope = models.CharField(max_length=20, choices=ChannelScope.choices, null=True, blank=True, verbose_name="Channel scope")
     geography = models.CharField(max_length=255, null=True, blank=True, verbose_name="Geography")
 
+    FILTERABLE = {"relationship_type", "channel_scope", "verification_status"}
+
     class Meta(EvidenceBackedModel.Meta):
         db_table = "company_relationship"
         ordering = ["company", "relationship_type", "company_relationship_id"]

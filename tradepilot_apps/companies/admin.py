@@ -68,10 +68,10 @@ class LegalEntityAdmin(SoftDeleteAdmin):
 
 @admin.register(CompanyLegalEntity)
 class CompanyLegalEntityAdmin(SoftDeleteAdmin):
-    list_display = ("company", "legal_entity", "link_type", "verification_status")
+    list_display = ("company", "legal_entity", "link_type", "verification_status", "decided_by", "decided_at")
     list_filter = ("link_type",)
     raw_id_fields = ("company", "legal_entity")
-    readonly_fields = ("created_at", "updated_at")
+    readonly_fields = ("decided_by", "decided_at", "created_at", "updated_at")
 
 
 @admin.register(LegalEntityRelationship)

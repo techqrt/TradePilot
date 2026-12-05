@@ -1,4 +1,6 @@
 from tradepilot_apps.common.exceptions import NotFoundError
+from tradepilot_apps.common.models import ComplianceStatus
+from tradepilot_apps.companies.services.resolution import MatchReasons
 from tradepilot_apps.companies.models import Company, CompanyLegalEntity, LegalEntityRegistryPage, LegalEntityRelationship
 
 
@@ -13,7 +15,9 @@ class LegalEntityRead:
     @staticmethod
     def for_company(company_id: int) -> dict:
         LegalEntityRead._company(company_id)
-        links = list(CompanyLegalEntity.objects.filter(company_id=company_id).select_related("legal_entity").order_by("company_legal_entity_id"))
+        reasons = MatchReasons(Company.get_active(company_id))
+        links = list(CompanyLegalEntity.objects.filter(company_id=company_id).select_related("legal_entity", "decided_by")
+                     .prefetch_related("evidence_claims__source").order_by("company_legal_entity_id"))
         ids = [link.legal_entity_id for link in links]
         datasets: dict[int, dict[str, dict]] = {}
         for page in LegalEntityRegistryPage.objects.filter(legal_entity_id__in=ids).defer("payload").order_by("legal_entity_id", "dataset", "page_number"):
@@ -25,7 +29,14 @@ class LegalEntityRead:
         for row in LegalEntityRelationship.objects.filter(child_id__in=ids).select_related("parent").order_by("relationship_type", "pk"):
             parents.setdefault(row.child_id, []).append({
                 "relationshipType": row.relationship_type, "legalEntityId": row.parent_id, "lei": row.parent.lei, "legalName": row.parent.legal_name})
+        matches = {link.legal_entity_id: reasons.for_entity(link.legal_entity) for link in links}
         return {"companyId": company_id, "legalEntities": [{
+            "otherNames": matches[link.legal_entity_id][0], "matchReasons": matches[link.legal_entity_id][1],
+            "decidedById": link.decided_by_id, "decidedByName": link.decided_by.name if link.decided_by else None,
+            "decidedAt": link.decided_at, "decisionNote": link.decision_note,
+            "evidenceClaimIds": sorted(
+                claim.pk for claim in link.evidence_claims.all()
+                if claim.source is None or claim.source.compliance_status != ComplianceStatus.RESTRICTED),
             "legalEntityId": link.legal_entity_id, "linkType": link.link_type, "lei": link.legal_entity.lei,
             "legalName": link.legal_entity.legal_name, "jurisdiction": link.legal_entity.jurisdiction,
             "registrationNumber": link.legal_entity.registration_number, "registryName": link.legal_entity.registry_name,

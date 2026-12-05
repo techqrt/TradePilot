@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
@@ -15,6 +16,12 @@ class CompanyLegalEntity(EvidenceBackedModel, TimestampedModel):
     company = models.ForeignKey("companies.Company", on_delete=models.PROTECT, related_name="legal_entity_links", verbose_name="Company")
     legal_entity = models.ForeignKey("companies.LegalEntity", on_delete=models.PROTECT, related_name="company_links", verbose_name="Legal entity")
     link_type = models.CharField(max_length=10, choices=LinkType.choices, default=LinkType.CANDIDATE, verbose_name="Link type")
+    # A person's decision to confirm or reject this link; empty while it is only a candidate.
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="entity_decisions", verbose_name="Decided by"
+    )
+    decided_at = models.DateTimeField(null=True, blank=True, verbose_name="Decided at")
+    decision_note = models.CharField(max_length=500, blank=True, default="", verbose_name="Decision note")
 
     class Meta(EvidenceBackedModel.Meta):
         db_table = "company_legal_entity"

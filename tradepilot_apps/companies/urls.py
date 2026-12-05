@@ -5,6 +5,7 @@ from tradepilot_apps.companies.controllers.contact import ContactViewController
 from tradepilot_apps.companies.controllers.legal_entity import LegalEntityViewController
 from tradepilot_apps.companies.controllers.pipeline import PipelineViewController
 from tradepilot_apps.companies.controllers.provider_data import ProviderDataViewController
+from tradepilot_apps.companies.controllers.resolution import ResolutionViewController
 
 urlpatterns: list[URLPattern | URLResolver] = [
     path("company/create/", CompanyViewController.create, name="companies-company-create"),
@@ -15,6 +16,12 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("company/get_all/", CompanyViewController.get_all, name="companies-company-get-all"),
     path("legal_entity/get/", LegalEntityViewController.get, name="companies-legal-entity-get"),
     path("legal_entity/data/get/", LegalEntityViewController.data, name="companies-legal-entity-data-get"),
+    path("legal_entity/confirm/", ResolutionViewController.confirm, name="companies-legal-entity-confirm"),
+    path("legal_entity/reject/", ResolutionViewController.reject, name="companies-legal-entity-reject"),
+    path("legal_entity/lookup/", ResolutionViewController.lookup, name="companies-legal-entity-lookup"),
+    path("resolution/get_all/", ResolutionViewController.get_all, name="companies-resolution-get-all"),
+    path("alias/get_all/", ResolutionViewController.aliases, name="companies-alias-get-all"),
+    path("relationship/get_all/", ResolutionViewController.relationships, name="companies-relationship-get-all"),
     path("provider_data/get/", ProviderDataViewController.get, name="companies-provider-data-get"),
     path("pipeline/get_all/", PipelineViewController.get_all, name="companies-pipeline-get-all"),
     path("pipeline/summary/get/", PipelineViewController.summary, name="companies-pipeline-summary-get"),
