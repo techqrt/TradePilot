@@ -112,9 +112,13 @@ def _access(path: str, routes: dict) -> str:
     return ACCESS.get(permissions[0], str(permissions[0].__name__)) if permissions else "Any signed-in user"
 
 
-def _body_node(operation: dict) -> dict | None:
-    body = operation.get("requestBody", {}).get("content", {}).get("application/json")
-    return body["schema"] if body else None
+def _body_node(operation: dict) -> tuple[str, dict] | None:
+    """(how the body is sent, its schema): JSON, or form data for a file upload."""
+    content = operation.get("requestBody", {}).get("content", {})
+    for media_type, label in (("application/json", "JSON"), ("multipart/form-data", "multipart form data")):
+        if media_type in content:
+            return label, content[media_type]["schema"]
+    return None
 
 
 def _operation_lines(path: str, method: str, operation: dict, schemas: _Schemas, routes: dict) -> list[str]:
@@ -134,9 +138,9 @@ def _operation_lines(path: str, method: str, operation: dict, schemas: _Schemas,
     )
     body = _body_node(operation)
     if body is not None:
-        lines += ["Request body (JSON, snake_case):", ""]
+        lines += [f"Request body ({body[0]}, snake_case):", ""]
         lines += _table(["Field", "Type", "Required", "Notes"],
-                        [[f"`{f}`", t, "yes" if r else "no", n] for f, t, r, n in schemas.rows(body)])
+                        [[f"`{f}`", t, "yes" if r else "no", n] for f, t, r, n in schemas.rows(body[1])])
     ok = responses.get(success, {}).get("content", {}).get("application/json", {}).get("schema")
     if ok is not None:
         data = schemas.merged(ok).get("properties", {}).get("data")

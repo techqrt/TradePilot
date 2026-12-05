@@ -1,5 +1,6 @@
 import logging
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import resolve, reverse
 
 from tradepilot_apps.activity_log.models import ActivityLog
@@ -54,6 +55,15 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
 
     def put(self, name, payload=None):
         return self._written(super().put, name, payload)
+
+    def upload(self) -> int:
+        """A file whose name and cells all carry marks."""
+        content = f"Company,Contact,Email,Notes\n{MARKS['name']} Imports,{MARKS['name']},{MARKS['email']},{MARKS['note']}\n".encode()
+
+        def send(name):
+            return self.client.post(reverse(name), {"file": SimpleUploadedFile(f"{MARKS['name']}.csv", content)}, format="multipart")
+
+        return self._written(send, "intake-import-create").json()["data"]["batchId"]
 
     def delete(self, name, **params):
         return self._written(super().delete, name, **params)
@@ -112,6 +122,12 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
         self.delete("tanshu-capability-delete", capability_id=capability)
         self.put("tanshu-profile-update", {"company_name": "Example Maker"})
         self.sign_in()
+        batch = self.upload()
+        self.put("intake-import-update-mapping", {"batch_id": batch, "mapping": {
+            "company_name": "Company", "contact_name": "Contact", "contact_email": "Email", "note": "Notes"}})
+        self.get("intake-import-row-get-all", batch_id=batch)
+        self.assertEqual(self.put("intake-import-run", {"batch_id": batch}).json()["data"]["importedCount"], 1)
+        self.delete("intake-import-delete", batch_id=self.upload())
         # Reads and refusals: free text typed into a filter or a bad request must not be echoed into the log either.
         for name, query in (("notes-note-get-all", {"search_key": MARKS["note"]}), ("companies-contact-get-all", {"company_id": self.company.pk, "search_key": MARKS["email"]}),
                             ("notes-timeline-get-all", {"company_id": self.company.pk}), ("notes-engagement-get", {"company_id": self.company.pk})):

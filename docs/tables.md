@@ -157,17 +157,18 @@ Built in S4: only `ProfileService` writes (`set_value`, `clear_value`, `refresh`
 
 ## intake
 
-**Built in S4** (needed because claims point at them): `import_batch`, `intake_record`, and the upload validator (allow-listed extensions `.pdf .png .jpg .jpeg .csv .xlsx .txt`, size cap from `UPLOAD_MAX_MB`; no content-type sniffing yet). No data-access methods or API yet.
+**Built in S4** (needed because claims point at them): `import_batch`, `intake_record`, and the upload validator (allow-listed extensions `.pdf .png .jpg .jpeg .csv .xlsx .txt`, size cap from `UPLOAD_MAX_MB`; no content-type sniffing yet). The CSV/XLSX import API (`intake/import/...`, step G) uses both: only `.csv` and `.xlsx`, at most 1,000 rows and 100 columns, a workbook at most 50 MB unpacked, parsed with `openpyxl` and `defusedxml`.
 
 ### `import_batch` , ImportBatch
-Columns: `batch_id`, `file_name` text, `row_count` int, `status` enum (`PENDING`, `PROCESSED`, `FAILED`), `created_by` FK users.
+Columns: `batch_id`, `file_name` text, `row_count` int, `status` enum (`PENDING`, `PROCESSED`, `FAILED`; the import never sets `FAILED`: a failed row is counted instead), `columns` json (column names in file order) and `mapping` json (import field to column name), `imported_count`, `skipped_count`, `failed_count` int (all added in `intake/0002`), `created_by` FK users.
 Checks: `row_count >= 0`.
+An upload nothing was imported from can be deleted, rows included.
 
 ### `intake_record` , IntakeRecord
 Columns: `intake_id`, `company` FK null, `batch` FK null, `input_type` enum (`COMPANY_NAME`, `BRAND_NAME`, `WEBSITE`, `EMAIL_ADDRESS`, `CONTACT_PERSON`, `SALES_NOTES`, `ENQUIRY`, `EMAIL_THREAD`, `WHATSAPP_THREAD`, `MEETING_NOTES`, `BUSINESS_CARD_IMAGE`, `PDF_DOCUMENT`, `CRM_HISTORY`, `IMPORT_ROW`), `raw_text` long null, `file` FileField null, `extracted` json null, `extraction_status` enum (`PENDING`, `DONE`, `FAILED`), `research_objective` long null, `submitted_by` FK users.
 Checks: `intake_record_has_input` (`raw_text IS NOT NULL OR file IS NOT NULL`).
 Indexes: `company`; `batch`; `extraction_status`.
-Raw input is preserved untouched. Upload type and size validation happens at the serializer (allow-listed extensions and MIME types, size from `UPLOAD_MAX_MB`, image check). Needs Pillow in S5.
+Raw input is preserved untouched (the one exception is `erase_person`, which scans every text and JSON column). For an import row, `input_type` is `IMPORT_ROW`, `raw_text` is the row's cells as a JSON list in column order, `extracted` holds `rowNumber` and, once run, `outcome`, `errors` and `duplicate`; `extraction_status` `PENDING` means not yet run, `DONE` imported or skipped as a duplicate, `FAILED` not imported because of errors. The uploaded file itself is not kept. Upload type and size validation: allow-listed extensions and size from `UPLOAD_MAX_MB`; MIME and image checks are not built (they need Pillow, for file intake).
 
 ---
 

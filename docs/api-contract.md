@@ -10,7 +10,7 @@ Status of the backend: the endpoints under `/api/v1/` listed in section 6. The f
 
 **Base URL.** `http://127.0.0.1:8000/api/v1/` in development. Every path in this document is relative to the site root and starts with `/api/v1/`.
 
-**Verbs.** One verb per route, PMS style: `GET` reads (`get`, `get_all`, `count`), `POST` creates, `PUT` changes (`update`, `update_status`, `accept`, `dismiss`, `resolve`, `clear`), `DELETE` removes. Any other verb on a route is `405`. Resources are not nested; you pass ids as query parameters (reads and deletes) or in the JSON body (creates and updates).
+**Verbs.** One verb per route, PMS style: `GET` reads (`get`, `get_all`, `count`), `POST` creates, `PUT` changes (`update`, `update_status`, `accept`, `dismiss`, `resolve`, `clear`, `update_mapping`, `run`), `DELETE` removes. Any other verb on a route is `405`. Resources are not nested; you pass ids as query parameters (reads and deletes) or in the JSON body (creates and updates). The one exception is the file upload, which is sent as multipart form data.
 
 **Naming.** Requests use `snake_case` (query parameters and JSON bodies). Responses use `camelCase`. Dates and times in responses are ISO 8601 strings in UTC.
 
@@ -41,6 +41,8 @@ Status of the backend: the endpoints under `/api/v1/` listed in section 6. The f
 | Start a research run on a company | the company's creator, its sales owner, MANAGER, ADMIN |
 | Cancel a research run | the person who started it, the company's sales owner, MANAGER, ADMIN |
 | Create a user | ADMIN |
+| Upload a file of companies | any signed-in user |
+| See, map, run or cancel an upload | the person who uploaded it, MANAGER, ADMIN |
 
 **Status codes.**
 
@@ -117,6 +119,7 @@ Rules a client should reflect:
 6. **Suggestions:** `notes-actions/suggestion/get_all/?company_id=` → `accept` (creates exactly one action; a draft unless you pass `assigned_to_id` and `due_at`) or `dismiss` (a reason is required).
 7. **History:** `notes-actions/timeline/get_all/?company_id=` (or `contact_id=`) and `notes-actions/engagement/get/?company_id=`.
 8. **Research a company:** `research/run/create/` (201, status `PLANNED`; the work runs in the background) → poll `research/run/get/?run_id=` for the step list, calls used against the budget, stop reason and estimated cost → `research/run/cancel/` to stop it. What it found shows up in `profile/get/`, `evidence/claim/get_all/` and `research/gap/get_all/` as `UNVERIFIED` claims with their page and quote. Research is off until the server has a key, a queue and an enabled provider; until then `run/create` answers 409 with the reason.
+9. **Import a file of companies:** `intake/import/create/` (multipart, field `file`, `.csv` UTF-8 or `.xlsx`; the first row names the columns) → `import/update_mapping/` (start from `suggestedMapping`) → `import/row/get_all/?batch_id=` to show errors and likely duplicates → `import/run/` (`include_duplicate_rows` lists the duplicate rows to import anyway) → `row/get_all/` again for what happened to each row; `import/delete/` cancels an upload that was not run. Imported companies are not researched automatically.
 
 ## 4. Screens of the reference UI and the endpoints behind them
 
@@ -135,13 +138,14 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Pipeline, Create opportunity (`pipeline`, `add-deal`, `opportunity-new`) | `companies/pipeline/get_all/`, `companies/pipeline/summary/get/`, `profile/field/update/`, `profile/field/clear/` with the `internal.*` field keys | Stage, value, probability and PO status are sales-owned dictionary fields: one opportunity per company. Stages: Research, Contacted, Qualified, Quotation, Negotiation, Won, Lost. The Sales Owner is `owner_id` on the company |
 | Evidence and confidence (`evidence-review`) | `evidence/claim/get_all/`, `get/`, `evidence/conflict/get_all/`, `evidence/conflict/resolve/`, `profile/get/` | Resolving a conflict is MANAGER or ADMIN and needs a note |
 | 144-field schema (`schema`) | `dictionary/field/get_all/`, `get/`, `profile/get/` | Fields are data. The dictionary is a draft until the business approves it; the 144 versus 180 to 200 question is open |
-| Opportunity scoring, score detail (`opportunity-scoring`, `opportunity-score-detail`) | `scoring/queue/get_all/`, `scoring/queue/summary/get/`, `scoring/score/create/`, `create_manual/`, `get/`, `get_all/` | A manual score is the current one; the latest system score is shown beside it. Scoring needs a config an ADMIN activated. CSV export is built from the queue; importing a file into the queue is not built |
-| Not served yet | none | Dashboard, discover, entity resolution, research workspace, sources and source enrichment, import data, trade search, saved searches, research criteria, workflow, settings: later phases (research orchestrator, provider connectors, entity resolution, import and OCR, dashboard aggregation) |
+| Opportunity scoring, score detail (`opportunity-scoring`, `opportunity-score-detail`) | `scoring/queue/get_all/`, `scoring/queue/summary/get/`, `scoring/score/create/`, `create_manual/`, `get/`, `get_all/` | A manual score is the current one; the latest system score is shown beside it. Scoring needs a config an ADMIN activated. CSV export is built from the queue; imported companies appear in it as pending |
+| Import data (`import-data`) | `intake/import/create/`, `update_mapping/`, `row/get_all/`, `run/`, `delete/`, `get/`, `get_all/` | Companies, with an optional contact, pipeline values and a note per row. The upload limit is 10 MB (the screen says 25) and 1,000 rows. No trade records |
+| Not served yet | none | Dashboard, discover, entity resolution, research workspace, sources and source enrichment, trade search, saved searches, research criteria, workflow, settings: later phases (research orchestrator, provider connectors, entity resolution, OCR, dashboard aggregation) |
 
 ## 5. Not available in this version
 
 - No endpoint creates or edits evidence claims, research gaps, conflicts' claims, scoring configurations, provider settings or dictionary versions, and no endpoint edits or deletes a score (a newer one is added). The research pipeline that fills them is a later phase; today they are filled by the system's services and the admin site (ADMIN).
-- No list of contacts across companies, no company merge, no import, no file upload, no search across companies' evidence.
+- No list of contacts across companies, no company merge, no file attachments (the import reads a file and keeps its rows, not the file), no old `.xls`, no import of trade records or updates to existing companies, no search across companies' evidence.
 - No real suggestion source exists: suggestions appear when a generator is plugged into `SuggestionIntake`.
 - Company relationships (brands, retail partners, parents) and legal entities have no endpoints yet; they are stored and shown only through the admin site.
 - Open business decisions that change what the API returns: dictionary approval and field ownership, confidence thresholds per field, scoring weights and tier thresholds, provider access and quotas. They are tracked in `docs/data-dictionary.md` section sign-offs.
@@ -168,6 +172,7 @@ An enum named after one endpoint lists only the values that endpoint accepts (fo
 | `NoteType` | `CALL`, `MEETING`, `EMAIL`, `WHATSAPP`, `REQUIREMENT`, `OBJECTION`, `SAMPLE_FEEDBACK`, `GENERAL` |
 | `Outcome` | `NO_RESPONSE`, `INTERESTED`, `REQUESTED_PRICING`, `REQUESTED_SAMPLE`, `REQUIREMENT_RECEIVED`, `MEETING_BOOKED`, `NOT_INTERESTED`, `OTHER`, `NOT_APPLICABLE` |
 | `Priority` | `LOW`, `MEDIUM`, `HIGH` |
+| `Reason` | `SAME_WEBSITE`, `SAME_NAME_AND_COUNTRY` |
 | `RecommendedNextAction` | `EMAIL`, `CALL`, `SEND_SAMPLE`, `SEND_CATALOGUE`, `MEETING`, `RESEARCH_GAP`, `FOLLOW_UP` |
 | `ResponseSentiment` | `POSITIVE`, `NEUTRAL`, `NEGATIVE` |
 | `Role` | `ADMIN`, `MANAGER`, `SALES` |
@@ -1393,6 +1398,248 @@ Response `data` (The decided conflict; camelCase):
 | `resolvedById` | integer, or null |  |
 | `resolvedAt` | string (date-time), or null |  |
 | `claimCount` | integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+### Group: intake
+
+#### `POST /api/v1/intake/import/create/`
+
+**Upload a file of companies**
+
+- Access: Any signed-in user
+- Success: 201. Other answers: 400, 401, 403, 404, 409.
+
+Send the file as multipart form data under `file`. The first sheet is read and its first row names the columns. At most 1,000 rows, 100 columns and the server's upload size (10 MB by default). Nothing is created yet. The answer lists the columns and a suggested mapping; nothing is mapped until it is saved.
+
+Request body (multipart form data, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `file` | string (binary) | yes | A .csv (UTF-8) or .xlsx file; the first row names the columns |
+
+Response `data` (The upload; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `batchId` | integer |  |
+| `fileName` | string |  |
+| `rowCount` | integer |  |
+| `status` | string |  |
+| `columns` | array of string |  |
+| `mapping` | object |  |
+| `suggestedMapping` | object |  |
+| `importedCount` | integer |  |
+| `skippedCount` | integer |  |
+| `failedCount` | integer |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `DELETE /api/v1/intake/import/delete/`
+
+**Cancel an upload that was not run**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Removes the upload and its stored rows for good. 409 once any row has been run. Only the person who uploaded the file, a MANAGER or an ADMIN.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `batch_id` | integer | yes | Import id |
+
+Response `data` (Upload removed; camelCase):
+
+#### `GET /api/v1/intake/import/get/`
+
+**Get one import**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The upload, its columns, saved and suggested mapping, status and counts. Only the person who uploaded the file, a MANAGER or an ADMIN.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `batch_id` | integer | yes | Import id |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (The upload; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `batchId` | integer |  |
+| `fileName` | string |  |
+| `rowCount` | integer |  |
+| `status` | string |  |
+| `columns` | array of string |  |
+| `mapping` | object |  |
+| `suggestedMapping` | object |  |
+| `importedCount` | integer |  |
+| `skippedCount` | integer |  |
+| `failedCount` | integer |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/intake/import/get_all/`
+
+**List past imports**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Newest first. A SALES user sees their own uploads; a MANAGER or ADMIN sees all. `search_key` looks in the file name.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `filter_key` | string enum | no | one of `createdById`, `status`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of imports; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].batchId` | integer |  |
+| `data[].fileName` | string |  |
+| `data[].rowCount` | integer |  |
+| `data[].status` | string |  |
+| `data[].columns` | array of string |  |
+| `data[].mapping` | object |  |
+| `data[].suggestedMapping` | object |  |
+| `data[].importedCount` | integer |  |
+| `data[].skippedCount` | integer |  |
+| `data[].failedCount` | integer |  |
+| `data[].createdById` | integer |  |
+| `data[].createdByName` | string |  |
+| `data[].createdAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/intake/import/row/get_all/`
+
+**Review the rows of an import**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Every row in file order with where it stands. Before the run: READY, ERROR or DUPLICATE (same website, or same name and country, as an existing company or an earlier row). After it: IMPORTED, SKIPPED_ERROR, SKIPPED_DUPLICATE or FAILED. 409 until a mapping is saved. Only `state`, paging, `sort_order` and `values` apply. Only the person who uploaded the file, a MANAGER or an ADMIN.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `batch_id` | integer | yes | Import id |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `state` | string enum | no | one of `DUPLICATE`, `ERROR`, `FAILED`, `IMPORTED`, `READY`, `SKIPPED_DUPLICATE`, `SKIPPED_ERROR`; Only rows in this state |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of rows; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].rowId` | integer |  |
+| `data[].rowNumber` | integer, or null |  |
+| `data[].state` | string |  |
+| `data[].values` | object |  |
+| `data[].errors` | array of object |  |
+| `data[].errors[].field` | string, or null |  |
+| `data[].errors[].message` | string |  |
+| `data[].duplicate` | object, or null |  |
+| `data[].duplicate.reason` | string enum | one of `SAME_WEBSITE`, `SAME_NAME_AND_COUNTRY`; * `SAME_WEBSITE` - SAME_WEBSITE * `SAME_NAME_AND_COUNTRY` - SAME_NAME_AND_COUNTRY |
+| `data[].duplicate.companyId` | integer, or null |  |
+| `data[].duplicate.rowNumber` | integer, or null |  |
+| `data[].companyId` | integer, or null |  |
+
+#### `PUT /api/v1/intake/import/run/`
+
+**Run an import**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Creates a company for every row without errors. A likely duplicate is skipped unless its row number is in `include_duplicate_rows`. The new companies belong to the person who uploaded the file. A contact, user-provided profile values and a note are added when mapped. Existing companies are never changed and no research is started. Each row is saved on its own: if the request is cut off, send it again. Only the person who uploaded the file, a MANAGER or an ADMIN.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `batch_id` | integer | yes | min 1 |
+| `include_duplicate_rows` | array of integer | no |  |
+
+Response `data` (The upload with its counts; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `batchId` | integer |  |
+| `fileName` | string |  |
+| `rowCount` | integer |  |
+| `status` | string |  |
+| `columns` | array of string |  |
+| `mapping` | object |  |
+| `suggestedMapping` | object |  |
+| `importedCount` | integer |  |
+| `skippedCount` | integer |  |
+| `failedCount` | integer |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/intake/import/update_mapping/`
+
+**Save which column fills which field**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+`mapping` is {field: column name}. Fields: company_name, website, country, product_category, buyer_type, contact_name, contact_job_title, contact_email, contact_phone, stage, opportunity_value, probability, expected_order_date, note. `company_name` is required; leave a field out (or send an empty text) to skip it. Replaces the saved mapping. Only before the import is run. Only the person who uploaded the file, a MANAGER or an ADMIN.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `batch_id` | integer | yes | min 1 |
+| `mapping` | object | yes |  |
+
+Response `data` (The upload; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `batchId` | integer |  |
+| `fileName` | string |  |
+| `rowCount` | integer |  |
+| `status` | string |  |
+| `columns` | array of string |  |
+| `mapping` | object |  |
+| `suggestedMapping` | object |  |
+| `importedCount` | integer |  |
+| `skippedCount` | integer |  |
+| `failedCount` | integer |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
 
