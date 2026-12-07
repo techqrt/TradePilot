@@ -85,6 +85,35 @@ class OverallScoreTests(EngineTestCase):
         self.assertIn("2 of 6", fit.rationale)
         self.assertIn("missing: company.business_model", fit.rationale)
 
+    def test_the_explanation_names_fields_and_dimensions_the_way_people_read_them(self) -> None:
+        self.config(minimum_data_rules={"minimum_known_dimensions": 1})
+        for key, label in (("company.country", "Country"), ("company.business_model", "Business model"), ("product.product_categories", "Product categories")):
+            self.defs[key] = FieldDefinition.get_live(key) or make_definition(key)
+            FieldDefinition.objects.filter(pk=self.defs[key].pk).update(label=label)
+        self.known("company.business_type")                       # no label row of its own: shown as written
+        score = ScoringEngine.score_company(self.company.pk)
+        rationale = self.component(score, "COMPANY_FIT").rationale
+        self.assertIn("missing: ", rationale)
+        self.assertIn("Business model", rationale)
+        self.assertNotIn("company.business_model", rationale)
+        self.assertIn("Country", rationale)
+        self.assertIn("Company Fit", score.explanation)
+        self.assertIn("Product Fit", score.explanation)           # in the "No data" list
+        self.assertNotIn("COMPANY_FIT", score.explanation)
+        self.assertNotIn("_FIT", score.explanation)
+        self.assertIn("Highest: Data Evidence Confidence 30, Company Fit 5", score.explanation)
+        reason = self.component(score, "PRODUCT_FIT").insufficient_data_reason
+        self.assertIn("Product categories", reason)
+        self.assertNotIn("product.product_categories", reason)
+
+    def test_the_explanation_without_an_overall_score_also_uses_readable_names(self) -> None:
+        self.config(minimum_data_rules={"minimum_known_dimensions": 5})
+        self.known("company.country")
+        explanation = ScoringEngine.score_company(self.company.pk).explanation
+        self.assertIn("no overall score", explanation)
+        self.assertIn("Product Fit", explanation)
+        self.assertNotIn("_FIT", explanation)
+
     def test_a_component_cites_the_claims_behind_it(self) -> None:
         self.config()
         self.known("company.country")
@@ -213,7 +242,8 @@ class RelationshipAndConfidenceTests(EngineTestCase):
         self.assertEqual(value.value, counted * 10)          # ten engagement facts are considered
         self.assertTrue(0 < value.value < 100)
         self.assertEqual(value.evidence_claims.count(), 0)          # people's work is never evidence
-        self.assertIn("lastContactDate", value.rationale)
+        self.assertIn("last contact date", value.rationale)
+        self.assertNotIn("lastContactDate", value.rationale)
 
     def test_confidence_counts_only_researched_fields_and_shows_the_mix(self) -> None:
         self.config()

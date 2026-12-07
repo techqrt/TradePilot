@@ -5,10 +5,13 @@ from tradepilot_apps.common.models import ComplianceStatus, FieldModule
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.dictionary.models import FieldDefinition
 from tradepilot_apps.evidence.models import ProfileField
+from tradepilot_apps.notes_actions.services.engagement import FIELD_KEYS as ENGAGEMENT_KEYS
 from tradepilot_apps.research.models import GapStatus, ResearchGap
 
 # The one dictionary field that lives on a column, not in a profile row (lock L15).
 SALES_OWNER_KEY = "internal.sales_owner"
+
+ENGAGEMENT_KEY_SET = set(ENGAGEMENT_KEYS.values())
 
 DEFINITION_COLUMNS = [
     "field_definition_id", "field_key", "label", "module", "ui_group", "data_type", "cardinality", "owner_type",
@@ -19,6 +22,9 @@ DEFINITION_COLUMNS = [
 class ProfileRead:
     """The CRM-ready company profile: every live dictionary field with its current value, so a field nobody has
     researched yet still shows up, as unknown. Reads only; ProfileService is the writer.
+
+    The 20 engagement facts are worked out from follow-ups and notes, never stored, so they are not listed here:
+    read them at `notes-actions/engagement/get/`.
 
     Takes four queries whatever the number of fields: the company, the live dictionary, the profile rows (with
     their claim counts) and the open gaps."""
@@ -34,6 +40,8 @@ class ProfileRead:
         fields_by_module: dict[str, list[dict]] = {}
         for definition in definitions:
             key = definition["field_key"]
+            if key in ENGAGEMENT_KEY_SET:
+                continue
             field = ProfileRead._field(definition, rows.get(key), gaps.get(key, []))
             if key == SALES_OWNER_KEY:
                 ProfileRead._serve_from_company(field, company)

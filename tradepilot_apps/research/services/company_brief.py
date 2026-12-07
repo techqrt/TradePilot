@@ -1,4 +1,4 @@
-from django.db.models import Count, Q
+from django.db.models import Case, Count, IntegerField, Q, Value, When
 
 from tradepilot_apps.common.exceptions import NotFoundError
 from tradepilot_apps.common.models import ComplianceStatus
@@ -17,6 +17,15 @@ FACT_KEYS = [
     "opportunity.recommended_sales_angle", "opportunity.key_customer_pain_point",
 ]
 MAX_OPPORTUNITIES, MAX_SUGGESTIONS, MAX_CONTACTS = 3, 3, 5
+# Who comes first among key contacts (first = most important); a value not listed, or not set, comes last.
+BUYING_ROLE_ORDER = ["ECONOMIC_BUYER", "FINAL_APPROVER", "PROCUREMENT_BUYER", "CATEGORY_BUYER", "EXECUTIVE", "TECHNICAL_INFLUENCER"]
+SENIORITY_ORDER = ["C_LEVEL", "VP", "DIRECTOR", "MANAGER"]
+INFLUENCE_ORDER = ["HIGH", "MEDIUM", "LOW"]
+
+
+def _rank(column: str, order: list[str]) -> Case:
+    return Case(*[When(**{column: value}, then=Value(place)) for place, value in enumerate(order)],
+                default=Value(len(order)), output_field=IntegerField())
 NOTE = ("Assembled from stored evidence, the latest score and open recommendations. No model wrote this text, and nothing here "
         "is confirmed buyer intent. A missing item means nothing is stored for it.")
 
@@ -87,8 +96,12 @@ class CompanyBrief:
 
     @staticmethod
     def _contacts(company_id: int) -> list[dict]:
-        """Names and roles only (no email, phone or LinkedIn address); a person marked do-not-contact is left out."""
+        """Names and roles only (no email, phone or LinkedIn address); a person marked do-not-contact is left out.
+        Ranked by who matters most to a sale: buying role, then seniority, then influence, then name."""
         rows = (Contact.objects.filter(company_id=company_id, is_active=True, do_not_contact=False)
-                .order_by("full_name", "contact_id").values("contact_id", "full_name", "job_title", "buying_role")[:MAX_CONTACTS])
+                .annotate(role_rank=_rank("buying_role", BUYING_ROLE_ORDER), seniority_rank=_rank("seniority", SENIORITY_ORDER),
+                          influence_rank=_rank("influence_level", INFLUENCE_ORDER))
+                .order_by("role_rank", "seniority_rank", "influence_rank", "full_name", "contact_id")
+                .values("contact_id", "full_name", "job_title", "buying_role")[:MAX_CONTACTS])
         return [{"contactId": r["contact_id"], "fullName": r["full_name"], "jobTitle": r["job_title"], "buyingRole": r["buying_role"]}
                 for r in rows]

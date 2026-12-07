@@ -3267,7 +3267,7 @@ Response `data` (The field after the change; camelCase):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-The company profile: every live dictionary field, grouped by module, with its current value, verification status (VERIFIED, USER_PROVIDED, INFERRED, UNVERIFIED or CONFLICTING), confidence, last verified date, conflict flag, the number of claims behind the value and the open research gaps. A field nobody has researched has `verificationStatus: null` (unknown). Sales Owner is served from the company's owner. A value that rests only on claims from RESTRICTED sources is withheld (`hasRestrictedEvidence: true`, value null). Read-only: values change only through evidence intake.
+The company profile: every live dictionary field, grouped by module, with its current value, verification status (VERIFIED, USER_PROVIDED, INFERRED, UNVERIFIED or CONFLICTING), confidence, last verified date, conflict flag, the number of claims behind the value and the open research gaps. A field nobody has researched has `verificationStatus: null` (unknown). Sales Owner is served from the company's owner. A value that rests only on claims from RESTRICTED sources is withheld (`hasRestrictedEvidence: true`, value null). The 20 engagement facts (first outreach, last contact, response, meeting, sample, quotation...) are worked out from follow-ups and notes and are not listed here: read them at `notes-actions/engagement/get/`. Read-only: values change only through evidence intake.
 
 | Query parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -3318,7 +3318,7 @@ Response `data` (The profile; camelCase; `values=` can trim fields):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-The company page's opportunity brief, assembled from stored data only (no model is called): key profile facts with their status and confidence, the latest score, the newest run's product recommendations, open suggestions, key contacts (name, title and buying role only; people marked do-not-contact are left out), and the number of open conflicts and gaps. Recommendations carry `label: Recommendation` and are never buyer intent. Claims from RESTRICTED sources are not counted. Read-only.
+The company page's opportunity brief, assembled from stored data only (no model is called): key profile facts with their status and confidence, the latest score, the newest run's product recommendations, open suggestions, key contacts (the five most relevant: buying role, then seniority, then influence; name, title and buying role only; people marked do-not-contact are left out), and the number of open conflicts and gaps. Recommendations carry `label: Recommendation` and are never buyer intent. Claims from RESTRICTED sources are not counted. Read-only.
 
 | Query parameter | Type | Required | Notes |
 | --- | --- | --- | --- |

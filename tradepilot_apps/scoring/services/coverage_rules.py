@@ -61,4 +61,11 @@ ENGAGEMENT_INPUTS = [
     "firstOutreachDate", "lastContactDate", "responseStatus", "responseSentiment", "meetingStatus",
     "requirementReceived", "sampleRequested", "sampleSent", "quotationSent", "quotationValue",
 ]
+# What a person reads in a score explanation for each engagement fact.
+ENGAGEMENT_LABELS = {
+    "firstOutreachDate": "first outreach date", "lastContactDate": "last contact date", "responseStatus": "response status",
+    "responseSentiment": "response sentiment", "meetingStatus": "meeting status", "requirementReceived": "requirement received",
+    "sampleRequested": "sample requested", "sampleSent": "sample sent", "quotationSent": "quotation sent",
+    "quotationValue": "quotation value",
+}
 ENGAGEMENT_POINTS = 1.0

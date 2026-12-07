@@ -3,7 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from tradepilot_apps.common.exceptions import BusinessRuleError, NotFoundError, ValidationErrors
 from tradepilot_apps.common.models import ComplianceStatus, ScoreDimension, VerificationStatus
 from tradepilot_apps.companies.models import Company
-from tradepilot_apps.dictionary.models import OwnerType
+from tradepilot_apps.dictionary.models import FieldDefinition, OwnerType
 from tradepilot_apps.evidence.models import ProfileField
 from tradepilot_apps.notes_actions.services.engagement import EngagementSummary
 from tradepilot_apps.scoring.models import OpportunityScore, PriorityTier, ScoredByType, ScoringConfig
@@ -40,7 +40,8 @@ class ScoringEngine:
         if not Company.objects.filter(pk=company_id, is_active=True).exists():
             raise NotFoundError("Company not found")
         fields = ScoringEngine._visible_fields(company_id)
-        components = [ScoringEngine._coverage(dimension, keys, fields) for dimension, keys in rules.INPUTS.items()]
+        labels = ScoringEngine._labels()
+        components = [ScoringEngine._coverage(dimension, keys, fields, labels) for dimension, keys in rules.INPUTS.items()]
         components.append(ScoringEngine._relationship(company_id))
         components.append(ScoringEngine._confidence(fields))
         overall, tier, explanation = ScoringEngine._overall(config, components)
@@ -91,18 +92,24 @@ class ScoringEngine:
         return found
 
     @staticmethod
-    def _coverage(dimension: str, keys: list[str], fields: dict[str, dict]) -> dict:
+    def _labels() -> dict[str, str]:
+        """field key -> the label people see (newest live version); a key with no row is shown as written."""
+        return {row["field_key"]: row["label"] for row in FieldDefinition.get_all_live(["field_key", "label", "dictionary_status"])}
+
+    @staticmethod
+    def _coverage(dimension: str, keys: list[str], fields: dict[str, dict], labels: dict[str, str]) -> dict:
+        shown = lambda names: ", ".join(labels.get(name, name) for name in names)  # noqa: E731
         known = [key for key in keys if key in fields]
         if not known:
             return {"dimension": dimension, "value": None,
-                    "insufficient_data_reason": f"None of the {len(keys)} input fields has a value: {', '.join(keys)}"}
+                    "insufficient_data_reason": f"None of the {len(keys)} input fields has a value: {shown(keys)}"}
         points = sum(rules.STATUS_POINTS.get(fields[key]["status"], 0.3) for key in known)
         by_status = {}
         for key in known:
             by_status[fields[key]["status"]] = by_status.get(fields[key]["status"], 0) + 1
         missing = [key for key in keys if key not in fields]
         rationale = (f"{len(known)} of {len(keys)} input fields have a value ({', '.join(f'{n} {s}' for s, n in sorted(by_status.items()))})"
-                     + (f"; missing: {', '.join(missing)}" if missing else ""))
+                     + (f"; missing: {shown(missing)}" if missing else ""))
         claim_ids = sorted({pk for key in known for pk in fields[key]["claim_ids"]})
         return {"dimension": dimension, "value": _round(Decimal(str(points)) * 100 / len(keys)), "rationale": rationale,
                 "evidence_claim_ids": claim_ids}
@@ -117,7 +124,7 @@ class ScoringEngine:
                     "insufficient_data_reason": "No outreach, meeting, sample or quotation has been recorded for this company"}
         total = len(rules.ENGAGEMENT_INPUTS)
         return {"dimension": dimension, "value": _round(Decimal(len(known)) * 100 / total),
-                "rationale": f"{len(known)} of {total} engagement facts recorded by people: {', '.join(known)}"}
+                "rationale": f"{len(known)} of {total} engagement facts recorded by people: {', '.join(rules.ENGAGEMENT_LABELS[name] for name in known)}"}
 
     @staticmethod
     def _confidence(fields: dict[str, dict]) -> dict:
@@ -147,7 +154,7 @@ class ScoringEngine:
             for c in components:
                 c["weight_used"] = None
             return None, None, (f"{head} Only {len(known)} of {len(components)} dimensions have data; at least {minimum} are needed, "
-                                f"so there is no overall score. No data: {', '.join(unknown) or 'none'}.")
+                                f"so there is no overall score. No data: {', '.join(ScoreDimension(d).label for d in unknown) or 'none'}.")
         overall = _round(sum((Decimal(c["value"]) * weights[c["dimension"]] for c in known), Decimal(0)) / total)
         for c in components:
             c["weight_used"] = (weights[c["dimension"]] * 100 / total).quantize(Decimal("0.01")) if c in known else None
@@ -156,7 +163,7 @@ class ScoringEngine:
         if isinstance(thresholds.get("HIGH"), (int, float)) and isinstance(thresholds.get("MEDIUM"), (int, float)):
             tier = PriorityTier.HIGH if overall >= thresholds["HIGH"] else PriorityTier.MEDIUM if overall >= thresholds["MEDIUM"] else PriorityTier.LOW
         ranked = sorted(known, key=lambda c: (-c["value"], c["dimension"]))
-        top = ", ".join(f"{c['dimension']} {c['value']}" for c in ranked[:3])
-        low = ", ".join(f"{c['dimension']} {c['value']}" for c in ranked[::-1][:3])
+        top = ", ".join(f"{ScoreDimension(c['dimension']).label} {c['value']}" for c in ranked[:3])
+        low = ", ".join(f"{ScoreDimension(c['dimension']).label} {c['value']}" for c in ranked[::-1][:3])
         return overall, tier, (f"{head} Overall {overall} from {len(known)} of {len(components)} dimensions with data (weights renormalised). "
-                               f"Highest: {top}. Lowest: {low}. No data: {', '.join(unknown) or 'none'}.")
+                               f"Highest: {top}. Lowest: {low}. No data: {', '.join(ScoreDimension(d).label for d in unknown) or 'none'}.")

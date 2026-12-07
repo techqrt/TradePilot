@@ -89,6 +89,15 @@ class ProfileShapeTests(ProfileApiTestCase):
         field = self.fields()["opportunity.sales_priority"]
         self.assertEqual((field["ownerType"], field["value"], field["verificationStatus"]), ("DERIVED", None, None))
 
+    def test_the_engagement_facts_are_not_listed_because_they_are_worked_out_elsewhere(self) -> None:
+        for key in ("internal.last_contact_date", "internal.next_action"):
+            make_definition(key, module="INTERNAL_RELATIONSHIP", owner_type=OwnerType.DERIVED, allow_user_entry=False)
+        keys = set(self.fields())
+        self.assertNotIn("internal.last_contact_date", keys)
+        self.assertNotIn("internal.next_action", keys)
+        self.assertIn("company.business_model", keys)
+        self.assertIn("internal.opportunity_stage", keys)          # a sales field of the same module is still listed
+
 
 class ProfileValuesTests(ProfileApiTestCase):
     def test_a_researched_value_shows_its_status_confidence_and_claim(self) -> None:

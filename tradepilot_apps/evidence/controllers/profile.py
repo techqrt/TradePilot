@@ -21,6 +21,8 @@ class ProfileViewController:
         "date, conflict flag, the number of claims behind the value and the open research gaps. A field nobody has "
         "researched has `verificationStatus: null` (unknown). Sales Owner is served from the company's owner. A value "
         "that rests only on claims from RESTRICTED sources is withheld (`hasRestrictedEvidence: true`, value null). "
+        "The 20 engagement facts (first outreach, last contact, response, meeting, sample, quotation...) are worked out from "
+        "follow-ups and notes and are not listed here: read them at `notes-actions/engagement/get/`. "
         "Read-only: values change only through evidence intake.",
         parameters=[OpenApiParameter(name="company_id", description="Company id", required=True,
                                      type=OpenApiTypes.INT, location=OpenApiParameter.QUERY)],

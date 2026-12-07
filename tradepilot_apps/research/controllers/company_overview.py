@@ -20,7 +20,8 @@ class CompanyOverviewViewController:
         summary="Get a company's opportunity brief",
         description="The company page's opportunity brief, assembled from stored data only (no model is called): key profile "
         "facts with their status and confidence, the latest score, the newest run's product recommendations, open "
-        "suggestions, key contacts (name, title and buying role only; people marked do-not-contact are left out), and the "
+        "suggestions, key contacts (the five most relevant: buying role, then seniority, then influence; name, title and buying "
+        "role only; people marked do-not-contact are left out), and the "
         "number of open conflicts and gaps. Recommendations carry `label: Recommendation` and are never buyer intent. "
         "Claims from RESTRICTED sources are not counted. Read-only.",
         parameters=[COMPANY],

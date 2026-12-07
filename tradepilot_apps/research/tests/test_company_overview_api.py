@@ -171,6 +171,28 @@ class BriefTests(EvidenceApiTestCase):
         self.assertEqual([r["fullName"] for r in rows], ["Ada Buyer"])
         self.assertEqual(set(rows[0]), {"contactId", "fullName", "jobTitle", "buyingRole"})
 
+    def test_key_contacts_are_ranked_by_buying_role_then_seniority_then_influence_then_name(self) -> None:
+        def add(name: str, **fields) -> None:
+            Contact.create(self.company.pk, name, self.admin.pk, **fields)
+
+        add("Zed Unset")
+        add("Yan Other", buying_role="OTHER", seniority="C_LEVEL")
+        add("Xia Tech", buying_role="TECHNICAL_INFLUENCER", seniority="C_LEVEL")
+        add("Wes Manager", buying_role="ECONOMIC_BUYER", seniority="MANAGER")
+        add("Vic Low", buying_role="ECONOMIC_BUYER", seniority="VP", influence_level="LOW")
+        add("Uma High", buying_role="ECONOMIC_BUYER", seniority="VP", influence_level="HIGH")
+        add("Tom Same", buying_role="ECONOMIC_BUYER", seniority="VP", influence_level="HIGH")
+        add("Sam Approver", buying_role="FINAL_APPROVER", seniority="C_LEVEL")
+        names = [r["fullName"] for r in self.brief()["keyContacts"]]
+        self.assertEqual(names, ["Tom Same", "Uma High", "Vic Low", "Wes Manager", "Sam Approver"])   # five at most
+        Contact.objects.filter(full_name="Tom Same").update(do_not_contact=True)
+        self.assertNotIn("Tom Same", [r["fullName"] for r in self.brief()["keyContacts"]])
+
+    def test_seniority_counts_before_influence_within_one_buying_role(self) -> None:
+        Contact.create(self.company.pk, "Ann Junior Influencer", self.admin.pk, buying_role="CATEGORY_BUYER", seniority="MANAGER", influence_level="HIGH")
+        Contact.create(self.company.pk, "Bea Senior Quiet", self.admin.pk, buying_role="CATEGORY_BUYER", seniority="VP", influence_level="LOW")
+        self.assertEqual([r["fullName"] for r in self.brief()["keyContacts"]], ["Bea Senior Quiet", "Ann Junior Influencer"])
+
     def test_conflicts_and_gaps_are_counted(self) -> None:
         self.conflict()
         ResearchGap.objects.create(company=self.company, description="d", reason="UNKNOWN")
