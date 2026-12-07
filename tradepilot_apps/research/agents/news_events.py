@@ -45,11 +45,18 @@ class NewsItem:
     citation: Citation
 
 
-def build_news_prompt(facts: PublicCompanyFacts) -> str:
+def window_words(days: int | None, default: str) -> str:
+    """The time window as words for a prompt ('90 days', '12 months'); `default` when the run has no criteria."""
+    if days is None:
+        return default
+    return f"{days} days" if days < 180 else f"{round(days / 30.4)} months"
+
+
+def build_news_prompt(facts: PublicCompanyFacts, window: str = "12 months") -> str:
     """A plain question first, the format after. Real tests (2026-11-24): the same request worded as 'Reply with ONE short line in
     the form ...' made the model answer without searching 3 times out of 3; worded as a question it searched every time."""
     return (
-        f"What product launches, expansions or new stores has {facts.as_subject()} announced in the last 12 months? "
+        f"What product launches, expansions or new stores has {facts.as_subject()} announced in the last {window}? "
         "Answer as a bulleted list, one bullet per item. Start each bullet with `Launch:`, `Expansion:` or `New stores:`, then a "
         "short headline that contains the company's name. Add the date at the end as YYYY-MM-DD only if you know the exact day."
     )
@@ -62,8 +69,8 @@ def build_news_retry_prompt(facts: PublicCompanyFacts) -> str:
     )
 
 
-def _date_in(line: str, today: date) -> tuple[date | None, str]:
-    """The exact day at the end of a line when it is a real day, not in the future and not older than three years."""
+def _date_in(line: str, today: date, max_age: timedelta = MAX_AGE) -> tuple[date | None, str]:
+    """The exact day at the end of a line when it is a real day, not in the future and not older than `max_age` (three years)."""
     match = ISO_DATE.search(line)
     if match is None:
         return None, line
@@ -72,11 +79,11 @@ def _date_in(line: str, today: date) -> tuple[date | None, str]:
         day = date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
     except ValueError:
         return None, rest
-    return (day if today - MAX_AGE <= day <= today else None), rest
+    return (day if today - max_age <= day <= today else None), rest
 
 
 def parse_news(answer: GroundedAnswer, company_name: str, today: date | None = None, prefixes: dict | None = None,
-               require_year: bool = False, refusals: tuple[str, ...] = ()) -> list[NewsItem]:
+               require_year: bool = False, refusals: tuple[str, ...] = (), max_age: timedelta = MAX_AGE) -> list[NewsItem]:
     """One item per answer line that starts with a known kind, names the company and is tied by Google to a cited page.
     `require_year`: the line must hold a year from the last three years to next year (a real entry says when; a statement that
     the company does NOT attend has none). `refusals`: words that mark a line as saying the opposite of what the kind means."""
@@ -92,11 +99,11 @@ def parse_news(answer: GroundedAnswer, company_name: str, today: date | None = N
             citation = next((answer.citations[i] for i in support.citations if i < len(answer.citations)), None)
             if not separator or event_type is None or citation is None or len(core) < 3 or core not in spaceless(rest):
                 continue
-            if require_year and not any(today.year - 3 <= int(found_year.group(0)) <= today.year + 1 for found_year in YEAR.finditer(rest)):
+            if require_year and not any((today - max_age).year <= int(found_year.group(0)) <= today.year + 1 for found_year in YEAR.finditer(rest)):
                 continue
             if any(word in rest.casefold() for word in refusals):
                 continue
-            day, title = _date_in(rest.strip(), today)
+            day, title = _date_in(rest.strip(), today, max_age)
             title = re.sub(r"\s+", " ", title).strip(" .,;-")[:255]
             key = (event_type, spaceless(title))
             if len(spaceless(title).replace(spaceless(company_name), "").replace(core, "")) < 6 or key in seen:
@@ -143,11 +150,11 @@ class NewsEventsHandler(StepHandler):
     extra_questions: tuple[ProfileQuestion, ...] = (BUYING_QUESTION,)  # keyword searches for buying signals (not for the trade fair step)
 
     @staticmethod
-    def prompt(facts: PublicCompanyFacts) -> str:
-        return build_news_prompt(facts)
+    def prompt(facts: PublicCompanyFacts, window: str | None = None) -> str:
+        return build_news_prompt(facts, window or "12 months")
 
     @staticmethod
-    def retry_prompt(facts: PublicCompanyFacts) -> str:
+    def retry_prompt(facts: PublicCompanyFacts, window: str | None = None) -> str:
         return build_news_retry_prompt(facts)
 
     def run(self, context: StepContext) -> StepResult:
@@ -157,9 +164,13 @@ class NewsEventsHandler(StepHandler):
         items: list[NewsItem] = []
         try:
             facts = public_facts(company)
-            answer = context.ask(self.prompt(facts), label=self.label, fields_asked=len(self.event_fields), retry_prompt=self.retry_prompt(facts))
+            days = getattr(context.run, "criteria_recency_days", None)
+            days = days if isinstance(days, int) else None  # set only by a run with criteria
+            window = window_words(days, "") or None
+            max_age = timedelta(days=days) if days else MAX_AGE
+            answer = context.ask(self.prompt(facts, window), label=self.label, fields_asked=len(self.event_fields), retry_prompt=self.retry_prompt(facts, window))
             writer.extracted_by = f"gemini:{context.model or 'unknown'}"
-            items = parse_news(answer, company.display_name, prefixes=self.prefixes, require_year=self.require_year, refusals=self.refusals) if answer.usable else []
+            items = parse_news(answer, company.display_name, prefixes=self.prefixes, require_year=self.require_year, refusals=self.refusals, max_age=max_age) if answer.usable else []
             why = "The search found no dated or described event with a page of its own." if answer.usable else "The search returned no cited page."
         except GroundedBudgetExhausted:
             why = "No grounded search was left in this run."

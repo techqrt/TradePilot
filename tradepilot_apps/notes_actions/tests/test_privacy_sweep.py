@@ -37,6 +37,7 @@ MARKS = {
     "stage": "mark-stage-negotiating-with-priya",
     "body": "mark-body-pitch-the-buyer",
     "score": "mark-score-priya-seems-keen",
+    "criteria": "mark-criteria-for-priya-buyers",
 }
 
 
@@ -122,6 +123,9 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
         self.sign_in_as("manager@example.com")  # the company belongs to the admin: only a manager may ask for research on it
         run = self.post("research-run-create", {"company_id": self.company.pk, "identity_override_reason": MARKS["reason"]}).json()["data"]["runId"]
         self.put("research-run-cancel", {"run_id": run})
+        criteria = self.post("research-criteria-create", {"name": MARKS["criteria"], "questions": ["CHANNELS"], "sources": ["WEBSITE_FETCH"]}).json()["data"]["criteriaId"]
+        self.put("research-criteria-update", {"criteria_id": criteria, "name": MARKS["criteria"] + "-renamed"})
+        self.delete("research-criteria-delete", criteria_id=criteria)
         self.sign_in_as("admin@example.com")  # only an ADMIN activates a scoring config; then the company is scored on request
         config = ScoringConfig.objects.create(version=1, weights=even_weights(), formula_description=MARKS["body"])
         self.put("scoring-config-activate", {"config_id": config.pk})

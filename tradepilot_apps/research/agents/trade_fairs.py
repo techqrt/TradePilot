@@ -16,18 +16,18 @@ REFUSALS = ("boycott", "withdr", "no longer", "does not", "doesn't", "has not", 
             "absent", "declin", "pulled out", "stopped", "ceased", "refus", "shifted away", "instead of")
 
 
-def build_trade_fair_prompt(facts: PublicCompanyFacts) -> str:
+def build_trade_fair_prompt(facts: PublicCompanyFacts, window: str = "three years") -> str:
     """A plain question first, the format after (see `build_news_prompt` for why)."""
     return (
-        f"Which trade fairs or trade shows has {facts.as_subject()} exhibited at or attended in the last three years? "
+        f"Which trade fairs or trade shows has {facts.as_subject()} exhibited at or attended in the last {window}? "
         "Answer as a bulleted list, one bullet per fair. Start each bullet with `Trade fair:`, then the company's name, the fair, "
         "the city and the year. Add an exact date at the end as YYYY-MM-DD only if you know the exact day."
     )
 
 
-def build_trade_fair_retry_prompt(facts: PublicCompanyFacts) -> str:
+def build_trade_fair_retry_prompt(facts: PublicCompanyFacts, window: str = "three years") -> str:
     return (
-        f"Has {facts.as_subject()} exhibited at any trade fairs or trade shows in the last three years? Answer as a bulleted list; start "
+        f"Has {facts.as_subject()} exhibited at any trade fairs or trade shows in the last {window}? Answer as a bulleted list; start "
         "each bullet with `Trade fair:`, then the company's name, the fair, the city and the year."
     )
 
@@ -44,12 +44,12 @@ class TradeFairHandler(NewsEventsHandler):
     refusals = REFUSALS
 
     @staticmethod
-    def prompt(facts: PublicCompanyFacts) -> str:
-        return build_trade_fair_prompt(facts)
+    def prompt(facts: PublicCompanyFacts, window: str | None = None) -> str:
+        return build_trade_fair_prompt(facts, window or "three years")
 
     @staticmethod
-    def retry_prompt(facts: PublicCompanyFacts) -> str:
-        return build_trade_fair_retry_prompt(facts)
+    def retry_prompt(facts: PublicCompanyFacts, window: str | None = None) -> str:
+        return build_trade_fair_retry_prompt(facts, window or "three years")
 
 
 def register_trade_fairs() -> None:

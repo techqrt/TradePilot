@@ -19,6 +19,16 @@ class GapUtils(ColumnMapper):
     }
 
 
+class CriteriaUtils(ColumnMapper):
+    """`is_active` is not mapped: only active sets are ever shown."""
+
+    mapped_columns_name = {
+        "criteria_id": "criteriaId", "name": "name", "questions": "questions", "depth": "depth",
+        "evidence_threshold": "evidenceThreshold", "recency": "recency", "sources": "sources", "created_by_id": "createdById",
+        "created_by__name": "createdByName", "created_at": "createdAt", "updated_at": "updatedAt",
+    }
+
+
 class RunUtils(ColumnMapper):
     mapped_columns_name = {
         "run_id": "runId",
@@ -34,6 +44,13 @@ class RunUtils(ColumnMapper):
         "queries_used": "queriesUsed",
         "max_grounded_queries": "maxGroundedQueries",
         "grounded_queries_used": "groundedQueriesUsed",
+        "criteria_id": "criteriaId",
+        "criteria__name": "criteriaName",
+        "criteria_questions": "criteriaQuestions",
+        "criteria_depth": "criteriaDepth",
+        "criteria_evidence_threshold": "criteriaEvidenceThreshold",
+        "criteria_recency_days": "criteriaRecencyDays",
+        "criteria_sources": "criteriaSources",
         "requested_by_id": "requestedById",
         "requested_by__name": "requestedByName",
         "started_at": "startedAt",

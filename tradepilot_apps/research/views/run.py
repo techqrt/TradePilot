@@ -3,6 +3,7 @@ import logging
 from rest_framework import status
 from rest_framework.response import Response
 
+from tradepilot.constants import Constants
 from tradepilot_apps.activity_log.signals import record_update
 from tradepilot_apps.common.common import Common
 from tradepilot_apps.common.exceptions import BusinessRuleError, ConflictError, NotFoundError
@@ -13,7 +14,7 @@ from tradepilot_apps.companies.models import Company
 from tradepilot_apps.research.dataclasses.request.create.run import CreateRun
 from tradepilot_apps.research.dataclasses.request.get.run import GetAllRuns, GetRun
 from tradepilot_apps.research.dataclasses.request.update.run import CancelRun
-from tradepilot_apps.research.models import ACTIVE_STATUSES, ResearchRun, ResearchStep
+from tradepilot_apps.research.models import ACTIVE_STATUSES, ResearchCriteria, ResearchRun, ResearchStep
 from tradepilot_apps.research.providers.pricing import dollars
 from tradepilot_apps.research.serializers.response.get.run import RunResponseSerializer
 from tradepilot_apps.research.serializers.response.get_all.run import RunListResponseSerializer
@@ -48,7 +49,12 @@ class RunView:
         reason = not_ready_reason(automatic=False)
         if reason:
             raise BusinessRuleError(f"Research cannot start now: {reason}")
-        run = ResearchRuns.start(params.company_id, params.user_id, identity_override_reason=params.identity_override_reason)
+        criteria = None
+        if params.criteria_id is not None:
+            criteria = ResearchCriteria.objects.filter(pk=params.criteria_id, is_active=True).first()
+            if criteria is None:
+                raise NotFoundError(Constants.criteria_not_found)
+        run = ResearchRuns.start(params.company_id, params.user_id, identity_override_reason=params.identity_override_reason, criteria=criteria)
         if run is None:
             raise BusinessRuleError("No research run was started: a daily research limit has been reached")
         logger.info("Research run requested: run_id=%s company_id=%s by user_id=%s", run.run_id, params.company_id, params.user_id)

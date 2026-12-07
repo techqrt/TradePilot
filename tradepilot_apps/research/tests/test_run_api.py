@@ -12,7 +12,8 @@ from tradepilot_apps.research.tests.helpers import ResearchSwitchedOn
 
 RUN_KEYS = {"runId", "companyId", "companyName", "status", "stopReason", "lane", "identityConfidenceAtStart", "identityConfidenceAtEnd",
             "identityOverrideReason", "maxSourceQueries", "queriesUsed", "maxGroundedQueries", "groundedQueriesUsed", "requestedById", "requestedByName",
-            "startedAt", "finishedAt", "createdAt", "updatedAt"}
+            "startedAt", "finishedAt", "createdAt", "updatedAt", "criteriaId", "criteriaName", "criteriaQuestions", "criteriaDepth",
+            "criteriaEvidenceThreshold", "criteriaRecencyDays", "criteriaSources"}
 STEP_KEYS = {"stepId", "agentType", "position", "status", "attempts", "queriesUsed", "addedEvidence", "failureCode", "startedAt", "finishedAt"}
 
 

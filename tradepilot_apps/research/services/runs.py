@@ -6,15 +6,18 @@ from django.db.models import F
 from django.utils import timezone
 
 from tradepilot.config import configurations
+from tradepilot_apps.common.models import ProviderCode
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.research.models import (
     ACTIVE_STATUSES,
+    RECENCY_DAYS,
     ResearchRun,
     ResearchStep,
     RunLane,
     RunStatus,
     StepStatus,
 )
+from tradepilot_apps.research.services.criteria_options import search_budget
 from tradepilot_apps.research.services.handlers import planned_agents
 from tradepilot_apps.research.services.queue import enqueue_step
 
@@ -26,7 +29,10 @@ class ResearchRuns:
     in the state I read'), so two workers or a worker and the sweeper can never both win."""
 
     @staticmethod
-    def start(company_id: int, requested_by_id: int, lane: str = RunLane.INTERACTIVE, identity_override_reason: str | None = None) -> ResearchRun | None:
+    def start(
+        company_id: int, requested_by_id: int, lane: str = RunLane.INTERACTIVE, identity_override_reason: str | None = None,
+        criteria=None,
+    ) -> ResearchRun | None:
         """One run for a company, or None when it must not run: the company is gone, a daily cap is reached, or there is
         nothing to do. Asking again while a run is active returns that run. Never raises for those cases."""
         if not Company.objects.filter(pk=company_id, is_active=True).exists():
@@ -36,17 +42,17 @@ class ResearchRuns:
             return existing
         if ResearchRuns._over_daily_cap(requested_by_id):
             return None
-        agents = planned_agents()
+        agents = planned_agents(criteria.questions, criteria.sources) if criteria else planned_agents()
         if not agents:
             logger.info("No research run started for company_id=%s: no research steps exist yet", company_id)
             return None
         try:
             with transaction.atomic():
+                budgets = {"max_source_queries": configurations.max_source_queries_per_run, "max_grounded_queries": ResearchRuns._grounded_cap()}
                 run = ResearchRun.objects.create(
                     company_id=company_id, objective="First research pass on a new company", lane=lane,
-                    max_source_queries=configurations.max_source_queries_per_run,
-                    max_grounded_queries=ResearchRuns._grounded_cap(), requested_by_id=requested_by_id,
-                    identity_override_reason=(identity_override_reason or "").strip() or None,
+                    requested_by_id=requested_by_id, identity_override_reason=(identity_override_reason or "").strip() or None,
+                    **{**budgets, **(ResearchRuns._criteria_columns(criteria) if criteria else {})},
                 )
                 ResearchStep.objects.bulk_create(
                     [ResearchStep(run=run, agent_type=agent, position=index) for index, agent in enumerate(agents, start=1)]
@@ -56,6 +62,19 @@ class ResearchRuns:
         logger.info("Research run started: run_id=%s company_id=%s steps=%s lane=%s", run.run_id, company_id, len(agents), lane)
         ResearchRuns.advance(run.run_id)
         return run
+
+    @staticmethod
+    def _criteria_columns(criteria) -> dict:
+        """The run's own copy of the criteria, and the budgets they set: depth scales the server's total call budget (standard half,
+        comprehensive as set, deep dive one and a half times); web search left out means no paid searches at all."""
+        total = search_budget(criteria.depth, configurations.max_source_queries_per_run)
+        grounded = ResearchRuns._grounded_cap()
+        return {
+            "criteria": criteria, "criteria_questions": list(criteria.questions), "criteria_depth": criteria.depth,
+            "criteria_evidence_threshold": criteria.evidence_threshold, "criteria_recency_days": RECENCY_DAYS[criteria.recency],
+            "criteria_sources": list(criteria.sources), "max_source_queries": total,
+            "max_grounded_queries": min(grounded, total) if ProviderCode.LLM_WEB_SEARCH in criteria.sources else 0,
+        }
 
     @staticmethod
     def _grounded_cap() -> int:

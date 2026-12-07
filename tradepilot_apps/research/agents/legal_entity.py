@@ -31,6 +31,7 @@ from tradepilot_apps.evidence.models import EvidenceClaim, Source
 from tradepilot_apps.research.agents.common import ClaimWriter, open_gap
 from tradepilot_apps.research.models import GapReason
 from tradepilot_apps.research.providers import gleif
+from tradepilot_apps.research.services.handlers import source_allowed
 from tradepilot_apps.research.services import gleif_details as details
 from tradepilot_apps.research.services.queue import enqueue_gleif_details
 
@@ -108,6 +109,8 @@ def matches_name(record: gleif.LeiRecord, cores: set[str]) -> bool:
 def lookup_legal_entity(context, company: Company) -> bool:
     """Returns True when evidence was stored. Never raises: GLEIF is an extra source, and a failure here must not repeat the
     paid calls of the identity step."""
+    if not source_allowed(getattr(context, "run", None), ProviderCode.GLEIF):  # the person left the registry out of this run
+        return False
     try:
         client = gleif.build_gleif_client()
         if client is None:

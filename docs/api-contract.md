@@ -129,6 +129,8 @@ Rules a client should reflect:
 
 12. **Show the research sources:** `research/source/get_all/?limit=100` (the list has 11 rows, and the default page is smaller) → each row has `state` (`AVAILABLE`, `DISABLED`, `NEEDS_SETUP`, `NO_ADAPTER`) from the real configuration and settings. Switching a source on is done by an ADMIN in the admin site, not through the API.
 
+13. **Research with saved criteria:** `research/criteria/options/get/` for the choices (twelve questions, depths with the calls a run may make, evidence thresholds, recency windows, the four sources with their state) → `research/criteria/create/` to save a set (shared by everyone; changed or deleted by its creator, a MANAGER or an ADMIN; the name must be new) → `research/run/create/` with `criteria_id` runs the pass with it. Questions choose the steps (identity always runs); depth scales the server's call budget (standard half, comprehensive as set, deep dive one and a half times); recency sets the window for news and trade-fair events; leaving a source out stops that source in the run (no web search means no paid searches). A run keeps its own copy (`criteria*` fields on `research/run/get/`), so editing or deleting a set never changes it. **The evidence threshold is recorded and shown but a run does not apply it yet** (`enforced` is false). A run without `criteria_id` behaves as before.
+
 ## 4. Screens of the reference UI and the endpoints behind them
 
 The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That project is a static prototype with demo data; the frontend connects its own copy of these screens to this API.
@@ -149,8 +151,9 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Opportunity scoring, score detail (`opportunity-scoring`, `opportunity-score-detail`) | `scoring/queue/get_all/`, `scoring/queue/summary/get/`, `scoring/score/create/`, `create_manual/`, `get/`, `get_all/` | A manual score is the current one; the latest system score is shown beside it. Scoring needs a config an ADMIN activated. CSV export is built from the queue; imported companies appear in it as pending |
 | Import data (`import-data`) | `intake/import/create/`, `update_mapping/`, `row/get_all/`, `run/`, `delete/`, `get/`, `get_all/` | Companies, with an optional contact, pipeline values and a note per row. The upload limit is 10 MB (the screen says 25) and 1,000 rows. No trade records |
 | Entity resolution (`entity-resolution`) | `companies/resolution/get_all/`, `companies/legal_entity/get/`, `data/get/`, `confirm/`, `reject/`, `lookup/`, `companies/alias/get_all/`, `companies/relationship/get_all/` | Candidates come from GLEIF only; a company GLEIF does not list cannot be confirmed. Merging duplicates: `companies/company/merge_preview/`, `merge/` (manager or admin) |
-| Sources (`sources`, `source-enrichment`) | `research/source/get_all/` | Read-only, with real status. Choosing sources for a run is not available yet |
-| Not served yet | none | Dashboard, discover, research workspace, trade search, saved searches, research criteria, workflow, settings: later phases (research orchestrator, provider connectors, OCR, dashboard aggregation) |
+| Sources (`sources`, `source-enrichment`) | `research/source/get_all/` | Read-only, with real status. Ticking sources for a run is part of the saved criteria (`research/criteria/`) |
+| Research criteria (`research-criteria`, `research-workspace` choices) | `research/criteria/options/get/`, `create/`, `update/`, `delete/`, `get/`, `get_all/`, `research/run/create/` with `criteria_id` | Shared sets; the evidence threshold is recorded but not applied yet |
+| Not served yet | none | Dashboard, discover, research workspace, trade search, saved searches, workflow, settings: later phases (research orchestrator, provider connectors, OCR, dashboard aggregation) |
 
 ## 5. Not available in this version
 
@@ -177,13 +180,16 @@ An enum named after one endpoint lists only the values that endpoint accepts (fo
 | `CoverageLayerStatus` | `FOUND`, `NOT_FOUND` |
 | `CreateActionStatus` | `DRAFT`, `OPEN`, `DONE` |
 | `Department` | `EXECUTIVE`, `PROCUREMENT`, `SOURCING`, `PRODUCT`, `CATEGORY`, `QUALITY`, `OTHER` |
+| `Depth` | `STANDARD`, `COMPREHENSIVE`, `DEEP_DIVE` |
 | `Dimension` | `COMPANY_FIT`, `PRODUCT_FIT`, `MARKET_FIT`, `SOURCING_FIT`, `PRICE_FIT`, `CHANNEL_FIT`, `SUSTAINABILITY_FIT`, `GROWTH_TRIGGER`, `DECISION_MAKER_ACCESS`, `EXISTING_RELATIONSHIP_STRENGTH`, `DATA_EVIDENCE_CONFIDENCE` |
 | `Direction` | `OUTGOING`, `INCOMING` |
 | `EntityKind` | `COMPANY`, `BRAND`, `BOTH`, `UNRESOLVED` |
+| `EvidenceThreshold` | `ANY_SOURCE`, `PREFER_CORROBORATED`, `TWO_INDEPENDENT` |
 | `NoteType` | `CALL`, `MEETING`, `EMAIL`, `WHATSAPP`, `REQUIREMENT`, `OBJECTION`, `SAMPLE_FEEDBACK`, `GENERAL` |
 | `Outcome` | `NO_RESPONSE`, `INTERESTED`, `REQUESTED_PRICING`, `REQUESTED_SAMPLE`, `REQUIREMENT_RECEIVED`, `MEETING_BOOKED`, `NOT_INTERESTED`, `OTHER`, `NOT_APPLICABLE` |
 | `Priority` | `LOW`, `MEDIUM`, `HIGH` |
 | `Reason` | `SAME_WEBSITE`, `SAME_NAME_AND_COUNTRY` |
+| `Recency` | `DAYS_90`, `MONTHS_12`, `MONTHS_24` |
 | `RecommendedNextAction` | `EMAIL`, `CALL`, `SEND_SAMPLE`, `SEND_CATALOGUE`, `MEETING`, `RESEARCH_GAP`, `FOLLOW_UP` |
 | `ResolutionRowState` | `NEEDS_REVIEW`, `NO_CANDIDATES`, `RESOLVED` |
 | `ResponseSentiment` | `POSITIVE`, `NEUTRAL`, `NEGATIVE` |
@@ -3269,6 +3275,208 @@ Response `data` (The coverage; camelCase; `values=` can trim fields):
 | `openGapsByReason[].reason` | string |  |
 | `openGapsByReason[].count` | integer |  |
 
+#### `POST /api/v1/research/criteria/create/`
+
+**Save a research criteria set**
+
+- Access: Any signed-in user
+- Success: 201. Other answers: 400, 401, 403, 404, 409.
+
+Save which questions to answer, how deep to go, how recent events must be and which sources to use. Any signed-in user; the set is shared. Take the keys from `research/criteria/options/get/`. Keep web search or the website reader on. The evidence threshold is recorded but not applied by a run yet. The name must be new (409 otherwise).
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `depth` | string enum | no | one of `STANDARD`, `COMPREHENSIVE`, `DEEP_DIVE`; * `STANDARD` - Standard * `COMPREHENSIVE` - Comprehensive * `DEEP_DIVE` - Deep Dive |
+| `evidence_threshold` | string enum | no | one of `ANY_SOURCE`, `PREFER_CORROBORATED`, `TWO_INDEPENDENT`; * `ANY_SOURCE` - Any Source * `PREFER_CORROBORATED` - Prefer Corroborated * `TWO_INDEPENDENT` - Two Independent |
+| `recency` | string enum | no | one of `DAYS_90`, `MONTHS_12`, `MONTHS_24`; * `DAYS_90` - Days 90 * `MONTHS_12` - Months 12 * `MONTHS_24` - Months 24 |
+| `name` | string | yes | max length 150 |
+| `questions` | array of string | yes |  |
+| `sources` | array of string | yes |  |
+
+Response `data` (The new criteria set; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `criteriaId` | integer |  |
+| `name` | string |  |
+| `questions` | array of string |  |
+| `depth` | string |  |
+| `evidenceThreshold` | string |  |
+| `recency` | string |  |
+| `sources` | array of string |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `DELETE /api/v1/research/criteria/delete/`
+
+**Delete a research criteria set**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Deactivate a saved set. Any signed-in user can read and use a set; only its creator, a MANAGER or an ADMIN changes or deletes it. Runs that used it keep their copy of the choices.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `criteria_id` | integer | yes | Criteria set id |
+
+Response `data` (Criteria set deactivated; camelCase):
+
+#### `GET /api/v1/research/criteria/get/`
+
+**Get one research criteria set**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+One saved set. Any signed-in user. Use `values` to pick fields.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `criteria_id` | integer | yes | Criteria set id |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (The criteria set; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `criteriaId` | integer |  |
+| `name` | string |  |
+| `questions` | array of string |  |
+| `depth` | string |  |
+| `evidenceThreshold` | string |  |
+| `recency` | string |  |
+| `sources` | array of string |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/research/criteria/get_all/`
+
+**List research criteria sets**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Saved sets, by name. Any signed-in user. `search_key` looks at the name; `depth`, `recency` and `created_by_id` filter. Sort with response field names.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `created_by_id` | integer | no |  |
+| `depth` | string enum | no | one of `COMPREHENSIVE`, `DEEP_DIVE`, `STANDARD` |
+| `filter_key` | string enum | no | one of `created_by_id`, `depth`, `recency`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `recency` | string enum | no | one of `DAYS_90`, `MONTHS_12`, `MONTHS_24` |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of criteria sets; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].criteriaId` | integer |  |
+| `data[].name` | string |  |
+| `data[].questions` | array of string |  |
+| `data[].depth` | string |  |
+| `data[].evidenceThreshold` | string |  |
+| `data[].recency` | string |  |
+| `data[].sources` | array of string |  |
+| `data[].createdById` | integer |  |
+| `data[].createdByName` | string |  |
+| `data[].createdAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/research/criteria/options/get/`
+
+**Choices for a research criteria form**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The twelve questions, the depths with the calls a run may make at each, the evidence thresholds (`enforced` false: recorded, not applied yet), the recency windows and the sources with their current state. Any signed-in user.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (The choices; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `questions` | array of object |  |
+| `questions[].value` | string |  |
+| `questions[].label` | string |  |
+| `depths` | array of object |  |
+| `depths[].value` | string |  |
+| `depths[].label` | string |  |
+| `depths[].searchBudget` | integer | Calls a run may make at this depth, from the server's setting |
+| `evidenceThresholds` | array of object |  |
+| `evidenceThresholds[].value` | string |  |
+| `evidenceThresholds[].label` | string |  |
+| `evidenceThresholds[].enforced` | boolean | false: the choice is recorded but a run does not apply it yet |
+| `recencies` | array of object |  |
+| `recencies[].value` | string |  |
+| `recencies[].label` | string |  |
+| `recencies[].days` | integer |  |
+| `sources` | array of object |  |
+| `sources[].sourceKey` | string |  |
+| `sources[].name` | string |  |
+| `sources[].state` | string |  |
+
+#### `PUT /api/v1/research/criteria/update/`
+
+**Update a research criteria set**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Change a saved set. Any signed-in user can read and use a set; only its creator, a MANAGER or an ADMIN changes or deletes it. Send only what changes. Runs that already happened keep the choices they used.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `depth` | string enum | no | one of `STANDARD`, `COMPREHENSIVE`, `DEEP_DIVE`; * `STANDARD` - Standard * `COMPREHENSIVE` - Comprehensive * `DEEP_DIVE` - Deep Dive |
+| `evidence_threshold` | string enum | no | one of `ANY_SOURCE`, `PREFER_CORROBORATED`, `TWO_INDEPENDENT`; * `ANY_SOURCE` - Any Source * `PREFER_CORROBORATED` - Prefer Corroborated * `TWO_INDEPENDENT` - Two Independent |
+| `recency` | string enum | no | one of `DAYS_90`, `MONTHS_12`, `MONTHS_24`; * `DAYS_90` - Days 90 * `MONTHS_12` - Months 12 * `MONTHS_24` - Months 24 |
+| `criteria_id` | integer | yes | min 1 |
+| `name` | string | no | max length 150 |
+| `questions` | array of string | no |  |
+| `sources` | array of string | no |  |
+
+Response `data` (The updated criteria set; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `criteriaId` | integer |  |
+| `name` | string |  |
+| `questions` | array of string |  |
+| `depth` | string |  |
+| `evidenceThreshold` | string |  |
+| `recency` | string |  |
+| `sources` | array of string |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
 #### `GET /api/v1/research/gap/get_all/`
 
 **List research gaps**
@@ -3351,6 +3559,13 @@ Response `data` (The run after cancelling; camelCase):
 | `queriesUsed` | integer |  |
 | `maxGroundedQueries` | integer |  |
 | `groundedQueriesUsed` | integer |  |
+| `criteriaId` | integer, or null | The saved set the run was asked with, if any |
+| `criteriaName` | string, or null |  |
+| `criteriaQuestions` | array of string, or null | A copy of what the run used; null for a run without criteria |
+| `criteriaDepth` | string, or null |  |
+| `criteriaEvidenceThreshold` | string, or null | Recorded, not applied by a run yet |
+| `criteriaRecencyDays` | integer, or null |  |
+| `criteriaSources` | array of string, or null |  |
 | `requestedById` | integer |  |
 | `requestedByName` | string |  |
 | `startedAt` | string (date-time), or null |  |
@@ -3388,6 +3603,7 @@ Request body (JSON, snake_case):
 | --- | --- | --- | --- |
 | `company_id` | integer | yes | min 1 |
 | `identity_override_reason` | string, or null | no | max length 1000 |
+| `criteria_id` | integer, or null | no | min 1 |
 
 Response `data` (The new run; camelCase):
 
@@ -3406,6 +3622,13 @@ Response `data` (The new run; camelCase):
 | `queriesUsed` | integer |  |
 | `maxGroundedQueries` | integer |  |
 | `groundedQueriesUsed` | integer |  |
+| `criteriaId` | integer, or null | The saved set the run was asked with, if any |
+| `criteriaName` | string, or null |  |
+| `criteriaQuestions` | array of string, or null | A copy of what the run used; null for a run without criteria |
+| `criteriaDepth` | string, or null |  |
+| `criteriaEvidenceThreshold` | string, or null | Recorded, not applied by a run yet |
+| `criteriaRecencyDays` | integer, or null |  |
+| `criteriaSources` | array of string, or null |  |
 | `requestedById` | integer |  |
 | `requestedByName` | string |  |
 | `startedAt` | string (date-time), or null |  |
@@ -3458,6 +3681,13 @@ Response `data` (The run; camelCase; `values=` can trim fields):
 | `queriesUsed` | integer |  |
 | `maxGroundedQueries` | integer |  |
 | `groundedQueriesUsed` | integer |  |
+| `criteriaId` | integer, or null | The saved set the run was asked with, if any |
+| `criteriaName` | string, or null |  |
+| `criteriaQuestions` | array of string, or null | A copy of what the run used; null for a run without criteria |
+| `criteriaDepth` | string, or null |  |
+| `criteriaEvidenceThreshold` | string, or null | Recorded, not applied by a run yet |
+| `criteriaRecencyDays` | integer, or null |  |
+| `criteriaSources` | array of string, or null |  |
 | `requestedById` | integer |  |
 | `requestedByName` | string |  |
 | `startedAt` | string (date-time), or null |  |
@@ -3528,6 +3758,13 @@ Response `data` (A page of runs; camelCase; `values=` can trim fields):
 | `data[].queriesUsed` | integer |  |
 | `data[].maxGroundedQueries` | integer |  |
 | `data[].groundedQueriesUsed` | integer |  |
+| `data[].criteriaId` | integer, or null | The saved set the run was asked with, if any |
+| `data[].criteriaName` | string, or null |  |
+| `data[].criteriaQuestions` | array of string, or null | A copy of what the run used; null for a run without criteria |
+| `data[].criteriaDepth` | string, or null |  |
+| `data[].criteriaEvidenceThreshold` | string, or null | Recorded, not applied by a run yet |
+| `data[].criteriaRecencyDays` | integer, or null |  |
+| `data[].criteriaSources` | array of string, or null |  |
 | `data[].requestedById` | integer |  |
 | `data[].requestedByName` | string |  |
 | `data[].startedAt` | string (date-time), or null |  |

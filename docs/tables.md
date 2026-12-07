@@ -373,3 +373,9 @@ That someone was erased. `erased_person_id` PK; `name_hash` (SHA-256 of the norm
 ## tanshu_profile (tanshu, added 2026-12-04)
 
 What Tanshu says about itself, one record. `profile_id` PK, always 1 (check); `company_name` null; `website` null; `overview`, `sales_strengths`, `sourcing_strengths` text; `target_customer_types`, `target_markets` JSON lists; `updated_by` FK user PROTECT; `created_at`, `updated_at`. Internal master data, never sent to a model.
+
+## research_criteria (research, added 2026-12-07)
+
+A saved set of research choices, shared by everyone. `criteria_id` PK; `name` (150, unique among active rows ignoring letter case: partial unique `research_criteria_name_unique_active` on `Lower(name)` where `is_active`); `questions` JSON list of the twelve question keys; `depth` (`STANDARD`, `COMPREHENSIVE`, `DEEP_DIVE`); `evidence_threshold` (`ANY_SOURCE`, `PREFER_CORROBORATED`, `TWO_INDEPENDENT`; recorded, not applied by a run yet); `recency` (`DAYS_90`, `MONTHS_12`, `MONTHS_24`); `sources` JSON list of `LLM_WEB_SEARCH`, `WEBSITE_FETCH`, `GLEIF`, `APOLLO`; `created_by` FK user PROTECT; `is_active`; `created_at`, `updated_at`. Service rules: known, unique questions and sources, at least one of web search or website reader; changed by the creator, a MANAGER or an ADMIN.
+
+`research_run` gained `criteria` FK null PROTECT and a copy of what the run used: `criteria_questions` JSON null, `criteria_depth` null, `criteria_evidence_threshold` null, `criteria_recency_days` int null, `criteria_sources` JSON null (migration `research/0007`). All null for a run without criteria, which behaves as before.

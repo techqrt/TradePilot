@@ -49,6 +49,15 @@ class ResearchRun(TimestampedModel):
     grounded_queries_used = models.PositiveIntegerField(default=0, verbose_name="Grounded searches used")
     # A person's reason for letting the run go on although the identity is below the threshold (kept on record).
     identity_override_reason = models.TextField(null=True, blank=True, verbose_name="Identity override reason")
+    # A copy of the criteria the run used (all null for a run without criteria): editing the saved set later changes nothing here.
+    criteria = models.ForeignKey(
+        "research.ResearchCriteria", on_delete=models.PROTECT, null=True, blank=True, related_name="runs", verbose_name="Criteria"
+    )
+    criteria_questions = models.JSONField(null=True, blank=True, verbose_name="Questions")
+    criteria_depth = models.CharField(max_length=20, null=True, blank=True, verbose_name="Depth")
+    criteria_evidence_threshold = models.CharField(max_length=25, null=True, blank=True, verbose_name="Evidence threshold")
+    criteria_recency_days = models.PositiveIntegerField(null=True, blank=True, verbose_name="Recency (days)")
+    criteria_sources = models.JSONField(null=True, blank=True, verbose_name="Sources")
     lane = models.CharField(max_length=12, choices=RunLane.choices, default=RunLane.INTERACTIVE, verbose_name="Lane")
     requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="research_runs", verbose_name="Requested by"

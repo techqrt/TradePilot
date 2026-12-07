@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from tradepilot_apps.common.models import AgentType, QueryOutcome
+from tradepilot_apps.common.models import AgentType, ProviderCode, QueryOutcome
 from tradepilot_apps.research.providers.base import GroundedAnswer, TextAnswer
 
 
@@ -97,8 +97,10 @@ class StepContext:
         """A page of a website, read through the safe reader. A page already read in this run comes from the cache (no visit).
         `allow_pdf` also accepts a PDF document (read as text)."""
         from tradepilot_apps.research.providers import page_cache
-        from tradepilot_apps.research.providers.website import WebsiteReader
+        from tradepilot_apps.research.providers.website import FetchRefused, PageResult, WebsiteReader
 
+        if not source_allowed(self.run, ProviderCode.WEBSITE_FETCH):  # the person left the website reader out of this run
+            return PageResult(refusal=FetchRefused("SOURCE_OFF", QueryOutcome.RESTRICTED))
         self.pages += 1
         cached = page_cache.get(self.run.run_id, url, allow_pdf)
         if cached is not None:
@@ -113,7 +115,7 @@ class StepContext:
         from tradepilot.config import configurations
         from tradepilot_apps.research.providers.website import WebsiteReader
 
-        if not configurations.resolve_grounding_links:
+        if not configurations.resolve_grounding_links or not source_allowed(self.run, ProviderCode.WEBSITE_FETCH):
             return None
         self._reader = self._reader or WebsiteReader()
         return self._reader.resolve(url, run=self.run, step=self.step, label=label)
@@ -160,5 +162,22 @@ def register(handler: StepHandler) -> None:
     HANDLERS[handler.agent_type] = handler
 
 
-def planned_agents() -> list[str]:
-    return [agent for agent in AGENT_ORDER if agent in HANDLERS]
+def planned_agents(questions: list[str] | None = None, sources: list[str] | None = None) -> list[str]:
+    """The steps a run plans. With no criteria: every registered step. With criteria: identity (always), the steps the chosen
+    questions need, and the provider-data step when that source is ticked."""
+    if questions is None and sources is None:
+        return [agent for agent in AGENT_ORDER if agent in HANDLERS]
+    from tradepilot_apps.research.models import QUESTIONS
+
+    wanted = {AgentType.IDENTITY}
+    for key in questions or []:
+        wanted.update(QUESTIONS[key][1])
+    if ProviderCode.APOLLO in (sources or []):
+        wanted.add(AgentType.EVIDENCE)
+    return [agent for agent in AGENT_ORDER if agent in wanted and agent in HANDLERS]
+
+
+def source_allowed(run, source: str) -> bool:
+    """False only when the run carries criteria that leave this source out. A run without criteria (or no run) allows all."""
+    sources = getattr(run, "criteria_sources", None)
+    return not isinstance(sources, (list, tuple)) or source in sources
