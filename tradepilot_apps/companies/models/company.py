@@ -165,6 +165,14 @@ class Company(TimestampedModel, SoftDeleteModel):
         return company
 
     @staticmethod
+    def mark_merged(duplicate_id: int, survivor_id: int) -> None:
+        """Hides the duplicate behind the survivor. Called only by a confirmed merge; there is no way back (restore refuses)."""
+        duplicate = Company._get_active(duplicate_id)
+        duplicate.merged_into_id = survivor_id
+        duplicate.is_active = False
+        duplicate.save()
+
+    @staticmethod
     def clear_identity(company_id: int) -> "Company":
         """Back to unknown: the confirmation the confidence rested on was withdrawn."""
         company = Company._get_active(company_id)

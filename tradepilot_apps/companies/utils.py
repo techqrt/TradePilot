@@ -93,3 +93,12 @@ class RelationshipUtils(ColumnMapper):
         "geography": "geography", "verification_status": "verificationStatus", "confidence": "confidence",
         "evidence_claim_count": "evidenceClaimCount", "created_at": "createdAt",
     }
+
+
+class MergeUtils(ColumnMapper):
+    mapped_columns_name = {
+        "survivor_id": "survivorId", "survivor_name": "survivorName", "duplicate_id": "duplicateId", "duplicate_name": "duplicateName",
+        "contacts_moving": "contactsMoving", "contacts_staying_behind": "contactsStayingBehind",
+        "do_not_contact_carried": "doNotContactCarried", "notes_moving": "notesMoving", "notes_staying_behind": "notesStayingBehind",
+        "follow_ups_moving": "followUpsMoving", "name_becomes_alias": "nameBecomesAlias", "blockers": "blockers",
+    }

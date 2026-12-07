@@ -137,6 +137,9 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
         self.sign_in_as("manager@example.com")
         self.delete("companies-company-delete", company_id=extra)
         self.put("companies-company-restore", {"company_id": extra})
+        twin = self.post("companies-company-create", {"display_name": MARKS["name"] + " Twin"}).json()["data"]["companyId"]
+        self.get("companies-company-merge-preview", survivor_id=self.company.pk, duplicate_id=twin)
+        self.put("companies-company-merge", {"survivor_id": self.company.pk, "duplicate_id": twin})
         capability = self.post("tanshu-capability-create", {"category": "Textiles", "product_name": "Cushion cover"}).json()["data"]["capabilityId"]
         self.put("tanshu-capability-update", {"capability_id": capability, "lead_time_days": 30})
         self.delete("tanshu-capability-delete", capability_id=capability)

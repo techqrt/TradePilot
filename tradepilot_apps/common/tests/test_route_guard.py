@@ -18,7 +18,8 @@ PREFIX = "api/v1/"
 PUBLIC = {"auth/login/", "auth/refresh/", "auth/register/"}
 ADMIN_ONLY = {"auth/user/create/", "auth/user/reset_password/", "scoring/config/activate/"}
 MANAGER_OR_ADMIN = {"tanshu/capability/create/", "tanshu/capability/update/", "tanshu/capability/delete/", "tanshu/profile/update/",
-                    "companies/company/delete/", "companies/company/restore/", "evidence/conflict/resolve/"}
+                    "companies/company/delete/", "companies/company/restore/", "evidence/conflict/resolve/",
+                    "companies/company/merge/", "companies/company/merge_preview/"}
 
 
 ROUTES = api_routes()

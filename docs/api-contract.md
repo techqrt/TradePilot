@@ -10,7 +10,7 @@ Status of the backend: the endpoints under `/api/v1/` listed in section 6. The f
 
 **Base URL.** `http://127.0.0.1:8000/api/v1/` in development. Every path in this document is relative to the site root and starts with `/api/v1/`.
 
-**Verbs.** One verb per route, PMS style: `GET` reads (`get`, `get_all`, `count`), `POST` creates, `PUT` changes (`update`, `update_status`, `accept`, `dismiss`, `resolve`, `clear`, `update_mapping`, `run`, `confirm`, `reject`, `lookup`), `DELETE` removes. Any other verb on a route is `405`. Resources are not nested; you pass ids as query parameters (reads and deletes) or in the JSON body (creates and updates). The one exception is the file upload, which is sent as multipart form data.
+**Verbs.** One verb per route, PMS style: `GET` reads (`get`, `get_all`, `count`), `POST` creates, `PUT` changes (`update`, `update_status`, `accept`, `dismiss`, `resolve`, `clear`, `update_mapping`, `run`, `confirm`, `reject`, `lookup`, `merge`), `DELETE` removes. Any other verb on a route is `405`. Resources are not nested; you pass ids as query parameters (reads and deletes) or in the JSON body (creates and updates). The one exception is the file upload, which is sent as multipart form data.
 
 **Naming.** Requests use `snake_case` (query parameters and JSON bodies). Responses use `camelCase`. Dates and times in responses are ISO 8601 strings in UTC.
 
@@ -32,6 +32,7 @@ Status of the backend: the endpoints under `/api/v1/` listed in section 6. The f
 | Create a company, contact, note, action | any signed-in user |
 | Update a company | its creator, its sales owner, a MANAGER or an ADMIN |
 | Delete a company | MANAGER or ADMIN |
+| Preview or do a merge of two companies | MANAGER or ADMIN |
 | Update a contact | its creator, the sales owner of its company, MANAGER, ADMIN; delete: its creator, MANAGER, ADMIN |
 | Update or delete a note | its author only (not even an ADMIN) |
 | Update, move or delete an action | its creator, its assignee, MANAGER, ADMIN |
@@ -57,7 +58,7 @@ Status of the backend: the endpoints under `/api/v1/` listed in section 6. The f
 | 403 | Signed in but not allowed |
 | 404 | The record does not exist, was deleted, or belongs to a deactivated company |
 | 405 | Wrong verb for the route |
-| 409 | A business rule or conflict: duplicate email, a status move that is not allowed, a second accept of a suggestion, a delete that is blocked, a research run asked for while one is active, or while research cannot start (the message says why) |
+| 409 | A business rule or conflict: duplicate email, a merge of a company into itself, into or from one already merged, or while a research run is in progress, a status move that is not allowed, a second accept of a suggestion, a delete that is blocked, a research run asked for while one is active, or while research cannot start (the message says why) |
 | 429 | Too many attempts (login, register, change password). The `Retry-After` header says how many seconds to wait |
 | 500 | Unexpected failure (logged on the server) |
 | 503 | An outside registry could not be asked right now (`legal_entity/lookup/`); try again later |
@@ -124,6 +125,8 @@ Rules a client should reflect:
 9. **Import a file of companies:** `intake/import/create/` (multipart, field `file`, `.csv` UTF-8 or `.xlsx`; the first row names the columns) → `import/update_mapping/` (start from `suggestedMapping`) → `import/row/get_all/?batch_id=` to show errors and likely duplicates → `import/run/` (`include_duplicate_rows` lists the duplicate rows to import anyway) → `row/get_all/` again for what happened to each row; `import/delete/` cancels an upload that was not run. Imported companies are not researched automatically.
 10. **Say which legal entity a company is:** `companies/resolution/get_all/?state=NEEDS_REVIEW` → `companies/legal_entity/get/?company_id=` for the candidates and why each may match (`matchReasons`; null means nothing to compare, and there is no percentage) → `legal_entity/confirm/` or `legal_entity/reject/`. With no candidates, `legal_entity/lookup/` asks GLEIF (free, a few seconds). Confirming raises identity confidence to the threshold, so later suggestions are no longer held back; suggestions already stored as research gaps stay as they are.
 
+11. **Merge duplicate companies (manager or admin):** pick the company that stays → `companies/company/merge_preview/?survivor_id=&duplicate_id=` for what moves and what is left behind (show it, with `blockers`, before asking) → `companies/company/merge/`. There is no undo: the old company is hidden and cannot be restored.
+
 ## 4. Screens of the reference UI and the endpoints behind them
 
 The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That project is a static prototype with demo data; the frontend connects its own copy of these screens to this API.
@@ -143,13 +146,13 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | 144-field schema (`schema`) | `dictionary/field/get_all/`, `get/`, `profile/get/` | Fields are data. The dictionary is a draft until the business approves it; the 144 versus 180 to 200 question is open |
 | Opportunity scoring, score detail (`opportunity-scoring`, `opportunity-score-detail`) | `scoring/queue/get_all/`, `scoring/queue/summary/get/`, `scoring/score/create/`, `create_manual/`, `get/`, `get_all/` | A manual score is the current one; the latest system score is shown beside it. Scoring needs a config an ADMIN activated. CSV export is built from the queue; imported companies appear in it as pending |
 | Import data (`import-data`) | `intake/import/create/`, `update_mapping/`, `row/get_all/`, `run/`, `delete/`, `get/`, `get_all/` | Companies, with an optional contact, pipeline values and a note per row. The upload limit is 10 MB (the screen says 25) and 1,000 rows. No trade records |
-| Entity resolution (`entity-resolution`) | `companies/resolution/get_all/`, `companies/legal_entity/get/`, `data/get/`, `confirm/`, `reject/`, `lookup/`, `companies/alias/get_all/`, `companies/relationship/get_all/` | Candidates come from GLEIF only; a company GLEIF does not list cannot be confirmed. Merging duplicate companies is not available yet |
+| Entity resolution (`entity-resolution`) | `companies/resolution/get_all/`, `companies/legal_entity/get/`, `data/get/`, `confirm/`, `reject/`, `lookup/`, `companies/alias/get_all/`, `companies/relationship/get_all/` | Candidates come from GLEIF only; a company GLEIF does not list cannot be confirmed. Merging duplicates: `companies/company/merge_preview/`, `merge/` (manager or admin) |
 | Not served yet | none | Dashboard, discover, research workspace, sources and source enrichment, trade search, saved searches, research criteria, workflow, settings: later phases (research orchestrator, provider connectors, OCR, dashboard aggregation) |
 
 ## 5. Not available in this version
 
 - No endpoint creates or edits evidence claims, research gaps, conflicts' claims, scoring configurations, provider settings or dictionary versions, and no endpoint edits or deletes a score (a newer one is added). The research pipeline that fills them is a later phase; today they are filled by the system's services and the admin site (ADMIN).
-- No list of contacts across companies, no company merge, no file attachments (the import reads a file and keeps its rows, not the file), no old `.xls`, no import of trade records or updates to existing companies, no search across companies' evidence.
+- No list of contacts across companies, no way to undo a merge, no file attachments (the import reads a file and keeps its rows, not the file), no old `.xls`, no import of trade records or updates to existing companies, no search across companies' evidence.
 - No real suggestion source exists: suggestions appear when a generator is plugged into `SuggestionIntake`.
 - Aliases and relationships can only be read. No endpoint adds a legal entity by hand or confirms a company the registry does not list.
 - Open business decisions that change what the API returns: dictionary approval and field ownership, confidence thresholds per field, scoring weights and tier thresholds, provider access and quotas. They are tracked in `docs/data-dictionary.md` section sign-offs.
@@ -648,6 +651,70 @@ Response `data` (A page of companies; camelCase; `values=` can trim fields):
 | `data[].createdByName` | string |  |
 | `data[].createdAt` | string (date-time) |  |
 | `data[].updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/companies/company/merge/`
+
+**Merge a duplicate company into another**
+
+- Access: MANAGER or ADMIN
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The duplicate is hidden and marked as merged into the survivor. It cannot be restored: there is no undo. Contacts, follow-ups and notes move to the survivor. A contact whose email the survivor already has stays behind (its follow-ups and notes go to the survivor's contact, and a do-not-contact flag is carried over). Notes tied to evidence stay behind, with their whole reply thread. The other name is saved as an alias. Everything resting on evidence stays with the hidden record. The survivor's own values are not changed. 409 when both ids are the same, either company was already merged, or a research run is in progress for either (cancel it first). MANAGER or ADMIN only.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `survivor_id` | integer | yes | min 1 |
+| `duplicate_id` | integer | yes | min 1 |
+
+Response `data` (What was moved; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `survivorId` | integer |  |
+| `survivorName` | string |  |
+| `duplicateId` | integer |  |
+| `duplicateName` | string |  |
+| `contactsMoving` | integer |  |
+| `contactsStayingBehind` | integer |  |
+| `doNotContactCarried` | integer |  |
+| `notesMoving` | integer |  |
+| `notesStayingBehind` | integer |  |
+| `followUpsMoving` | integer |  |
+| `nameBecomesAlias` | boolean |  |
+| `blockers` | array of string |  |
+
+#### `GET /api/v1/companies/company/merge_preview/`
+
+**Preview merging two companies**
+
+- Access: MANAGER or ADMIN
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Shows what a merge would move or leave behind, and anything blocking it, without changing anything. Contacts, follow-ups and notes move to the survivor. A contact whose email the survivor already has stays behind (its follow-ups and notes go to the survivor's contact, and a do-not-contact flag is carried over). Notes tied to evidence stay behind, with their whole reply thread. The other name is saved as an alias. Everything resting on evidence stays with the hidden record. The survivor's own values are not changed. MANAGER or ADMIN only.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `duplicate_id` | integer | yes | The company that is hidden |
+| `survivor_id` | integer | yes | The company that stays |
+
+Response `data` (What a merge would do; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `survivorId` | integer |  |
+| `survivorName` | string |  |
+| `duplicateId` | integer |  |
+| `duplicateName` | string |  |
+| `contactsMoving` | integer |  |
+| `contactsStayingBehind` | integer |  |
+| `doNotContactCarried` | integer |  |
+| `notesMoving` | integer |  |
+| `notesStayingBehind` | integer |  |
+| `followUpsMoving` | integer |  |
+| `nameBecomesAlias` | boolean |  |
+| `blockers` | array of string |  |
 
 #### `PUT /api/v1/companies/company/restore/`
 

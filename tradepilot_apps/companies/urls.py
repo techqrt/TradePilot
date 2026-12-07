@@ -1,6 +1,7 @@
 from django.urls import URLPattern, URLResolver, path
 
 from tradepilot_apps.companies.controllers.company import CompanyViewController
+from tradepilot_apps.companies.controllers.company_merge import CompanyMergeViewController
 from tradepilot_apps.companies.controllers.contact import ContactViewController
 from tradepilot_apps.companies.controllers.legal_entity import LegalEntityViewController
 from tradepilot_apps.companies.controllers.pipeline import PipelineViewController
@@ -12,6 +13,8 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("company/update/", CompanyViewController.update, name="companies-company-update"),
     path("company/delete/", CompanyViewController.delete, name="companies-company-delete"),
     path("company/restore/", CompanyViewController.restore, name="companies-company-restore"),
+    path("company/merge_preview/", CompanyMergeViewController.preview, name="companies-company-merge-preview"),
+    path("company/merge/", CompanyMergeViewController.merge, name="companies-company-merge"),
     path("company/get/", CompanyViewController.get, name="companies-company-get"),
     path("company/get_all/", CompanyViewController.get_all, name="companies-company-get-all"),
     path("legal_entity/get/", LegalEntityViewController.get, name="companies-legal-entity-get"),
