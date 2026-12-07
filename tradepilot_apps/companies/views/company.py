@@ -1,6 +1,7 @@
 import logging
 
 from django.db import transaction
+from django.db.models import Count
 from rest_framework import status
 from rest_framework.response import Response
 
@@ -20,8 +21,9 @@ from tradepilot_apps.companies.models import Company, Contact
 from tradepilot_apps.companies.serializers.response.get.company import CompanyResponseSerializer
 from tradepilot_apps.companies.serializers.response.get.company_deleted import CompanyDeletedResponseSerializer
 from tradepilot_apps.companies.serializers.response.get_all.company import CompanyListResponseSerializer
-from tradepilot_apps.companies.utils import CompanyUtils
+from tradepilot_apps.companies.utils import CompanyListUtils, CompanyUtils
 from tradepilot_apps.notes_actions.models import Action
+from tradepilot_apps.scoring.models import OpportunityScore
 from tradepilot_apps.research.services.trigger import ResearchTrigger
 
 logger = logging.getLogger(__name__)
@@ -101,9 +103,9 @@ class CompanyView:
 
     @Common(response_handler=CompanyListResponseSerializer).exception_handler
     def get_all_extract(self, params: GetAllCompanies) -> Response:
-        mapper = CompanyUtils(columns_required=params.values_list)
+        mapper = CompanyListUtils(columns_required=params.values_list)
         rows = Company.get_all(
-            values=mapper.db_columns,
+            values=mapper.query_columns,
             ordering=mapper.ordering_for(params.sort_by, params.is_descending),
             filter_key=mapper.filter_column_for(params.filter_key),
             filter_value=params.filter_value,
@@ -112,10 +114,27 @@ class CompanyView:
             to_date=params.to_date,
             named_filters=params.named_filters,
         )
+        self._add_computed(rows, mapper)
         return Response(
             status=status.HTTP_200_OK,
             data=Utils.success_response_data(message=self.data_get_all, data=page_of(rows, mapper, params)),
         )
+
+    @staticmethod
+    def _add_computed(rows: list[dict], mapper: CompanyListUtils) -> None:
+        """Adds `contact_count` (active contacts) and `current_score` (the same current score the pipeline shows, null when
+        never scored) to each row, in one query each for all the rows."""
+        wanted = [column for column in mapper.COMPUTED if column in mapper.db_columns]
+        ids = [row["company_id"] for row in rows]
+        counts = dict(Contact.objects.filter(company_id__in=ids, is_active=True).order_by()
+                      .values_list("company_id").annotate(total=Count("contact_id"))) if "contact_count" in wanted else {}
+        scores = OpportunityScore.current_for(ids, ["overall_score"]) if "current_score" in wanted else {}
+        for row in rows:
+            if "contact_count" in wanted:
+                row["contact_count"] = counts.get(row["company_id"], 0)
+            if "current_score" in wanted:
+                score = scores.get(row["company_id"])
+                row["current_score"] = score[0]["overall_score"] if score else None
 
     @staticmethod
     def _row(company_id: int) -> dict:

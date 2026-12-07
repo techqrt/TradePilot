@@ -1,7 +1,7 @@
 import math
 from datetime import datetime
 
-from django.db.models import Case, DateTimeField, F, When
+from django.db.models import Case, Count, DateTimeField, F, Q, When
 
 from tradepilot.constants import Constants
 from tradepilot_apps.common.exceptions import NotFoundError, ValidationErrors
@@ -72,7 +72,8 @@ class Timeline:
 
     @staticmethod
     def _notes(scope: dict, from_date, to_date):
-        notes = Note.objects.filter(is_active=True, company__is_active=True, **scope).annotate(occurred_at=F("created_at"))
+        notes = Note.objects.filter(is_active=True, company__is_active=True, **scope).annotate(
+            occurred_at=F("created_at"), reply_count=Count("replies", filter=Q(replies__is_active=True), distinct=True))
         return Timeline._within(notes, from_date, to_date)
 
     @staticmethod
@@ -97,17 +98,17 @@ class Timeline:
 
     _COLUMNS = {
         NOTE: ["note_id", "occurred_at", "note_type", "content", "verification_status", "parent_note_id", "company_id", "contact_id",
-               "contact__full_name", "created_by_id", "created_by__name"],
+               "contact__full_name", "created_by_id", "created_by__name", "updated_at", "reply_count"],
         ACTION: ["action_id", "occurred_at", "action_type", "channel", "title", "status", "priority", "outcome", "due_at", "is_overdue",
-                 "company_id", "contact_id", "contact__full_name", "created_by_id", "created_by__name", "assigned_to__name"],
+                 "company_id", "contact_id", "contact__full_name", "created_by_id", "created_by__name", "assigned_to__name", "updated_at"],
         SUGGESTION_DECISION: ["suggestion_id", "occurred_at", "suggestion_type", "title", "state", "decision_reason", "company_id",
-                              "contact_id", "contact__full_name", "decided_by_id", "decided_by__name", "accepted_action__action_id"],
+                              "contact_id", "contact__full_name", "decided_by_id", "decided_by__name", "accepted_action__action_id", "updated_at"],
     }
 
     @staticmethod
     def _blank() -> dict:
-        names = ("noteType", "content", "verificationStatus", "parentNoteId", "actionType", "channel", "status", "priority", "outcome",
-                 "dueAt", "isOverdue", "assignedToName", "suggestionType", "state", "decisionReason", "acceptedActionId")
+        names = ("updatedAt", "noteType", "content", "verificationStatus", "parentNoteId", "actionType", "channel", "status", "priority", "outcome",
+                 "dueAt", "isOverdue", "assignedToName", "suggestionType", "state", "decisionReason", "acceptedActionId", "replyCount")
         return dict.fromkeys(names)
 
     @staticmethod
@@ -115,7 +116,8 @@ class Timeline:
         return {**Timeline._blank(), "kind": NOTE, "id": row["note_id"], "occurredAt": row["occurred_at"], "title": row["note_type"],
                 "companyId": row["company_id"], "contactId": row["contact_id"], "contactName": row["contact__full_name"],
                 "actorId": row["created_by_id"], "actorName": row["created_by__name"], "noteType": row["note_type"], "content": row["content"],
-                "verificationStatus": row["verification_status"], "parentNoteId": row["parent_note_id"]}
+                "verificationStatus": row["verification_status"], "parentNoteId": row["parent_note_id"],
+                "updatedAt": row["updated_at"], "replyCount": row["reply_count"]}
 
     @staticmethod
     def _action(row: dict) -> dict:
@@ -123,13 +125,15 @@ class Timeline:
                 "companyId": row["company_id"], "contactId": row["contact_id"], "contactName": row["contact__full_name"],
                 "actorId": row["created_by_id"], "actorName": row["created_by__name"], "actionType": row["action_type"],
                 "channel": row["channel"], "status": row["status"], "priority": row["priority"], "outcome": row["outcome"],
-                "dueAt": row["due_at"], "isOverdue": row["is_overdue"], "assignedToName": row["assigned_to__name"]}
+                "dueAt": row["due_at"], "isOverdue": row["is_overdue"], "assignedToName": row["assigned_to__name"],
+                "updatedAt": row["updated_at"]}
 
     @staticmethod
     def _decision(row: dict) -> dict:
         return {**Timeline._blank(), "kind": SUGGESTION_DECISION, "id": row["suggestion_id"], "occurredAt": row["occurred_at"],
                 "title": row["title"], "companyId": row["company_id"], "contactId": row["contact_id"], "contactName": row["contact__full_name"],
                 "actorId": row["decided_by_id"], "actorName": row["decided_by__name"], "suggestionType": row["suggestion_type"],
-                "state": row["state"], "decisionReason": row["decision_reason"], "acceptedActionId": row["accepted_action__action_id"]}
+                "state": row["state"], "decisionReason": row["decision_reason"], "acceptedActionId": row["accepted_action__action_id"],
+                "updatedAt": row["updated_at"]}
 
     _SHAPE = {NOTE: _note.__func__, ACTION: _action.__func__, SUGGESTION_DECISION: _decision.__func__}

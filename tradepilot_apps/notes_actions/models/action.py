@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 from datetime import datetime, timedelta
 
 from django.db import models, transaction
-from django.db.models import BooleanField, Count, ExpressionWrapper, Q, Value
+from django.db.models import BooleanField, Count, ExpressionWrapper, F, Q, Value
 from django.db.models.functions import Coalesce, Length
 from django.db.models.lookups import Exact
 from django.utils import timezone
@@ -361,7 +361,13 @@ class Action(TimestampedModel, SoftDeleteModel):
         today, this_week and looks at open and in-progress actions only; `due_from` / `due_to` bound the due time
         of every action (the calendar view)."""
         actions = Action._filtered(filter_key, filter_value, search_key, from_date, to_date, named_filters, due, due_from, due_to)
-        return list(actions.order_by(*validated_ordering(Action, ordering)).values(*values))
+        return list(actions.order_by(*Action._undated_last(validated_ordering(Action, ordering))).values(*values))
+
+    @staticmethod
+    def _undated_last(order: list[str]) -> list:
+        """Sorting by due time puts follow-ups with no due time last, ascending or descending."""
+        return [(F("due_at").desc(nulls_last=True) if item.startswith("-") else F("due_at").asc(nulls_last=True))
+                if item.lstrip("-") == "due_at" else item for item in order]
 
     @staticmethod
     def count(
@@ -404,7 +410,10 @@ class Action(TimestampedModel, SoftDeleteModel):
             actions = actions.filter(created_at__lte=to_date)
         if search_key.strip():
             term = search_key.strip()
-            actions = actions.filter(Q(title__icontains=term) | Q(subject__icontains=term))
+            actions = actions.filter(
+                Q(title__icontains=term) | Q(subject__icontains=term) | Q(message__icontains=term)
+                | Q(contact__full_name__icontains=term) | Q(company__display_name__icontains=term)
+            )
         return actions
 
     @staticmethod

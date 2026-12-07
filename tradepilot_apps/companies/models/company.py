@@ -67,7 +67,7 @@ class Company(TimestampedModel, SoftDeleteModel):
     # Columns a person may change through update(). identity_confidence, identity_resolved_at and
     # merged_into are written by the system or by a confirmed merge, never through this list.
     UPDATABLE = {"display_name", "entity_kind", "primary_domain", "country_code", "owner_id", "external_ref"}
-    FILTERABLE = {"entity_kind", "country_code", "owner_id", "is_active"}
+    FILTERABLE = {"entity_kind", "country_code", "owner_id", "is_active", "created_by_id"}
 
     class Meta:
         db_table = "company"

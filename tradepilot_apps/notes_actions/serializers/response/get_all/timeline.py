@@ -9,6 +9,7 @@ class TimelineItemSerializer(serializers.Serializer):
     kind = serializers.CharField()
     id = serializers.IntegerField()
     occurredAt = serializers.DateTimeField()
+    updatedAt = serializers.DateTimeField()
     title = serializers.CharField()
     companyId = serializers.IntegerField()
     contactId = serializers.IntegerField(allow_null=True)
@@ -20,6 +21,7 @@ class TimelineItemSerializer(serializers.Serializer):
     content = serializers.CharField(allow_null=True)
     verificationStatus = serializers.CharField(allow_null=True)
     parentNoteId = serializers.IntegerField(allow_null=True)
+    replyCount = serializers.IntegerField(allow_null=True)
     # actions
     actionType = serializers.CharField(allow_null=True)
     channel = serializers.CharField(allow_null=True)

@@ -662,6 +662,8 @@ Response `data` (A page of companies; camelCase; `values=` can trim fields):
 | `data[].createdByName` | string |  |
 | `data[].createdAt` | string (date-time) |  |
 | `data[].updatedAt` | string (date-time) |  |
+| `data[].contactCount` | integer |  |
+| `data[].currentScore` | integer, or null |  |
 
 #### `PUT /api/v1/companies/company/merge/`
 
@@ -837,6 +839,8 @@ Response `data` (The created contact; camelCase):
 | `contactId` | integer |  |
 | `companyId` | integer |  |
 | `companyName` | string |  |
+| `companyCountryCode` | string, or null |  |
+| `companyOwnerName` | string, or null |  |
 | `fullName` | string |  |
 | `jobTitle` | string, or null |  |
 | `seniority` | string, or null |  |
@@ -894,6 +898,8 @@ Response `data` (The contact; camelCase; `values=` can trim fields):
 | `contactId` | integer |  |
 | `companyId` | integer |  |
 | `companyName` | string |  |
+| `companyCountryCode` | string, or null |  |
+| `companyOwnerName` | string, or null |  |
 | `fullName` | string |  |
 | `jobTitle` | string, or null |  |
 | `seniority` | string, or null |  |
@@ -951,6 +957,8 @@ Response `data` (A page of contacts; camelCase; `values=` can trim fields):
 | `data[].contactId` | integer |  |
 | `data[].companyId` | integer |  |
 | `data[].companyName` | string |  |
+| `data[].companyCountryCode` | string, or null |  |
+| `data[].companyOwnerName` | string, or null |  |
 | `data[].fullName` | string |  |
 | `data[].jobTitle` | string, or null |  |
 | `data[].seniority` | string, or null |  |
@@ -1006,6 +1014,8 @@ Response `data` (The updated contact; camelCase):
 | `contactId` | integer |  |
 | `companyId` | integer |  |
 | `companyName` | string |  |
+| `companyCountryCode` | string, or null |  |
+| `companyOwnerName` | string, or null |  |
 | `fullName` | string |  |
 | `jobTitle` | string, or null |  |
 | `seniority` | string, or null |  |
@@ -3087,6 +3097,7 @@ Response `data` (A page of the history; camelCase; `values=` can trim fields):
 | `data[].kind` | string |  |
 | `data[].id` | integer |  |
 | `data[].occurredAt` | string (date-time) |  |
+| `data[].updatedAt` | string (date-time) |  |
 | `data[].title` | string |  |
 | `data[].companyId` | integer |  |
 | `data[].contactId` | integer, or null |  |
@@ -3097,6 +3108,7 @@ Response `data` (A page of the history; camelCase; `values=` can trim fields):
 | `data[].content` | string, or null |  |
 | `data[].verificationStatus` | string, or null |  |
 | `data[].parentNoteId` | integer, or null |  |
+| `data[].replyCount` | integer, or null |  |
 | `data[].actionType` | string, or null |  |
 | `data[].channel` | string, or null |  |
 | `data[].status` | string, or null |  |

@@ -24,11 +24,26 @@ class CompanyUtils(ColumnMapper):
     }
 
 
+class CompanyListUtils(CompanyUtils):
+    """The company list also carries two worked-out columns. They are not database columns, so they are left out of the query
+    (`query_columns`) and added to each row afterwards. The model refuses them as a sort or filter column."""
+
+    mapped_columns_name = {**CompanyUtils.mapped_columns_name, "contact_count": "contactCount", "current_score": "currentScore"}
+    COMPUTED = ("contact_count", "current_score")
+
+    @property
+    def query_columns(self) -> list[str]:
+        columns = [column for column in self.db_columns if column not in self.COMPUTED]
+        return columns if "company_id" in columns else [*columns, "company_id"]
+
+
 class ContactUtils(ColumnMapper):
     mapped_columns_name = {
         "contact_id": "contactId",
         "company_id": "companyId",
         "company__display_name": "companyName",
+        "company__country_code": "companyCountryCode",
+        "company__owner__name": "companyOwnerName",
         "full_name": "fullName",
         "job_title": "jobTitle",
         "seniority": "seniority",

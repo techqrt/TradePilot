@@ -111,6 +111,7 @@ class ContactView:
             search_key=params.search_key,
             from_date=params.from_date,
             to_date=params.to_date,
+            named_filters=params.named_filters,
         )
         return Response(
             status=status.HTTP_200_OK,

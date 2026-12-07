@@ -23,6 +23,7 @@ class GetAllCompaniesSerializer(GetAllSerializer):
     entity_kind = StrictChoiceField(choices=EntityKind.choices, required=False, allow_blank=True, default=None)
     country_code = serializers.RegexField(COUNTRY_CODE_PATTERN, required=False, allow_blank=True, default=None)
     owner_id = OptionalIntegerField(min_value=1)
+    created_by_id = OptionalIntegerField(min_value=1)
 
     def validate(self, attrs: dict) -> dict:
         attrs = super().validate(attrs)

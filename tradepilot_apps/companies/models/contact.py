@@ -88,7 +88,7 @@ class Contact(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
         "linkedin_url", "preferred_channel", "do_not_contact", "external_ref",
     }
     FILTERABLE = {"company_id", "seniority", "department", "buying_role", "influence_level", "preferred_channel",
-                  "data_origin", "do_not_contact", "is_active"}
+                  "data_origin", "do_not_contact", "is_active", "created_by_id"}
 
     class Meta(EvidenceBackedModel.Meta):
         db_table = "contact"

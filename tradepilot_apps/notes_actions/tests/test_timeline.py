@@ -153,10 +153,10 @@ class MergeTests(TimelineTestCase):
                          (action.pk, "2026-03-10T14:00:00Z", "Example Sales", "CALL", "CALL", "DONE", "INTERESTED", False))
         self.assertEqual((s["id"], s["occurredAt"], s["actorName"], s["state"], s["suggestionType"], s["acceptedActionId"], s["title"]),
                          (decision.pk, "2026-03-10T15:00:00Z", "Manager", "ACCEPTED", "NEXT_ACTION", decision.accepted_action.pk, "Chase Pat"))
-        for item, own in ((n, {"noteType", "content", "verificationStatus", "parentNoteId"}),
+        for item, own in ((n, {"noteType", "content", "verificationStatus", "parentNoteId", "replyCount"}),
                           (a, {"actionType", "channel", "status", "priority", "outcome", "dueAt", "isOverdue", "assignedToName"}),
                           (s, {"suggestionType", "state", "decisionReason", "acceptedActionId"})):
-            others = {"noteType", "content", "verificationStatus", "parentNoteId", "actionType", "channel", "status", "priority", "outcome",
+            others = {"noteType", "content", "verificationStatus", "parentNoteId", "replyCount", "actionType", "channel", "status", "priority", "outcome",
                       "dueAt", "isOverdue", "assignedToName", "suggestionType", "state", "decisionReason", "acceptedActionId"} - own
             for name in others:
                 self.assertIsNone(item[name], f'{item["kind"]}.{name}')

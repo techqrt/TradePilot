@@ -90,11 +90,11 @@ class ListOrderAndFilterTests(CompaniesTestCase):
         self.assertEqual([r["display_name"] for r in mixed], ["UK One", "US One"])
 
     def test_a_named_filter_outside_the_allowed_columns_is_refused(self) -> None:
-        for column in ("password", "created_by_id", "merged_into_id"):
+        for column in ("password", "merged_into_id", "created_at"):
             with self.subTest(column=column), self.assertRaises(ValidationErrors):
                 Company.get_all(VALUES, named_filters={column: 1})
         with self.assertRaises(ValidationErrors):
-            Contact.get_all(["full_name"], named_filters={"created_by_id": 1})
+            Contact.get_all(["full_name"], named_filters={"email": "a@example.com"})
 
 
 class EditRightTests(CompaniesTestCase):

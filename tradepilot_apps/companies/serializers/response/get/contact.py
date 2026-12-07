@@ -9,6 +9,8 @@ class ContactSerializer(serializers.Serializer):
     contactId = serializers.IntegerField(required=False)
     companyId = serializers.IntegerField(required=False)
     companyName = serializers.CharField(required=False)
+    companyCountryCode = serializers.CharField(required=False, allow_null=True)
+    companyOwnerName = serializers.CharField(required=False, allow_null=True)
     fullName = serializers.CharField(required=False)
     jobTitle = serializers.CharField(required=False, allow_null=True)
     seniority = serializers.CharField(required=False, allow_null=True)
