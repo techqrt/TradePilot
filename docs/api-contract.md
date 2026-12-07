@@ -155,6 +155,7 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Research criteria (`research-criteria`, `research-workspace` choices) | `research/criteria/options/get/`, `create/`, `update/`, `delete/`, `get/`, `get_all/`, `research/run/create/` with `criteria_id` | Shared sets; the evidence threshold is recorded but not applied yet |
 | Dashboard (`dashboard`) | `companies/dashboard/get/` | Worked out when asked, nothing stored: prospects and the change since the first of the month, high-intent count (null without an active configuration with a HIGH threshold), open pipeline value (every stage except Won and Lost) and the stage totals, priority accounts, recent prospects, contacts, follow-ups, waiting suggestions. No trade figures and no prospects-by-source (no data) |
 | Header search box | `companies/search/get/` | Companies (name, domain, aliases) and contacts (name, email, job title), up to `limit` rows each in alphabetical order with the full `totalCount`; at least 2 characters; the term is not logged. No HS codes, phone, notes or follow-ups |
+| Company page: identity and group | `companies/company/identity/get/` | Confirmed legal entity with parents and subsidiaries (candidates are only counted), other names, corporate links, merges, possible duplicates (same website, or same name and country: a hint, not a decision) |
 | Not served yet | none | Discover, trade search, saved searches, workflow, settings: later phases (provider connectors, OCR) |
 
 ## 5. Not available in this version
@@ -665,6 +666,74 @@ Response `data` (A page of companies; camelCase; `values=` can trim fields):
 | `data[].updatedAt` | string (date-time) |  |
 | `data[].contactCount` | integer |  |
 | `data[].currentScore` | integer, or null |  |
+
+#### `GET /api/v1/companies/company/identity/get/`
+
+**Get a company's identity and group links**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The company page's identity block, read-only: the legal entity a person confirmed with its parents and subsidiaries (nothing is taken from unconfirmed candidates, only counted), other names and brands, parent, subsidiary, brand and duplicate links to other companies, companies merged into this one, and up to ten possible duplicates (same website, or same name and country) with the full count. A company that was merged away answers with `mergedInto` and empty lists. Names and links resting only on RESTRICTED sources are left out.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | Company id |
+
+Response `data` (The identity block; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `entityKind` | string |  |
+| `primaryDomain` | string, or null |  |
+| `countryCode` | string, or null |  |
+| `identityConfidence` | integer, or null |  |
+| `identityResolvedAt` | string (date-time), or null |  |
+| `mergedInto` | object, or null |  |
+| `mergedInto.companyId` | integer |  |
+| `mergedInto.companyName` | string |  |
+| `legalEntity` | object, or null |  |
+| `legalEntity.legalEntityId` | integer |  |
+| `legalEntity.lei` | string, or null |  |
+| `legalEntity.legalName` | string |  |
+| `legalEntity.jurisdiction` | string |  |
+| `candidateCount` | integer |  |
+| `parents` | array of object |  |
+| `parents[].legalEntityId` | integer |  |
+| `parents[].lei` | string, or null |  |
+| `parents[].legalName` | string |  |
+| `parents[].jurisdiction` | string |  |
+| `parents[].relationshipType` | string |  |
+| `subsidiaries` | array of object |  |
+| `subsidiaries[].legalEntityId` | integer |  |
+| `subsidiaries[].lei` | string, or null |  |
+| `subsidiaries[].legalName` | string |  |
+| `subsidiaries[].jurisdiction` | string |  |
+| `subsidiaries[].relationshipType` | string |  |
+| `names` | array of object |  |
+| `names[].aliasId` | integer |  |
+| `names[].aliasType` | string |  |
+| `names[].value` | string |  |
+| `names[].verificationStatus` | string |  |
+| `links` | array of object |  |
+| `links[].relationshipId` | integer |  |
+| `links[].relationshipType` | string |  |
+| `links[].direction` | string | OUTGOING: recorded on this company. INCOMING: recorded on the other one. |
+| `links[].otherCompanyId` | integer, or null |  |
+| `links[].otherName` | string |  |
+| `links[].verificationStatus` | string |  |
+| `mergedFrom` | array of object |  |
+| `mergedFrom[].companyId` | integer |  |
+| `mergedFrom[].companyName` | string |  |
+| `possibleDuplicates` | array of object |  |
+| `possibleDuplicates[].companyId` | integer |  |
+| `possibleDuplicates[].companyName` | string |  |
+| `possibleDuplicates[].primaryDomain` | string, or null |  |
+| `possibleDuplicates[].countryCode` | string, or null |  |
+| `possibleDuplicates[].reason` | string |  |
+| `possibleDuplicateCount` | integer |  |
 
 #### `PUT /api/v1/companies/company/merge/`
 

@@ -4,6 +4,7 @@ from tradepilot_apps.companies.controllers.company import CompanyViewController
 from tradepilot_apps.companies.controllers.company_merge import CompanyMergeViewController
 from tradepilot_apps.companies.controllers.contact import ContactViewController
 from tradepilot_apps.companies.controllers.dashboard import DashboardViewController
+from tradepilot_apps.companies.controllers.identity import IdentityViewController
 from tradepilot_apps.companies.controllers.legal_entity import LegalEntityViewController
 from tradepilot_apps.companies.controllers.pipeline import PipelineViewController
 from tradepilot_apps.companies.controllers.provider_data import ProviderDataViewController
@@ -19,6 +20,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("company/merge/", CompanyMergeViewController.merge, name="companies-company-merge"),
     path("company/get/", CompanyViewController.get, name="companies-company-get"),
     path("company/get_all/", CompanyViewController.get_all, name="companies-company-get-all"),
+    path("company/identity/get/", IdentityViewController.get, name="companies-company-identity-get"),
     path("legal_entity/get/", LegalEntityViewController.get, name="companies-legal-entity-get"),
     path("legal_entity/data/get/", LegalEntityViewController.data, name="companies-legal-entity-data-get"),
     path("legal_entity/confirm/", ResolutionViewController.confirm, name="companies-legal-entity-confirm"),
