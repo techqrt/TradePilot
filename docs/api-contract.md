@@ -154,6 +154,7 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Sources (`sources`, `source-enrichment`) | `research/source/get_all/` | Read-only, with real status. Ticking sources for a run is part of the saved criteria (`research/criteria/`) |
 | Research criteria (`research-criteria`, `research-workspace` choices) | `research/criteria/options/get/`, `create/`, `update/`, `delete/`, `get/`, `get_all/`, `research/run/create/` with `criteria_id` | Shared sets; the evidence threshold is recorded but not applied yet |
 | Dashboard (`dashboard`) | `companies/dashboard/get/` | Worked out when asked, nothing stored: prospects and the change since the first of the month, high-intent count (null without an active configuration with a HIGH threshold), open pipeline value (every stage except Won and Lost) and the stage totals, priority accounts, recent prospects, contacts, follow-ups, waiting suggestions. No trade figures and no prospects-by-source (no data) |
+| Header search box | `companies/search/get/` | Companies (name, domain, aliases) and contacts (name, email, job title), up to `limit` rows each in alphabetical order with the full `totalCount`; at least 2 characters; the term is not logged. No HS codes, phone, notes or follow-ups |
 | Not served yet | none | Discover, trade search, saved searches, workflow, settings: later phases (provider connectors, OCR) |
 
 ## 5. Not available in this version
@@ -1587,6 +1588,41 @@ Response `data` (A page of companies; camelCase; `values=` can trim fields):
 | `data[].importFileName` | string, or null |  |
 | `data[].importRowNumber` | integer, or null |  |
 | `data[].createdAt` | string (date-time) |  |
+
+#### `GET /api/v1/companies/search/get/`
+
+**Search companies and contacts**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The header search box. Any signed-in user. Companies match on name, domain and aliases; contacts on name, email and job title (any letter case). Each group returns up to `limit` rows in alphabetical order and `totalCount` for all matches, so the screen can offer 'see all' on the company or contact list with the same `search_key`. Deactivated companies and their contacts are not found. HS codes, phone numbers, notes and follow-ups are not searched. The term is not logged.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `limit` | integer | no | Rows per group (1 to 10, default 5) |
+| `search_key` | string | yes | What to look for, at least 2 characters |
+
+Response `data` (Matching companies and contacts; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `companies` | object |  |
+| `companies.totalCount` | integer | How many companies matched in all |
+| `companies.items` | array of object |  |
+| `companies.items[].companyId` | integer |  |
+| `companies.items[].displayName` | string |  |
+| `companies.items[].primaryDomain` | string, or null |  |
+| `companies.items[].countryCode` | string, or null |  |
+| `contacts` | object |  |
+| `contacts.totalCount` | integer | How many contacts matched in all |
+| `contacts.items` | array of object |  |
+| `contacts.items[].contactId` | integer |  |
+| `contacts.items[].fullName` | string |  |
+| `contacts.items[].jobTitle` | string, or null |  |
+| `contacts.items[].email` | string, or null |  |
+| `contacts.items[].companyId` | integer |  |
+| `contacts.items[].companyName` | string |  |
 
 ### Group: dictionary
 

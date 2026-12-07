@@ -8,6 +8,7 @@ from tradepilot_apps.companies.controllers.legal_entity import LegalEntityViewCo
 from tradepilot_apps.companies.controllers.pipeline import PipelineViewController
 from tradepilot_apps.companies.controllers.provider_data import ProviderDataViewController
 from tradepilot_apps.companies.controllers.resolution import ResolutionViewController
+from tradepilot_apps.companies.controllers.search import SearchViewController
 
 urlpatterns: list[URLPattern | URLResolver] = [
     path("company/create/", CompanyViewController.create, name="companies-company-create"),
@@ -30,6 +31,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("pipeline/get_all/", PipelineViewController.get_all, name="companies-pipeline-get-all"),
     path("pipeline/summary/get/", PipelineViewController.summary, name="companies-pipeline-summary-get"),
     path("dashboard/get/", DashboardViewController.get, name="companies-dashboard-get"),
+    path("search/get/", SearchViewController.get, name="companies-search-get"),
     path("contact/create/", ContactViewController.create, name="companies-contact-create"),
     path("contact/update/", ContactViewController.update, name="companies-contact-update"),
     path("contact/delete/", ContactViewController.delete, name="companies-contact-delete"),
