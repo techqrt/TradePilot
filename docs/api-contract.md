@@ -127,6 +127,8 @@ Rules a client should reflect:
 
 11. **Merge duplicate companies (manager or admin):** pick the company that stays → `companies/company/merge_preview/?survivor_id=&duplicate_id=` for what moves and what is left behind (show it, with `blockers`, before asking) → `companies/company/merge/`. There is no undo: the old company is hidden and cannot be restored.
 
+12. **Show the research sources:** `research/source/get_all/?limit=100` (the list has 11 rows, and the default page is smaller) → each row has `state` (`AVAILABLE`, `DISABLED`, `NEEDS_SETUP`, `NO_ADAPTER`) from the real configuration and settings. Switching a source on is done by an ADMIN in the admin site, not through the API.
+
 ## 4. Screens of the reference UI and the endpoints behind them
 
 The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That project is a static prototype with demo data; the frontend connects its own copy of these screens to this API.
@@ -147,7 +149,8 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Opportunity scoring, score detail (`opportunity-scoring`, `opportunity-score-detail`) | `scoring/queue/get_all/`, `scoring/queue/summary/get/`, `scoring/score/create/`, `create_manual/`, `get/`, `get_all/` | A manual score is the current one; the latest system score is shown beside it. Scoring needs a config an ADMIN activated. CSV export is built from the queue; imported companies appear in it as pending |
 | Import data (`import-data`) | `intake/import/create/`, `update_mapping/`, `row/get_all/`, `run/`, `delete/`, `get/`, `get_all/` | Companies, with an optional contact, pipeline values and a note per row. The upload limit is 10 MB (the screen says 25) and 1,000 rows. No trade records |
 | Entity resolution (`entity-resolution`) | `companies/resolution/get_all/`, `companies/legal_entity/get/`, `data/get/`, `confirm/`, `reject/`, `lookup/`, `companies/alias/get_all/`, `companies/relationship/get_all/` | Candidates come from GLEIF only; a company GLEIF does not list cannot be confirmed. Merging duplicates: `companies/company/merge_preview/`, `merge/` (manager or admin) |
-| Not served yet | none | Dashboard, discover, research workspace, sources and source enrichment, trade search, saved searches, research criteria, workflow, settings: later phases (research orchestrator, provider connectors, OCR, dashboard aggregation) |
+| Sources (`sources`, `source-enrichment`) | `research/source/get_all/` | Read-only, with real status. Choosing sources for a run is not available yet |
+| Not served yet | none | Dashboard, discover, research workspace, trade search, saved searches, research criteria, workflow, settings: later phases (research orchestrator, provider connectors, OCR, dashboard aggregation) |
 
 ## 5. Not available in this version
 
@@ -182,10 +185,11 @@ An enum named after one endpoint lists only the values that endpoint accepts (fo
 | `Priority` | `LOW`, `MEDIUM`, `HIGH` |
 | `Reason` | `SAME_WEBSITE`, `SAME_NAME_AND_COUNTRY` |
 | `RecommendedNextAction` | `EMAIL`, `CALL`, `SEND_SAMPLE`, `SEND_CATALOGUE`, `MEETING`, `RESEARCH_GAP`, `FOLLOW_UP` |
+| `ResolutionRowState` | `NEEDS_REVIEW`, `NO_CANDIDATES`, `RESOLVED` |
 | `ResponseSentiment` | `POSITIVE`, `NEUTRAL`, `NEGATIVE` |
 | `Role` | `ADMIN`, `MANAGER`, `SALES` |
 | `Seniority` | `C_LEVEL`, `VP`, `DIRECTOR`, `MANAGER`, `OTHER` |
-| `State` | `NEEDS_REVIEW`, `NO_CANDIDATES`, `RESOLVED` |
+| `SourceRowState` | `AVAILABLE`, `DISABLED`, `NEEDS_SETUP`, `NO_ADAPTER` |
 | `UpdateActionStatusStatus` | `OPEN`, `IN_PROGRESS`, `DONE`, `CANCELLED` |
 | `VerificationStatus` | `USER_PROVIDED`, `CONFLICTING`, `VERIFIED` |
 
@@ -3530,6 +3534,53 @@ Response `data` (A page of runs; camelCase; `values=` can trim fields):
 | `data[].finishedAt` | string (date-time), or null |  |
 | `data[].createdAt` | string (date-time) |  |
 | `data[].updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/research/source/get_all/`
+
+**List research sources and their status**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The sources research can use, with their real state. `state`: AVAILABLE (set up and switched on), DISABLED (set up, switched off by an ADMIN in the admin site), NEEDS_SETUP (the server has no key or address for it) or NO_ADAPTER (nothing is built for it yet). Enabled, verified, rate limit, terms link and licence notes come from the stored provider settings; calls and the last call date from the call log. A key is never returned. Read-only; any signed-in user. `search_key` looks at the name and description; `sort_by` only takes `name`; `filter_key` is not used here.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `filter_key` | string | no | Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `state` | string enum | no | one of `AVAILABLE`, `DISABLED`, `NEEDS_SETUP`, `NO_ADAPTER` |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of sources; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].sourceKey` | string |  |
+| `data[].name` | string |  |
+| `data[].description` | string |  |
+| `data[].state` | string enum | one of `AVAILABLE`, `DISABLED`, `NEEDS_SETUP`, `NO_ADAPTER`; * `AVAILABLE` - AVAILABLE * `DISABLED` - DISABLED * `NEEDS_SETUP` - NEEDS_SETUP * `NO_ADAPTER` - NO_ADAPTER |
+| `data[].providerCode` | string, or null |  |
+| `data[].isEnabled` | boolean, or null |  |
+| `data[].accessVerified` | boolean, or null |  |
+| `data[].accessVerifiedAt` | string (date-time), or null |  |
+| `data[].rateLimitPerMinute` | integer, or null |  |
+| `data[].termsUrl` | string, or null |  |
+| `data[].licenseNotes` | string |  |
+| `data[].callsLast30Days` | integer, or null |  |
+| `data[].lastCallAt` | string (date-time), or null |  |
 
 ### Group: scoring
 

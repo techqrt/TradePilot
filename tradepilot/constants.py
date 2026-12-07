@@ -38,6 +38,7 @@ class Constants:
     merge_same_company = "A company cannot be merged into itself"
     merge_already_merged = "This company was already merged into another"
     merge_run_active = "A research run is in progress for one of these companies; cancel it first"
+    source_filter_not_supported = "This list does not take filter_key. Use state"
     import_file_type = "Upload a .csv or .xlsx file"
     import_not_utf8 = "Save the CSV file as UTF-8 and upload it again"
     import_unreadable = "The file could not be read"

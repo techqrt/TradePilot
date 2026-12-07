@@ -56,3 +56,12 @@ class StepUtils(ColumnMapper):
         "started_at": "startedAt",
         "finished_at": "finishedAt",
     }
+
+
+class SourceUtils(ColumnMapper):
+    mapped_columns_name = {
+        "source_key": "sourceKey", "name": "name", "description": "description", "state": "state", "provider_code": "providerCode",
+        "is_enabled": "isEnabled", "access_verified": "accessVerified", "access_verified_at": "accessVerifiedAt",
+        "rate_limit_per_minute": "rateLimitPerMinute", "terms_url": "termsUrl", "license_notes": "licenseNotes",
+        "calls_last_30_days": "callsLast30Days", "last_call_at": "lastCallAt",
+    }
