@@ -66,7 +66,10 @@ class Pipeline:
 
     @staticmethod
     def summary(*, search_key: str = "", named_filters: dict | None = None) -> dict:
-        rows = Pipeline.rows(search_key=search_key, named_filters=named_filters)
+        return Pipeline.summary_of(Pipeline.rows(search_key=search_key, named_filters=named_filters))
+
+    @staticmethod
+    def summary_of(rows: list[dict]) -> dict:
         groups: dict[str, list[dict]] = {bucket: [] for bucket in STAGE_FILTERS}
         for row in rows:
             groups[Pipeline._bucket(row)].append(row)

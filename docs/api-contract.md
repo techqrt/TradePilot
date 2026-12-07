@@ -153,7 +153,8 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Entity resolution (`entity-resolution`) | `companies/resolution/get_all/`, `companies/legal_entity/get/`, `data/get/`, `confirm/`, `reject/`, `lookup/`, `companies/alias/get_all/`, `companies/relationship/get_all/` | Candidates come from GLEIF only; a company GLEIF does not list cannot be confirmed. Merging duplicates: `companies/company/merge_preview/`, `merge/` (manager or admin) |
 | Sources (`sources`, `source-enrichment`) | `research/source/get_all/` | Read-only, with real status. Ticking sources for a run is part of the saved criteria (`research/criteria/`) |
 | Research criteria (`research-criteria`, `research-workspace` choices) | `research/criteria/options/get/`, `create/`, `update/`, `delete/`, `get/`, `get_all/`, `research/run/create/` with `criteria_id` | Shared sets; the evidence threshold is recorded but not applied yet |
-| Not served yet | none | Dashboard, discover, research workspace, trade search, saved searches, workflow, settings: later phases (research orchestrator, provider connectors, OCR, dashboard aggregation) |
+| Dashboard (`dashboard`) | `companies/dashboard/get/` | Worked out when asked, nothing stored: prospects and the change since the first of the month, high-intent count (null without an active configuration with a HIGH threshold), open pipeline value (every stage except Won and Lost) and the stage totals, priority accounts, recent prospects, contacts, follow-ups, waiting suggestions. No trade figures and no prospects-by-source (no data) |
+| Not served yet | none | Discover, trade search, saved searches, workflow, settings: later phases (provider connectors, OCR) |
 
 ## 5. Not available in this version
 
@@ -1025,6 +1026,79 @@ Response `data` (The updated contact; camelCase):
 | `createdByName` | string |  |
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/companies/dashboard/get/`
+
+**Dashboard totals**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Figures worked out from the records when asked, nothing stored. Any signed-in user. Prospects (active companies, and the change since the first of this month), high-intent buyers (current score at or above the HIGH threshold of the active scoring configuration; null without one), pipeline totals (`open` = every stage except Won and Lost, then each stage as on `pipeline/summary/get/`), the top `top` priority accounts by current score, the newest `top` prospects, contacts, open and overdue follow-ups, and waiting suggestions. Unknown is null, never 0. Trade figures and prospects by source are not available.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `top` | integer | no | How many priority accounts and recent prospects (1 to 20, default 5) |
+
+Response `data` (Dashboard totals; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `currency` | string |  |
+| `prospects` | object |  |
+| `prospects.total` | integer | Active companies |
+| `prospects.atStartOfMonth` | integer | Active companies created before the first of this month (server time zone) |
+| `prospects.changePercent` | number (double), or null | Change since the start of the month; null when there were none |
+| `highIntent` | object |  |
+| `highIntent.threshold` | number (double), or null | The HIGH threshold of the active scoring configuration; null when there is none |
+| `highIntent.count` | integer, or null | Companies whose current score is at or above the threshold; null without a threshold |
+| `highIntent.shareOfProspects` | number (double), or null |  |
+| `pipeline` | object |  |
+| `pipeline.open` | object | Every stage except Won and Lost |
+| `pipeline.open.count` | integer |  |
+| `pipeline.open.countWithValue` | integer |  |
+| `pipeline.open.totalValue` | number (double), or null | Null when no company here has a usable value |
+| `pipeline.open.weightedValue` | number (double), or null | Sum of value x probability, where both are known |
+| `pipeline.stages` | array of object |  |
+| `pipeline.stages[].count` | integer |  |
+| `pipeline.stages[].countWithValue` | integer |  |
+| `pipeline.stages[].totalValue` | number (double), or null | Null when no company here has a usable value |
+| `pipeline.stages[].weightedValue` | number (double), or null | Sum of value x probability, where both are known |
+| `pipeline.stages[].stage` | string |  |
+| `pipeline.noStage` | object |  |
+| `pipeline.noStage.count` | integer |  |
+| `pipeline.noStage.countWithValue` | integer |  |
+| `pipeline.noStage.totalValue` | number (double), or null | Null when no company here has a usable value |
+| `pipeline.noStage.weightedValue` | number (double), or null | Sum of value x probability, where both are known |
+| `pipeline.unrecognised` | object |  |
+| `pipeline.unrecognised.count` | integer |  |
+| `pipeline.unrecognised.countWithValue` | integer |  |
+| `pipeline.unrecognised.totalValue` | number (double), or null | Null when no company here has a usable value |
+| `pipeline.unrecognised.weightedValue` | number (double), or null | Sum of value x probability, where both are known |
+| `priorityAccounts` | array of object |  |
+| `priorityAccounts[].companyId` | integer |  |
+| `priorityAccounts[].displayName` | string |  |
+| `priorityAccounts[].countryCode` | string, or null |  |
+| `priorityAccounts[].ownerName` | string, or null |  |
+| `priorityAccounts[].stage` | string, or null |  |
+| `priorityAccounts[].score` | integer, or null | The current score: the latest manual one, else the latest system one |
+| `priorityAccounts[].scoreType` | string, or null |  |
+| `priorityAccounts[].priorityTier` | string, or null |  |
+| `recentProspects` | array of object |  |
+| `recentProspects[].companyId` | integer |  |
+| `recentProspects[].displayName` | string |  |
+| `recentProspects[].countryCode` | string, or null |  |
+| `recentProspects[].ownerName` | string, or null |  |
+| `recentProspects[].stage` | string, or null |  |
+| `recentProspects[].score` | integer, or null | The current score: the latest manual one, else the latest system one |
+| `recentProspects[].scoreType` | string, or null |  |
+| `recentProspects[].priorityTier` | string, or null |  |
+| `recentProspects[].createdAt` | string (date-time) |  |
+| `contacts` | integer |  |
+| `followUps` | object |  |
+| `followUps.open` | integer | Open and in-progress follow-ups |
+| `followUps.overdue` | integer |  |
+| `waitingSuggestions` | integer |  |
 
 #### `PUT /api/v1/companies/legal_entity/confirm/`
 
