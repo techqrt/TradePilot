@@ -28,6 +28,8 @@ class ActionSerializer(serializers.Serializer):
     quotationValue = serializers.DecimalField(max_digits=14, decimal_places=2, required=False, allow_null=True)
     quotationCurrency = serializers.CharField(required=False, allow_null=True)
     completedAt = serializers.DateTimeField(required=False, allow_null=True)
+    closedById = serializers.IntegerField(required=False, allow_null=True, help_text="Who finished or cancelled it; null while open and for actions closed before this was recorded")
+    closedByName = serializers.CharField(required=False, allow_null=True)
     origin = serializers.CharField(required=False)
     sourceSuggestionId = serializers.IntegerField(required=False, allow_null=True)
     createdById = serializers.IntegerField(required=False)

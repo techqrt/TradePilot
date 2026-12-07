@@ -2264,6 +2264,8 @@ Response `data` (The created action; camelCase):
 | `quotationValue` | string (decimal), or null |  |
 | `quotationCurrency` | string, or null |  |
 | `completedAt` | string (date-time), or null |  |
+| `closedById` | integer, or null | Who finished or cancelled it; null while open and for actions closed before this was recorded |
+| `closedByName` | string, or null |  |
 | `origin` | string |  |
 | `sourceSuggestionId` | integer, or null |  |
 | `createdById` | integer |  |
@@ -2326,6 +2328,8 @@ Response `data` (The action; camelCase; `values=` can trim fields):
 | `quotationValue` | string (decimal), or null |  |
 | `quotationCurrency` | string, or null |  |
 | `completedAt` | string (date-time), or null |  |
+| `closedById` | integer, or null | Who finished or cancelled it; null while open and for actions closed before this was recorded |
+| `closedByName` | string, or null |  |
 | `origin` | string |  |
 | `sourceSuggestionId` | integer, or null |  |
 | `createdById` | integer |  |
@@ -2398,6 +2402,8 @@ Response `data` (A page of actions; camelCase; `values=` can trim fields):
 | `data[].quotationValue` | string (decimal), or null |  |
 | `data[].quotationCurrency` | string, or null |  |
 | `data[].completedAt` | string (date-time), or null |  |
+| `data[].closedById` | integer, or null | Who finished or cancelled it; null while open and for actions closed before this was recorded |
+| `data[].closedByName` | string, or null |  |
 | `data[].origin` | string |  |
 | `data[].sourceSuggestionId` | integer, or null |  |
 | `data[].createdById` | integer |  |
@@ -2460,6 +2466,8 @@ Response `data` (The updated action; camelCase):
 | `quotationValue` | string (decimal), or null |  |
 | `quotationCurrency` | string, or null |  |
 | `completedAt` | string (date-time), or null |  |
+| `closedById` | integer, or null | Who finished or cancelled it; null while open and for actions closed before this was recorded |
+| `closedByName` | string, or null |  |
 | `origin` | string |  |
 | `sourceSuggestionId` | integer, or null |  |
 | `createdById` | integer |  |
@@ -2514,6 +2522,8 @@ Response `data` (The action after the move; camelCase):
 | `quotationValue` | string (decimal), or null |  |
 | `quotationCurrency` | string, or null |  |
 | `completedAt` | string (date-time), or null |  |
+| `closedById` | integer, or null | Who finished or cancelled it; null while open and for actions closed before this was recorded |
+| `closedByName` | string, or null |  |
 | `origin` | string |  |
 | `sourceSuggestionId` | integer, or null |  |
 | `createdById` | integer |  |
@@ -2923,6 +2933,8 @@ Response `data` (The suggestion and the action it created; camelCase):
 | `action.quotationValue` | string (decimal), or null |  |
 | `action.quotationCurrency` | string, or null |  |
 | `action.completedAt` | string (date-time), or null |  |
+| `action.closedById` | integer, or null | Who finished or cancelled it; null while open and for actions closed before this was recorded |
+| `action.closedByName` | string, or null |  |
 | `action.origin` | string |  |
 | `action.sourceSuggestionId` | integer, or null |  |
 | `action.createdById` | integer |  |
@@ -3153,6 +3165,7 @@ Response `data` (A page of the history; camelCase; `values=` can trim fields):
 | `data[].dueAt` | string (date-time), or null |  |
 | `data[].isOverdue` | boolean, or null |  |
 | `data[].assignedToName` | string, or null |  |
+| `data[].closedByName` | string, or null | Who finished or cancelled the action; null otherwise |
 | `data[].suggestionType` | string, or null |  |
 | `data[].state` | string, or null |  |
 | `data[].decisionReason` | string, or null |  |

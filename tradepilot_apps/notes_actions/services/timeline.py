@@ -100,7 +100,8 @@ class Timeline:
         NOTE: ["note_id", "occurred_at", "note_type", "content", "verification_status", "parent_note_id", "company_id", "contact_id",
                "contact__full_name", "created_by_id", "created_by__name", "updated_at", "reply_count"],
         ACTION: ["action_id", "occurred_at", "action_type", "channel", "title", "status", "priority", "outcome", "due_at", "is_overdue",
-                 "company_id", "contact_id", "contact__full_name", "created_by_id", "created_by__name", "assigned_to__name", "updated_at"],
+                 "company_id", "contact_id", "contact__full_name", "created_by_id", "created_by__name", "assigned_to__name", "closed_by__name",
+                 "updated_at"],
         SUGGESTION_DECISION: ["suggestion_id", "occurred_at", "suggestion_type", "title", "state", "decision_reason", "company_id",
                               "contact_id", "contact__full_name", "decided_by_id", "decided_by__name", "accepted_action__action_id", "updated_at"],
     }
@@ -108,7 +109,7 @@ class Timeline:
     @staticmethod
     def _blank() -> dict:
         names = ("updatedAt", "noteType", "content", "verificationStatus", "parentNoteId", "actionType", "channel", "status", "priority", "outcome",
-                 "dueAt", "isOverdue", "assignedToName", "suggestionType", "state", "decisionReason", "acceptedActionId", "replyCount")
+                 "dueAt", "isOverdue", "assignedToName", "closedByName", "suggestionType", "state", "decisionReason", "acceptedActionId", "replyCount")
         return dict.fromkeys(names)
 
     @staticmethod
@@ -126,7 +127,7 @@ class Timeline:
                 "actorId": row["created_by_id"], "actorName": row["created_by__name"], "actionType": row["action_type"],
                 "channel": row["channel"], "status": row["status"], "priority": row["priority"], "outcome": row["outcome"],
                 "dueAt": row["due_at"], "isOverdue": row["is_overdue"], "assignedToName": row["assigned_to__name"],
-                "updatedAt": row["updated_at"]}
+                "closedByName": row["closed_by__name"], "updatedAt": row["updated_at"]}
 
     @staticmethod
     def _decision(row: dict) -> dict:

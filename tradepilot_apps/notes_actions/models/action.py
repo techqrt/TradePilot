@@ -113,6 +113,10 @@ class Action(TimestampedModel, SoftDeleteModel):
     quotation_value = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, verbose_name="Quotation value")
     quotation_currency = models.CharField(max_length=3, null=True, blank=True, verbose_name="Quotation currency")
     completed_at = models.DateTimeField(null=True, blank=True, verbose_name="Completed at")
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="closed_actions", editable=False,
+        verbose_name="Closed by",
+    )
     origin = models.CharField(max_length=20, choices=ActionOrigin.choices, default=ActionOrigin.MANUAL, verbose_name="Origin")
     source_suggestion = models.OneToOneField(
         "notes_actions.ActionSuggestion", null=True, blank=True, on_delete=models.PROTECT, related_name="accepted_action",
@@ -147,6 +151,9 @@ class Action(TimestampedModel, SoftDeleteModel):
                 condition=Q(status__in=["DRAFT", "CANCELLED"]) | Q(assigned_to__isnull=False), name="action_assignee_when_active"
             ),
             models.CheckConstraint(condition=~Q(status="OPEN") | Q(due_at__isnull=False), name="action_open_has_due_date"),
+            models.CheckConstraint(
+                condition=Q(status__in=["DONE", "CANCELLED"]) | Q(closed_by__isnull=True), name="action_closed_by_only_when_closed"
+            ),
             models.CheckConstraint(
                 condition=Q(action_type="SEND_QUOTATION") | (Q(quotation_value__isnull=True) & Q(quotation_currency__isnull=True)),
                 name="action_quotation_only_for_quotation",
@@ -233,7 +240,7 @@ class Action(TimestampedModel, SoftDeleteModel):
             title = ActionType(action_type).label if action_type in ActionType.values else ""
         action = Action(
             company_id=company_id, action_type=action_type, created_by_id=created_by_id, status=ActionStatus.DONE,
-            outcome=outcome, completed_at=completed_at or timezone.now(), title=title,
+            outcome=outcome, completed_at=completed_at or timezone.now(), title=title, closed_by_id=created_by_id,
         )
         apply_fields(action, optional, Action.UPDATABLE)
         Action._check_related_exist(optional)
@@ -289,7 +296,8 @@ class Action(TimestampedModel, SoftDeleteModel):
     ) -> "Action":
         """Moves an action along the allowed table. Scheduling (to OPEN) needs an assignee and a due time;
         finishing (to DONE) needs an outcome (`NOT_APPLICABLE` for tasks with no touchpoint) and stamps the
-        time; reopening a finished or cancelled action needs a reason, given as `outcome_note`."""
+        time; reopening a finished or cancelled action needs a reason, given as `outcome_note`. Finishing or cancelling
+        records who did it (`closed_by`); any other move clears it."""
         with transaction.atomic():
             action = Action._get_active(action_id)
             Action._assert_can_change(action, actor)
@@ -317,6 +325,7 @@ class Action(TimestampedModel, SoftDeleteModel):
                         raise BusinessRuleError("Reopening an action needs a reason")
                     action.completed_at = None
                 Action._check_ready_for(action, ActionStatus.OPEN)
+            action.closed_by_id = actor.pk if to_status in (ActionStatus.DONE, ActionStatus.CANCELLED) else None
             action.status = to_status
             Action._check_consistency(action)
             if to_status in ACTIVE_STATUSES:

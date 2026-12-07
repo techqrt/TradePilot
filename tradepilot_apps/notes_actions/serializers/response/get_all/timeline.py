@@ -31,6 +31,7 @@ class TimelineItemSerializer(serializers.Serializer):
     dueAt = serializers.DateTimeField(allow_null=True)
     isOverdue = serializers.BooleanField(allow_null=True)
     assignedToName = serializers.CharField(allow_null=True)
+    closedByName = serializers.CharField(allow_null=True, help_text="Who finished or cancelled the action; null otherwise")
     # suggestion decisions
     suggestionType = serializers.CharField(allow_null=True)
     state = serializers.CharField(allow_null=True)

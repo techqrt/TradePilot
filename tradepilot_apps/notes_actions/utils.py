@@ -50,6 +50,8 @@ class ActionUtils(ColumnMapper):
         "quotation_value": "quotationValue",
         "quotation_currency": "quotationCurrency",
         "completed_at": "completedAt",
+        "closed_by_id": "closedById",
+        "closed_by__name": "closedByName",
         "origin": "origin",
         "source_suggestion_id": "sourceSuggestionId",
         "created_by_id": "createdById",
