@@ -5,7 +5,7 @@ people.contact_person,Contact Person,PEOPLE_DECISION_MAKERS,Basic Company Detail
 company.status,Status,COMPANY_PROFILE,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,flag: label ambiguous (company operating status vs account status); needs business definition,1
 identity.website_domain,Website Domain,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,URL,ONE,,RESEARCH,true,DRAFT,"typed: Company.primary_domain (normalized: lowercase, no scheme or path)",1
 company.corporate_office_address,Corporate Office Address,COMPANY_PROFILE,Basic Company Details,LONG_TEXT,ONE,,RESEARCH,true,DRAFT,,1
-company.business_type,Business Type,COMPANY_PROFILE,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,flag: value list not defined in sources,1
+company.business_type,Business Type,COMPANY_PROFILE,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,flag: value list not defined in sources,2
 company.business_model,Business Model,COMPANY_PROFILE,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,proposal: min_source_categories 3 where available (handover); not a conclusion from a listing alone,3
 channels.distribution_model,Distribution Model,SALES_CHANNELS_DISTRIBUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,flag: value list not defined in sources,1
 company.city,City,COMPANY_PROFILE,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,,1
@@ -24,7 +24,7 @@ people.executive_role,Executive Role,PEOPLE_DECISION_MAKERS,Contact & Decision M
 people.executive_linkedin,Executive LinkedIn,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,URL,ONE,,RESEARCH,true,DRAFT,backed by Contact.linkedin_url; see sign-off S-6,1
 people.buying_sourcing_decision_maker,Buying / Sourcing Decision Maker,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,TEXT,ONE,,RESEARCH,true,DRAFT,"backed by Contact (departments PROCUREMENT, SOURCING); see sign-off S-6",1
 people.buying_sourcing_role,Buying / Sourcing Role,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,TEXT,ONE,,RESEARCH,true,DRAFT,backed by Contact.job_title; see sign-off S-6,1
-people.decision_maker_public_email,Decision Maker Public Email,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,EMAIL,ONE,,RESEARCH,true,DRAFT,backed by Contact.email; public sources only; see sign-off S-6,1
+people.decision_maker_public_email,Decision Maker Public Email,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,EMAIL,ONE,,RESEARCH,true,DRAFT,backed by Contact.email; public sources only; see sign-off S-6,2
 people.decision_maker_public_phone,Decision Maker Public Phone,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,PHONE,ONE,,RESEARCH,true,DRAFT,backed by Contact.phone; public sources only; see sign-off S-6,1
 people.economic_buyer,Economic Buyer,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,TEXT,ONE,,RESEARCH,true,DRAFT,backed by Contact.buying_role ECONOMIC_BUYER; see sign-off S-6,1
 people.procurement_buyer,Procurement Buyer,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,TEXT,ONE,,RESEARCH,true,DRAFT,backed by Contact.buying_role PROCUREMENT_BUYER; see sign-off S-6,1
@@ -48,7 +48,7 @@ brand.private_label_own_brand,Private Label / Own Brand,BRAND_MARKETING_INTELLIG
 product.primary_product_category,Primary Product Category,PRODUCT_CATEGORY_INTELLIGENCE,"Market, Products & Commercial Profile",TEXT,ONE,,RESEARCH,true,DRAFT,,1
 product.secondary_product_categories,Secondary Product Categories,PRODUCT_CATEGORY_INTELLIGENCE,"Market, Products & Commercial Profile",LIST,MANY,,RESEARCH,true,DRAFT,,1
 company.estimated_company_size,Estimated Company Size,COMPANY_PROFILE,"Market, Products & Commercial Profile",TEXT,ONE,,RESEARCH,true,DRAFT,estimate; range text until a banding is agreed,1
-company.estimated_annual_revenue,Estimated Annual Revenue,COMPANY_PROFILE,"Market, Products & Commercial Profile",TEXT,ONE,,RESEARCH,true,DRAFT,estimate; range text with currency until a banding is agreed,1
+company.estimated_annual_revenue,Estimated Annual Revenue,COMPANY_PROFILE,"Market, Products & Commercial Profile",TEXT,ONE,,RESEARCH,true,DRAFT,estimate; range text with currency until a banding is agreed,2
 channels.number_of_stores,Number of Stores,SALES_CHANNELS_DISTRIBUTION,"Market, Products & Commercial Profile",NUMBER,ONE,,RESEARCH,true,DRAFT,rule: physical-store claims need evidence_scope PHYSICAL_STORE,1
 digital.online_store_url,Online Store URL,DIGITAL_PRESENCE,"Market, Products & Commercial Profile",URL,ONE,,RESEARCH,true,DRAFT,,1
 channels.major_sales_channels,Major Sales Channels,SALES_CHANNELS_DISTRIBUTION,"Market, Products & Commercial Profile",LIST,MANY,,RESEARCH,true,DRAFT,,1
@@ -66,7 +66,7 @@ events.recent_expansion,Recent Expansion,BUSINESS_EVENTS_TRIGGERS,Research & Int
 trade.recent_sourcing_signals,Recent Sourcing Signals,IMPORT_TRADE_INTELLIGENCE,Research & Intelligence,LONG_TEXT,ONE,,RESEARCH,true,DRAFT,trade-data sources need licence review; also BusinessEvent SOURCING_CHANGE,1
 brand.sustainability_positioning,Sustainability Positioning,BRAND_MARKETING_INTELLIGENCE,Research & Intelligence,TEXT,ONE,,RESEARCH,true,DRAFT,,1
 sourcing.certifications_compliance_requirements,Certifications / Compliance Requirements,SOURCING_PROCUREMENT,Research & Intelligence,LIST,MANY,,RESEARCH,true,DRAFT,,1
-opportunity.likely_buying_need,Likely Buying Need,OPPORTUNITY_SALES_RECOMMENDATION,Research & Intelligence,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED); never presented as buyer intent,1
+opportunity.likely_buying_need,Likely Buying Need,OPPORTUNITY_SALES_RECOMMENDATION,Research & Intelligence,LONG_TEXT,ONE,,SALES,true,DRAFT,recommendation (INFERRED); never presented as buyer intent; written by the sales team (research never fills it),1
 events.evidence_of_buying_trigger,Evidence of Buying Trigger,BUSINESS_EVENTS_TRIGGERS,Research & Intelligence,LONG_TEXT,ONE,,RESEARCH,true,DRAFT,also BusinessEvent is_buying_trigger,1
 competition.competitive_situation,Competitive Situation,COMPETITION_INTELLIGENCE,Research & Intelligence,LONG_TEXT,ONE,,RESEARCH,true,DRAFT,,1
 opportunity.research_status,Research Status,OPPORTUNITY_SALES_RECOMMENDATION,Research & Intelligence,TEXT,ONE,,DERIVED,false,DRAFT,derived from ResearchRun status and open ResearchGap rows,1
@@ -75,11 +75,11 @@ opportunity.product_customer_fit,Product–Customer Fit,OPPORTUNITY_SALES_RECOMM
 opportunity.likely_annual_purchase_potential,Likely Annual Purchase Potential,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,estimate (INFERRED); range text until banding agreed,1
 opportunity.estimated_order_size,Estimated Order Size,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,estimate (INFERRED),1
 opportunity.expected_moq,Expected MOQ,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,NUMBER,ONE,,RESEARCH,false,DRAFT,estimate (INFERRED),1
-opportunity.expected_buying_frequency,Expected Buying Frequency,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,estimate (INFERRED),1
+opportunity.expected_buying_frequency,Expected Buying Frequency,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,SALES,true,DRAFT,estimate (INFERRED); written by the sales team (research never fills it),1
 product.seasonality,Seasonality,PRODUCT_CATEGORY_INTELLIGENCE,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,true,DRAFT,,1
-opportunity.potential_india_sourcing_opportunity,Potential India Sourcing Opportunity,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED); flag: value list not defined,1
+opportunity.potential_india_sourcing_opportunity,Potential India Sourcing Opportunity,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,SALES,true,DRAFT,recommendation (INFERRED); flag: value list not defined; written by the sales team (research never fills it),1
 sourcing.supplier_switching_signal,Supplier Switching Signal,SOURCING_PROCUREMENT,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,true,DRAFT,,1
-opportunity.new_category_opportunity,New Category Opportunity,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; also ProductOpportunity WHITE_SPACE,1
+opportunity.new_category_opportunity,New Category Opportunity,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,SALES,true,DRAFT,recommendation; also ProductOpportunity WHITE_SPACE; written by the sales team (research never fills it),1
 opportunity.private_label_opportunity,Private Label Opportunity,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED),1
 opportunity.oem_opportunity,OEM Opportunity,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED),1
 opportunity.urgency_buying_timing,Urgency / Buying Timing,OPPORTUNITY_SALES_RECOMMENDATION,Opportunity & Product Fit,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED); also ActionSuggestion TIMING,1
@@ -91,25 +91,25 @@ opportunity.buying_signal_score,Buying Signal Score,OPPORTUNITY_SALES_RECOMMENDA
 opportunity.decision_maker_accessibility_score,Decision-Maker Accessibility Score,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,NUMBER,ONE,,DERIVED,false,DRAFT,derived; maps to DECISION_MAKER_ACCESS component,1
 opportunity.strategic_value_score,Strategic Value Score,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,NUMBER,ONE,,DERIVED,false,DRAFT,derived; flag: no matching mandated dimension,1
 opportunity.sales_priority,Sales Priority,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,TEXT,ONE,,DERIVED,false,DRAFT,derived from OpportunityScore.priority_tier; thresholds undefined,1
-opportunity.sales_thesis,Sales Thesis,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED),1
-opportunity.why_us,Why Us,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED); compares against TanshuCapability,1
-opportunity.recommended_product_selection,Recommended Product Selection,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LIST,MANY,,RESEARCH,false,DRAFT,recommendation; also ProductOpportunity,1
-opportunity.recommended_sales_angle,Recommended Sales Angle,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; also ActionSuggestion APPROACH,1
+opportunity.sales_thesis,Sales Thesis,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,SALES,true,DRAFT,recommendation (INFERRED); written by the sales team (research never fills it),1
+opportunity.why_us,Why Us,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,SALES,true,DRAFT,recommendation (INFERRED); compares against TanshuCapability; written by the sales team (research never fills it),1
+opportunity.recommended_product_selection,Recommended Product Selection,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LIST,MANY,,SALES,true,DRAFT,recommendation; also ProductOpportunity; written by the sales team (research never fills it),1
+opportunity.recommended_sales_angle,Recommended Sales Angle,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,SALES,true,DRAFT,recommendation; also ActionSuggestion APPROACH; written by the sales team (research never fills it),1
 opportunity.key_customer_pain_point,Key Customer Pain Point,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED),1
-opportunity.likely_objections,Likely Objections,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LIST,MANY,,RESEARCH,false,DRAFT,predicted objections (INFERRED); distinct from the logged 'Objection' note field,1
-opportunity.recommended_offer,Recommended Offer,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED),1
-opportunity.recommended_moq,Recommended MOQ,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,NUMBER,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED),1
+opportunity.likely_objections,Likely Objections,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LIST,MANY,,SALES,true,DRAFT,predicted objections (INFERRED); distinct from the logged 'Objection' note field; written by the sales team (research never fills it),1
+opportunity.recommended_offer,Recommended Offer,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,SALES,true,DRAFT,recommendation (INFERRED); written by the sales team (research never fills it),1
+opportunity.recommended_moq,Recommended MOQ,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,NUMBER,ONE,,SALES,true,DRAFT,recommendation (INFERRED); written by the sales team (research never fills it),1
 opportunity.recommended_price_position,Recommended Price Position,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED),1
-opportunity.recommended_sample_strategy,Recommended Sample Strategy,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation (INFERRED),1
-opportunity.recommended_outreach_channel,Recommended Outreach Channel,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LIST,MANY,,RESEARCH,false,DRAFT,recommendation; values from Channel enum; also ActionSuggestion APPROACH,1
-opportunity.recommended_outreach_sequence,Recommended Outreach Sequence,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,"recommendation (INFERRED); a draft for a human, never sent by the system",1
-opportunity.next_best_action,Next Best Action,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; also ActionSuggestion NEXT_ACTION; distinct from the derived 'Next Action',1
-opportunity.best_email_day_range,Best Email Day Range,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; ActionSuggestion TIMING (suggested_window); UI mislabels as Team / CRM,1
-opportunity.suggested_email_time_utc,Suggested Email Time UTC,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; ActionSuggestion TIMING; UI mislabels as Team / CRM,1
-opportunity.best_whatsapp_day_range,Best WhatsApp Day Range,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; ActionSuggestion TIMING; UI mislabels as Team / CRM,1
-opportunity.suggested_whatsapp_time_utc,Suggested WhatsApp Time UTC,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; ActionSuggestion TIMING; UI mislabels as Team / CRM,1
-opportunity.email_outreach_template,Email Outreach Template,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; ActionSuggestion OPENING_MESSAGE; a draft only,1
-opportunity.whatsapp_outreach_template,WhatsApp Outreach Template,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,LONG_TEXT,ONE,,RESEARCH,false,DRAFT,recommendation; ActionSuggestion OPENING_MESSAGE; a draft only,1
+opportunity.recommended_sample_strategy,Recommended Sample Strategy,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,SALES,true,DRAFT,recommendation (INFERRED); written by the sales team (research never fills it),1
+opportunity.recommended_outreach_channel,Recommended Outreach Channel,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LIST,MANY,,SALES,true,DRAFT,recommendation; values from Channel enum; also ActionSuggestion APPROACH; written by the sales team (research never fills it),1
+opportunity.recommended_outreach_sequence,Recommended Outreach Sequence,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,LONG_TEXT,ONE,,SALES,true,DRAFT,"recommendation (INFERRED); a draft for a human, never sent by the system; written by the sales team (research never fills it)",1
+opportunity.next_best_action,Next Best Action,OPPORTUNITY_SALES_RECOMMENDATION,Sales Strategy & Recommendations,TEXT,ONE,,SALES,true,DRAFT,recommendation; also ActionSuggestion NEXT_ACTION; distinct from the derived 'Next Action'; written by the sales team (research never fills it),1
+opportunity.best_email_day_range,Best Email Day Range,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,TEXT,ONE,,SALES,true,DRAFT,recommendation; ActionSuggestion TIMING (suggested_window); UI mislabels as Team / CRM; written by the sales team (research never fills it),1
+opportunity.suggested_email_time_utc,Suggested Email Time UTC,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,TEXT,ONE,,SALES,true,DRAFT,recommendation; ActionSuggestion TIMING; UI mislabels as Team / CRM; written by the sales team (research never fills it),1
+opportunity.best_whatsapp_day_range,Best WhatsApp Day Range,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,TEXT,ONE,,SALES,true,DRAFT,recommendation; ActionSuggestion TIMING; UI mislabels as Team / CRM; written by the sales team (research never fills it),1
+opportunity.suggested_whatsapp_time_utc,Suggested WhatsApp Time UTC,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,TEXT,ONE,,SALES,true,DRAFT,recommendation; ActionSuggestion TIMING; UI mislabels as Team / CRM; written by the sales team (research never fills it),1
+opportunity.email_outreach_template,Email Outreach Template,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,LONG_TEXT,ONE,,SALES,true,DRAFT,recommendation; ActionSuggestion OPENING_MESSAGE; a draft only; written by the sales team (research never fills it),1
+opportunity.whatsapp_outreach_template,WhatsApp Outreach Template,OPPORTUNITY_SALES_RECOMMENDATION,Outreach & Engagement,LONG_TEXT,ONE,,SALES,true,DRAFT,recommendation; ActionSuggestion OPENING_MESSAGE; a draft only; written by the sales team (research never fills it),1
 internal.first_outreach_date,First Outreach Date,INTERNAL_RELATIONSHIP,Outreach & Engagement,DATETIME,ONE,,DERIVED,false,DRAFT,derived: earliest DONE Action.completed_at with a channel,1
 internal.last_contact_date,Last Contact Date,INTERNAL_RELATIONSHIP,Outreach & Engagement,DATETIME,ONE,,DERIVED,false,DRAFT,derived: latest DONE Action.completed_at,1
 internal.last_contact_channel,Last Contact Channel,INTERNAL_RELATIONSHIP,Outreach & Engagement,ENUM,ONE,EMAIL|CALL|LINKEDIN|WHATSAPP|MEETING,DERIVED,false,DRAFT,derived from latest DONE Action.channel,1
@@ -145,15 +145,15 @@ opportunity.buying_intent_score,Buying Intent Score,OPPORTUNITY_SALES_RECOMMENDA
 opportunity.opportunity_score,Opportunity Score,OPPORTUNITY_SALES_RECOMMENDATION,Overall Account & Buying Scores,NUMBER,ONE,,DERIVED,false,DRAFT,derived: OpportunityScore.overall_score; absent until a ScoringConfig is approved,1
 events.recent_trade_fairs,Recent Trade Fairs,BUSINESS_EVENTS_TRIGGERS,Research & Intelligence,LIST,MANY,,RESEARCH,true,DRAFT,also BusinessEvent TRADE_FAIR; added with the TRADE_FAIR research step (owner decision 2026-11-24),1
 people.public_staff_contacts,Public Staff Contacts,PEOPLE_DECISION_MAKERS,Contact & Decision Makers,LIST,MANY,,RESEARCH,true,DRAFT,"personal data; people named in a staff or sales-rep list on the company's own site; one claim per person as 'Name, Title | email | phone'; no erase command yet (owner decision 2026-11-24)",1
-identity.legal_name,Legal Name,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"filled only for one GLEIF entity matching name and country, or a person's primary entity",1
-identity.lei,Legal Entity Identifier (LEI),IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"ISO 17442 code from GLEIF; same rule as the legal name",1
+identity.legal_name,Legal Name,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"filled only for one GLEIF entity matching name and country, or a person's primary entity",2
+identity.lei,Legal Entity Identifier (LEI),IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"ISO 17442 code from GLEIF; same rule as the legal name",2
 identity.legal_entity_candidates,Legal Entity Candidates,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,MANY,,RESEARCH,true,DRAFT,"GLEIF entities carrying the company's name; a match by name is not proof",1
 identity.direct_parent_company,Direct Parent Company,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"as reported to GLEIF; absence does not mean there is none",1
 identity.ultimate_parent_company,Ultimate Parent Company,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"as reported to GLEIF; absence does not mean there is none",1
 identity.legal_address,Registered Legal Address,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,LONG_TEXT,ONE,,RESEARCH,true,DRAFT,"from the GLEIF record of the confirmed legal entity",1
 identity.headquarters_address,Registered Headquarters Address,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,LONG_TEXT,ONE,,RESEARCH,true,DRAFT,"from the GLEIF record of the confirmed legal entity",1
 identity.jurisdiction,Legal Jurisdiction,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"from the GLEIF record of the confirmed legal entity",1
-identity.registration_number,Registration Number,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"from the GLEIF record of the confirmed legal entity",1
+identity.registration_number,Registration Number,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"from the GLEIF record of the confirmed legal entity",2
 identity.registration_authority,Registration Authority,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"from the GLEIF record of the confirmed legal entity",1
 identity.legal_form,Legal Form,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"from the GLEIF record of the confirmed legal entity",1
 identity.entity_status,Legal Entity Status,IDENTITY_ENTITY_RESOLUTION,Basic Company Details,TEXT,ONE,,RESEARCH,true,DRAFT,"from the GLEIF record of the confirmed legal entity",1

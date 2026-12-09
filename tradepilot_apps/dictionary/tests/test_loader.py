@@ -54,12 +54,26 @@ class RealDraftTests(LoaderTestCase):
     def test_ownership_and_shape_match_the_proposal(self) -> None:
         self.load(DRAFT_CSV)
         owners = Counter(FieldDefinition.objects.values_list("owner_type", flat=True))
-        self.assertEqual(dict(owners), {"RESEARCH": 130, "DERIVED": 36, "SALES": 10, "SYSTEM": 1})
+        self.assertEqual(dict(owners), {"RESEARCH": 109, "DERIVED": 36, "SALES": 31, "SYSTEM": 1})
         self.assertEqual(FieldDefinition.objects.filter(cardinality="MANY").count(), 26)
         self.assertFalse(FieldDefinition.objects.filter(owner_type__in=["DERIVED", "SYSTEM"], allow_user_entry=True).exists())
         seniority = FieldDefinition.objects.get(field_key="people.decision_maker_seniority")
         self.assertEqual(seniority.enum_values, ["C_LEVEL", "VP", "DIRECTOR", "MANAGER", "OTHER"])
         self.assertEqual(FieldDefinition.objects.get(field_key="identity.website_domain").data_type, "URL")
+
+    def test_recommendation_fields_are_written_by_people_unless_research_fills_them(self) -> None:
+        self.load(DRAFT_CSV)
+        owner = dict(FieldDefinition.objects.filter(field_key__startswith="opportunity.").values_list("field_key", "owner_type"))
+        # The news step fills these six from cited pages, and the scoring engine reads four more as inputs.
+        researched = {"urgency_buying_timing", "key_customer_pain_point", "expected_moq", "estimated_order_size",
+                      "private_label_opportunity", "oem_opportunity", "likely_annual_purchase_potential",
+                      "product_customer_fit", "products_we_can_supply", "recommended_price_position"}
+        for name in researched:
+            self.assertEqual(owner[f"opportunity.{name}"], "RESEARCH", name)
+        written_by_people = [key for key, kind in owner.items() if kind == "SALES"]
+        self.assertEqual(len(written_by_people), 21)
+        self.assertIn("opportunity.recommended_offer", written_by_people)
+        self.assertFalse(FieldDefinition.objects.filter(owner_type="SALES", allow_user_entry=False).exists())
 
     def test_loading_twice_changes_nothing(self) -> None:
         self.load(DRAFT_CSV)
@@ -92,10 +106,15 @@ class DraftUpdateTests(LoaderTestCase):
         definition = FieldDefinition.objects.get(field_key="company.example")
         self.assertEqual((definition.label, definition.data_type, definition.version), ("Renamed", "LONG_TEXT", 1))
 
-    def test_the_draft_sets_one_source_category_everywhere_and_three_for_business_model(self) -> None:
+    def test_the_draft_asks_for_more_source_categories_only_where_a_buyer_would_check(self) -> None:
         self.load(DRAFT_CSV)
         counts = Counter(FieldDefinition.objects.values_list("min_source_categories", flat=True))
-        self.assertEqual(counts, Counter({1: 176, 3: 1}))
+        self.assertEqual(counts, Counter({1: 170, 2: 6, 3: 1}))
+        self.assertEqual(
+            set(FieldDefinition.objects.filter(min_source_categories=2).values_list("field_key", flat=True)),
+            {"company.business_type", "company.estimated_annual_revenue", "identity.legal_name", "identity.lei",
+             "identity.registration_number", "people.decision_maker_public_email"},
+        )
         self.assertEqual(FieldDefinition.objects.get(field_key="company.business_model").min_source_categories, 3)
         self.assertFalse(FieldDefinition.objects.filter(required_confidence__isnull=False).exists())
 

@@ -173,3 +173,12 @@ These rules are implemented in `evidence/services/` and tested. They are choices
 **Who resolves (owner decision, S4 review):** only a MANAGER or an ADMIN, enforced in `ConflictSet._decide`; SALES users can see conflicts but not decide them. **Where:** the admin site now (`Conflict sets` list, `Decide` link, a form with a claim choice or 'accept as unresolved' plus a required note; the admin site itself is ADMIN-only) and an API endpoint in S10 (not built; it must call the same two service methods).
 
 **Not built:** the conflict-resolution API endpoint and the read APIs (S10).
+
+## 8. Change after approval: version 2 of 27 rows (L4, 2026-12-09, owner approved the plan)
+
+Approved rows never change, so this is a new DRAFT version of 27 rows, loaded with `load_field_dictionary --new-version`. **It takes effect only when an ADMIN approves the rows in the admin site.** Until then the approved version 1 applies.
+
+- **21 `opportunity.*` recommendation fields move from RESEARCH to SALES** (people write them through `profile/field/update`; research never filled them and no cited source exists for them). Moved: likely buying need, product selection, sales thesis, why us, sales angle, objections, offer, MOQ, sample strategy, outreach channel and sequence, next best action, best email and WhatsApp days and times, both outreach templates, and the opportunity-fit fields that no agent reads. The exact list is the SALES rows of `opportunity.*` in the CSV.
+- **Ten opportunity fields stay RESEARCH on purpose.** Six are filled by the news step from cited pages (timing, pain point, MOQ, order size, private label, OEM). Four are score inputs (annual purchase potential, product-customer fit, products we can supply, price position), and the scoring engine only reads researched fields (`test_no_input_is_a_derived_score_or_a_sales_field`).
+- **Six fields now need 2 source categories** to become VERIFIED: business type, estimated annual revenue, legal name, LEI, registration number, decision-maker public email. **Side effect to know:** GLEIF is one category, so legal name, LEI and registration number stay below VERIFIED until a second category agrees (the value itself is still stored). There is no employee-count field in the dictionary, so none was changed.
+- No claims existed on the 21 moved fields in the local database.

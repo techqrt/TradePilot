@@ -130,5 +130,5 @@ class ListFieldsApiTests(FieldApiTestCase):
         self.assertEqual((first["totalCount"], first["totalPage"], len(first["data"]), len(second["data"])), (177, 2, 100, 77))
         self.assertEqual({row["dictionaryStatus"] for row in first["data"] + second["data"]}, {DictionaryStatus.DRAFT})
         sales = self.get("dictionary-field-get-all", owner_type="SALES", limit=100).json()["data"]
-        self.assertEqual(sales["totalCount"], 10)
+        self.assertEqual(sales["totalCount"], 31)
         self.assertIn("internal.sales_owner", [row["fieldKey"] for row in sales["data"]])
