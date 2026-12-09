@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from tradepilot_apps.common.models import SourceType, VerificationStatus
 from tradepilot_apps.common.serializer_validations import SerializerValidations
 from tradepilot_apps.common.swagger import SwaggerPage
+from tradepilot_apps.evidence.serializers.request.create.claim import CreateClaimSerializer
 from tradepilot_apps.evidence.serializers.request.get.claim import GetAllClaimsSerializer, GetClaimSerializer
 from tradepilot_apps.evidence.serializers.response.get.claim import ClaimResponseSerializer
 from tradepilot_apps.evidence.serializers.response.get_all.claim import ClaimListResponseSerializer
@@ -20,6 +21,24 @@ RESTRICTED = OpenApiParameter(
 
 
 class ClaimViewController:
+    @staticmethod
+    @extend_schema(
+        summary="Add evidence about a company",
+        description="A person adds or corrects what is known about a researched field. The claim is USER_PROVIDED under "
+        "their name, with an optional note; it never becomes VERIFIED by itself, and no earlier claim is edited. On a "
+        "single-value field a value that disagrees with research opens a conflict for a MANAGER or ADMIN to decide; on a "
+        "list field the value is added. The person's own earlier entry is superseded. It does not close research gaps. "
+        "Company creator, sales owner, MANAGER or ADMIN. Sales fields use `profile/field/update/` (409); a field that "
+        "does not accept user entry is a 403; a value naming an erased person is a 409.",
+        request=CreateClaimSerializer,
+        responses=SwaggerPage.response(description="The new claim", response=ClaimResponseSerializer, success=201),
+    )
+    @api_view(["POST"])
+    @permission_classes([IsAuthenticated])
+    @SerializerValidations(serializer=CreateClaimSerializer).validate
+    def create(request: Request) -> Response:
+        return ClaimView().create_extract(params=request.params)
+
     @staticmethod
     @extend_schema(
         summary="Get one evidence claim",

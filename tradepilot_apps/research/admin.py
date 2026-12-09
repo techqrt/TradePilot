@@ -74,7 +74,7 @@ class ResearchGapAdmin(admin.ModelAdmin):
     list_filter = ("status", "reason")
     search_fields = ("company__display_name", "field_definition__field_key", "description")
     raw_id_fields = ("company", "field_definition", "run", "resolved_by_claim")
-    readonly_fields = ("created_at", "updated_at")
+    readonly_fields = ("decided_by", "decided_at", "decision_note", "created_at", "updated_at")
 
     def has_delete_permission(self, request, obj=None) -> bool:
         return False

@@ -9,6 +9,8 @@ from tradepilot_apps.common.serializer_validations import SerializerValidations
 from tradepilot_apps.common.swagger import SwaggerPage
 from tradepilot_apps.research.models import GapReason, GapStatus
 from tradepilot_apps.research.serializers.request.get.gap import GetAllGapsSerializer
+from tradepilot_apps.research.serializers.request.update.gap import CloseGapSerializer
+from tradepilot_apps.research.serializers.response.get.gap import GapResponseSerializer
 from tradepilot_apps.research.serializers.response.get_all.gap import GapListResponseSerializer
 from tradepilot_apps.research.views.gap import GapView
 
@@ -19,7 +21,7 @@ class GapViewController:
         summary="List research gaps",
         description="The Research Gap List: what is still unknown about a company and why (unknown, ambiguous, "
         "restricted, conflicting, unavailable, below the confidence threshold, needs verification), newest first. "
-        "Read-only. Gaps of a deactivated company are never returned (404 when company_id points at one). "
+        "Gaps of a deactivated company are never returned (404 when company_id points at one). "
         "`search_key` looks in the description. Sort with response field names (gapId, createdAt, reason, status); "
         "filter_key: status, reason, companyId, fieldKey.",
         parameters=[
@@ -38,3 +40,18 @@ class GapViewController:
     @SerializerValidations(serializer=GetAllGapsSerializer).validate
     def get_all(request: Request) -> Response:
         return GapView().get_all_extract(params=request.params)
+
+    @staticmethod
+    @extend_schema(
+        summary="Close, set aside or reopen a research gap",
+        description="Set a gap to RESOLVED, WONT_RESOLVE or back to OPEN, with a required `note`. The gap is kept. "
+        "Company creator, sales owner, MANAGER or ADMIN. Research does not raise a WONT_RESOLVE gap again for the same "
+        "field and reason. 409 when the gap already has that status, or reopening would duplicate an open gap.",
+        request=CloseGapSerializer,
+        responses=SwaggerPage.response(description="The gap", response=GapResponseSerializer),
+    )
+    @api_view(["PUT"])
+    @permission_classes([IsAuthenticated])
+    @SerializerValidations(serializer=CloseGapSerializer).validate
+    def close(request: Request) -> Response:
+        return GapView().close_extract(params=request.params)

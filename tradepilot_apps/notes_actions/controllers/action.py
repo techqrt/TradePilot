@@ -74,7 +74,8 @@ class ActionViewController:
         summary="Update an action",
         description=f"Change an action's details. {CHANGE_RIGHT} Send only what changes: a field set to null is cleared "
         "(where it may be empty); the title, type and priority cannot be cleared. The status changes only through "
-        "`update_status`.",
+        "`update_status`."
+        " Optional `expected_updated_at` (the `updatedAt` you read, sent back unchanged): 409 and nothing saved if the record changed since.",
         request=UpdateActionSerializer,
         responses=SwaggerPage.response(description="The updated action", response=ActionResponseSerializer),
     )
@@ -90,7 +91,8 @@ class ActionViewController:
         description=f"Move an action along the allowed table. {CHANGE_RIGHT} DRAFT to OPEN or CANCELLED; OPEN to "
         "IN_PROGRESS, DONE or CANCELLED; IN_PROGRESS to DONE or CANCELLED; DONE or CANCELLED back to OPEN. Anything else "
         "is a 409. OPEN needs an assignee and a due time (sent here or already set). DONE needs an outcome "
-        "(NOT_APPLICABLE when there was no touchpoint) and stamps `completedAt`. Reopening needs a reason in `outcome_note`.",
+        "(NOT_APPLICABLE when there was no touchpoint) and stamps `completedAt`. Reopening needs a reason in `outcome_note`."
+        " Optional `expected_updated_at` (the `updatedAt` you read, sent back unchanged): 409 and nothing saved if the record changed since.",
         request=UpdateActionStatusSerializer,
         responses=SwaggerPage.response(description="The action after the move", response=ActionResponseSerializer),
     )

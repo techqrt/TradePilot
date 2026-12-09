@@ -8,6 +8,7 @@ from django.db.models import Count, F, Q
 from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError, ValidationErrors
 from tradepilot_apps.common.model_helpers import (
     apply_fields,
+    assert_unchanged,
     validated_filter,
     validated_named_filters,
     validated_ordering,
@@ -126,13 +127,14 @@ class Note(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
         return note
 
     @staticmethod
-    def update(note_id: int, fields: dict, actor, *, evidence_claim_ids: list[int] | None = None) -> "Note":
+    def update(note_id: int, fields: dict, actor, *, evidence_claim_ids: list[int] | None = None, expected_updated_at=None) -> "Note":
         """Only the author changes a note. A key set to None clears that column (where it may be empty).
         `evidence_claim_ids`, when given, replaces the linked claims (an empty list unlinks them all)."""
         note = Note._get_active(note_id)
         Note._assert_author(note, actor)
         Note._check_related_exist(fields)
         with transaction.atomic():
+            assert_unchanged(note, expected_updated_at)
             apply_fields(note, fields, Note.UPDATABLE)
             Note._link_claims(note, evidence_claim_ids)
             note.save()  # re-checks the relations and that VERIFIED still has a VERIFIED claim behind it

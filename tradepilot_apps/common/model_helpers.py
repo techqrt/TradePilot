@@ -5,7 +5,7 @@ from django.db.models import BooleanField, Model
 from django.db.models.functions import Lower
 
 from tradepilot.constants import Constants
-from tradepilot_apps.common.exceptions import ValidationErrors
+from tradepilot_apps.common.exceptions import ConflictError, ValidationErrors
 
 
 def apply_fields(instance: Model, fields: dict[str, Any], allowed: set[str]) -> list[str]:
@@ -89,3 +89,13 @@ def case_insensitive(order: list[str], columns: set[str]) -> list:
         else:
             result.append(item)
     return result
+
+
+def assert_unchanged(instance, expected_updated_at) -> None:
+    """The optional version check of an update: the caller sends back the `updatedAt` it read. If the stored row has
+    moved on since, nothing is written (409). Call inside a transaction; without a value nothing is checked."""
+    if expected_updated_at is None:
+        return
+    stored = type(instance).objects.select_for_update().filter(pk=instance.pk).values_list("updated_at", flat=True).first()
+    if stored != expected_updated_at:
+        raise ConflictError(Constants.changed_since_read)

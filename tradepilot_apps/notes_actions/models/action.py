@@ -12,6 +12,7 @@ from tradepilot.constants import Constants
 from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError, ValidationErrors
 from tradepilot_apps.common.model_helpers import (
     apply_fields,
+    assert_unchanged,
     validated_filter,
     validated_named_filters,
     validated_ordering,
@@ -272,11 +273,12 @@ class Action(TimestampedModel, SoftDeleteModel):
         return action
 
     @staticmethod
-    def update(action_id: int, fields: dict, actor) -> "Action":
+    def update(action_id: int, fields: dict, actor, *, expected_updated_at=None) -> "Action":
         """The creator, the assignee, or a manager or admin may change an action. A key set to None clears that
         column where it may be empty. The status changes only through `transition`."""
         action = Action._get_active(action_id)
         Action._assert_can_change(action, actor)
+        assert_unchanged(action, expected_updated_at)  # the caller holds the transaction
         apply_fields(action, fields, Action.UPDATABLE)
         Action._check_related_exist(fields)
         Action._check_assignee(action)
@@ -292,7 +294,7 @@ class Action(TimestampedModel, SoftDeleteModel):
     @staticmethod
     def transition(
         action_id: int, to_status: str, actor, *, outcome: str | None = None, outcome_note: str | None = None,
-        response_sentiment: str | None = None, assigned_to_id: int | None = None, due_at=None,
+        response_sentiment: str | None = None, assigned_to_id: int | None = None, due_at=None, expected_updated_at=None,
     ) -> "Action":
         """Moves an action along the allowed table. Scheduling (to OPEN) needs an assignee and a due time;
         finishing (to DONE) needs an outcome (`NOT_APPLICABLE` for tasks with no touchpoint) and stamps the
@@ -301,6 +303,7 @@ class Action(TimestampedModel, SoftDeleteModel):
         with transaction.atomic():
             action = Action._get_active(action_id)
             Action._assert_can_change(action, actor)
+            assert_unchanged(action, expected_updated_at)
             if to_status not in TRANSITIONS.get(action.status, ()):
                 raise BusinessRuleError(f"An action cannot move from {action.status} to {to_status}")
             if assigned_to_id is not None:

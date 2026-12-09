@@ -11,6 +11,7 @@ from tradepilot_apps.common.swagger import SwaggerPage
 from tradepilot_apps.evidence.models import ConflictStatus
 from tradepilot_apps.evidence.serializers.request.get.conflict import GetAllConflictsSerializer
 from tradepilot_apps.evidence.serializers.request.update.conflict import ResolveConflictSerializer
+from tradepilot_apps.evidence.serializers.request.update.conflict_reopen import ReopenConflictSerializer
 from tradepilot_apps.evidence.serializers.response.get.conflict import ConflictResponseSerializer
 from tradepilot_apps.evidence.serializers.response.get_all.conflict import ConflictListResponseSerializer
 from tradepilot_apps.evidence.views.conflict import ConflictView
@@ -53,3 +54,19 @@ class ConflictViewController:
     @SerializerValidations(serializer=ResolveConflictSerializer).validate
     def resolve(request: Request) -> Response:
         return ConflictView().resolve_extract(params=request.params)
+
+    @staticmethod
+    @extend_schema(
+        summary="Reopen a decided conflict (MANAGER or ADMIN)",
+        description="Open a RESOLVED or ACCEPTED_AS_UNRESOLVED conflict again, with a required `note`. MANAGER or ADMIN "
+        "only. The decision it had stays in `earlierDecisions`; the profile field shows CONFLICTING until it is decided "
+        "again. 409 when it is still open, when a newer conflict exists for the field, or when the current evidence no "
+        "longer disagrees.",
+        request=ReopenConflictSerializer,
+        responses=SwaggerPage.response(description="The reopened conflict", response=ConflictResponseSerializer),
+    )
+    @api_view(["PUT"])
+    @permission_classes([IsManagerOrAdminRole])
+    @SerializerValidations(serializer=ReopenConflictSerializer).validate
+    def reopen(request: Request) -> Response:
+        return ConflictView().reopen_extract(params=request.params)

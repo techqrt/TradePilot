@@ -14,6 +14,7 @@ class UpdateActionStatusSerializer(serializers.Serializer):
     set); DONE needs an outcome; reopening a DONE or CANCELLED action needs a reason in `outcome_note`."""
 
     action_id = serializers.IntegerField(min_value=1)
+    expected_updated_at = AwareDateTimeField(required=False)
     status = StrictChoiceField(choices=TARGET_STATUSES)
     outcome = StrictChoiceField(choices=ActionOutcome.choices, required=False)
     outcome_note = serializers.CharField(max_length=5000, required=False, allow_blank=True)

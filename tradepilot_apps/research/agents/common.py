@@ -104,7 +104,11 @@ def checked_fact(item, pages: list[FetchedPage], *, words_from_quote: bool = Fal
 
 
 def open_gap(company: Company, definition: FieldDefinition | None, reason: str, description: str, run) -> None:
-    """One open gap per company, field and reason: asking again refreshes the text instead of piling up rows."""
+    """One open gap per company, field and reason: asking again refreshes the text instead of piling up rows.
+    A gap a person marked "will not resolve" is not raised again."""
+    same_field = {"field_definition__isnull": True} if definition is None else {"field_definition__field_key": definition.field_key}
+    if ResearchGap.objects.filter(company=company, reason=reason, status=GapStatus.WONT_RESOLVE, **same_field).exists():
+        return
     existing = ResearchGap.objects.filter(company=company, field_definition=definition, reason=reason, status=GapStatus.OPEN).first()
     if existing is not None:
         ResearchGap.objects.filter(pk=existing.pk).update(description=description[:2000], run=run)
@@ -118,9 +122,7 @@ def open_gap(company: Company, definition: FieldDefinition | None, reason: str, 
 def close_gaps(company: Company, definition: FieldDefinition, claim) -> None:
     """A claim answers the open gaps of its own field: they are marked resolved by that claim (and stay on record)."""
     for gap in ResearchGap.objects.filter(company=company, field_definition=definition, status=GapStatus.OPEN):
-        gap.status = GapStatus.RESOLVED
-        gap.resolved_by_claim = claim
-        gap.save()
+        gap.resolve_by_system(claim)
 
 
 def known_domain(company: Company) -> str:
@@ -152,15 +154,6 @@ def read_site(context, domain: str, label_prefix: str = "identity", pattern=None
         if result.page is not None:
             pages.append(result.page)
     return pages
-
-
-def _was_erased(value) -> bool:
-    """A value that names, or holds the address of, a person who asked to be erased ('Name', or 'Name, Title, email')."""
-    for item in value if isinstance(value, list) else [value]:
-        if isinstance(item, str) and (ErasedPerson.blocks(name=item.split(",")[0]) or any(
-                ErasedPerson.blocks(email=found) for found in re.findall(r"[^\s,;]+@[^\s,;]+", item))):
-            return True
-    return False
 
 
 class ClaimWriter:
@@ -216,7 +209,7 @@ class ClaimWriter:
         if definition is None:
             open_gap(self.company, None, "UNAVAILABLE", f"The dictionary field {key} is not loaded.", self.run)
             return None
-        if key.startswith("people.") and _was_erased(value):
+        if key.startswith("people.") and ErasedPerson.blocks_value(value):
             logger.info("A claim naming an erased person was not stored: field_key=%s", key)
             return None
         try:

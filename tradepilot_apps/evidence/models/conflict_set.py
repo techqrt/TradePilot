@@ -3,6 +3,7 @@ from django.db import models, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
+from tradepilot.constants import Constants
 from tradepilot_apps.accounts.models import UserRole
 from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError
 from tradepilot_apps.common.model_helpers import validated_filter, validated_named_filters, validated_ordering
@@ -114,13 +115,53 @@ class ConflictSet(TimestampedModel):
         return ConflictSet._decide(conflict_id, ConflictStatus.ACCEPTED_AS_UNRESOLVED, resolved_by, note, None)
 
     @staticmethod
-    def _decide(conflict_id: int, status: str, person, note: str, selected_claim_id: int | None) -> "ConflictSet":
+    def reopen(conflict_id: int, person, note: str) -> "ConflictSet":
+        """Opens a decided conflict again. The decision it had is kept in `ConflictDecision`; no claim changes its value."""
+        ConflictSet._check_decider(person, note)
+        from tradepilot_apps.dictionary.models import FieldDefinition
+        from tradepilot_apps.evidence.models.conflict_decision import ConflictDecision
+        from tradepilot_apps.evidence.services.comparison import comparison_key
+        from tradepilot_apps.evidence.services.profile_service import ProfileService, live_claims
+
+        with transaction.atomic():
+            conflict = ConflictSet.objects.select_for_update().select_related("company", "field_definition").filter(pk=conflict_id).first()
+            if conflict is None:
+                raise NotFoundError("Conflict not found")
+            if conflict.status == ConflictStatus.OPEN:
+                raise BusinessRuleError(Constants.conflict_still_open)
+            key = conflict.field_definition.field_key
+            if ConflictSet.objects.filter(company=conflict.company, field_definition__field_key=key, pk__gt=conflict.pk).exists():
+                raise BusinessRuleError(Constants.conflict_not_latest)
+            ConflictDecision.objects.create(
+                conflict=conflict, outcome=conflict.status, selected_claim=conflict.selected_claim,
+                resolution_note=conflict.resolution_note, resolved_by=conflict.resolved_by, resolved_at=conflict.resolved_at,
+                reopened_by=person, reopen_note=note.strip(),
+            )
+            conflict.status = ConflictStatus.OPEN
+            conflict.selected_claim, conflict.resolved_by, conflict.resolved_at, conflict.resolution_note = None, None, None, ""
+            conflict.save()
+            claims = [claim for claim in live_claims(conflict.company, key) if claim.value is not None]
+            if len({comparison_key(claim.value) for claim in claims}) < 2:
+                raise BusinessRuleError(Constants.conflict_no_disagreement)  # rolls everything above back
+            for claim in claims:
+                if claim.conflict_set_id != conflict.pk:  # agreed with the winner after the decision
+                    claim.conflict_set = conflict
+                    claim.save()
+            ProfileService.refresh(conflict.company, FieldDefinition.get_live(key) or conflict.field_definition)
+            return conflict
+
+    @staticmethod
+    def _check_decider(person, note: str) -> None:
         if not (person and person.is_active):
             raise ForbiddenError("Only a signed-in person can decide a conflict")
         if person.role not in CONFLICT_DECIDER_ROLES:
             raise ForbiddenError("Only a manager or an admin can decide a conflict")
         if not (note or "").strip():
             raise BusinessRuleError("A conflict needs a resolution note")
+
+    @staticmethod
+    def _decide(conflict_id: int, status: str, person, note: str, selected_claim_id: int | None) -> "ConflictSet":
+        ConflictSet._check_decider(person, note)
         with transaction.atomic():
             conflict = ConflictSet.objects.select_for_update().select_related("company", "field_definition").filter(pk=conflict_id).first()
             if conflict is None:

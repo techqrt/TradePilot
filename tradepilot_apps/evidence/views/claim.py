@@ -1,3 +1,5 @@
+import logging
+
 from rest_framework import status
 from rest_framework.response import Response
 
@@ -5,25 +7,60 @@ from tradepilot.constants import Constants
 from tradepilot_apps.accounts.models import User
 from tradepilot_apps.accounts.permissions import MANAGER_ROLES
 from tradepilot_apps.common.common import Common
-from tradepilot_apps.common.exceptions import ForbiddenError, NotFoundError
+from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError, NotFoundError
 from tradepilot_apps.common.pagination import page_of
 from tradepilot_apps.common.utils import Utils
+from tradepilot_apps.companies.access import assert_can_edit
 from tradepilot_apps.companies.models import Company
+from tradepilot_apps.common.models import SourceType
+from tradepilot_apps.dictionary.models import FieldDefinition, OwnerType
+from tradepilot_apps.evidence.dataclasses.request.create.claim import CreateClaim
 from tradepilot_apps.evidence.dataclasses.request.get.claim import GetAllClaims, GetClaim
-from tradepilot_apps.evidence.models import EvidenceClaim
+from tradepilot_apps.evidence.models import ErasedPerson, EvidenceClaim
 from tradepilot_apps.evidence.serializers.response.get.claim import ClaimResponseSerializer
 from tradepilot_apps.evidence.serializers.response.get_all.claim import ClaimListResponseSerializer
+from tradepilot_apps.evidence.services.evidence_intake import EvidenceIntake
+from tradepilot_apps.evidence.services.guards import COLUMN_BACKED_KEYS
 from tradepilot_apps.evidence.utils import ClaimUtils
+
+logger = logging.getLogger(__name__)
 
 
 class ClaimView:
-    """Claims are read-only over HTTP: they enter through EvidenceIntake and are never edited or deleted.
-    Claims from a RESTRICTED source are hidden unless a MANAGER or ADMIN asks for them."""
+    """Claims enter through EvidenceIntake and are never edited or deleted; a person can add one, which is how a
+    value is corrected. Claims from a RESTRICTED source are hidden unless a MANAGER or ADMIN asks for them.
+    The value and note are never logged."""
 
     def __init__(self) -> None:
+        self.data_create = "Evidence added"
         self.data_get = "Claim fetched"
         self.data_get_all = "Claims fetched"
         self.data_no_match = "Claim not found"
+
+    @Common(response_handler=ClaimResponseSerializer).exception_handler
+    def create_extract(self, params: CreateClaim) -> Response:
+        company = Company.get_active(params.company_id)
+        assert_can_edit(params.user_id, company.created_by_id, company.owner_id)
+        definition = FieldDefinition.get_live(params.field_key.strip())
+        if definition is None:
+            raise NotFoundError("Field not found")
+        if definition.field_key in COLUMN_BACKED_KEYS:
+            raise BusinessRuleError(Constants.sales_owner_is_company_owner)
+        if definition.owner_type == OwnerType.SALES:
+            raise BusinessRuleError(Constants.sales_field_use_profile)
+        if ErasedPerson.blocks_value(params.value) or ErasedPerson.blocks_value(params.note.split()):
+            raise BusinessRuleError(Constants.import_value_erased)
+        claim = EvidenceIntake.add_claim(
+            company=company, definition=definition, value=params.value, source_type=SourceType.USER_ENTRY,
+            supporting_evidence=params.note.strip(), entered_by=User.get_active(params.user_id),
+        )
+        logger.info("Evidence added: claim_id=%s company_id=%s field=%s by user_id=%s",
+                    claim.claim_id, company.company_id, definition.field_key, params.user_id)
+        mapper = ClaimUtils()
+        row = EvidenceClaim.get(claim.claim_id, mapper.db_columns)
+        return Response(
+            status=status.HTTP_201_CREATED, data=Utils.success_response_data(message=self.data_create, data=mapper.mapper([row])[0])
+        )
 
     @Common(response_handler=ClaimResponseSerializer).exception_handler
     def get_extract(self, params: GetClaim) -> Response:

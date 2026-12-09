@@ -6,7 +6,7 @@ from django.urls import path, reverse
 from django.utils.html import format_html
 
 from tradepilot_apps.common.exceptions import AppError
-from tradepilot_apps.evidence.models import ConflictSet, ErasedPerson, EvidenceClaim, ProfileField, Source
+from tradepilot_apps.evidence.models import ConflictDecision, ConflictSet, ErasedPerson, EvidenceClaim, ProfileField, Source
 from tradepilot_apps.evidence.models.conflict_set import ConflictStatus
 
 
@@ -110,6 +110,12 @@ class ConflictSetAdmin(ReadOnlyAdmin):
         context = {**self.admin_site.each_context(request), "title": "Decide conflict", "conflict": conflict,
                    "claims": conflict.claims.order_by("claim_id"), "form": form}
         return TemplateResponse(request, "admin/evidence/conflictset/decide.html", context)
+
+
+@admin.register(ConflictDecision)
+class ConflictDecisionAdmin(ReadOnlyAdmin):
+    list_display = ("decision_id", "conflict", "outcome", "resolved_by", "reopened_by", "created_at")
+    raw_id_fields = ("conflict", "selected_claim")
 
 
 @admin.register(ProfileField)

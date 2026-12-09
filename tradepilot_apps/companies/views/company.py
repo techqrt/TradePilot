@@ -9,6 +9,7 @@ from tradepilot.constants import Constants
 from tradepilot_apps.accounts.models import User
 from tradepilot_apps.common.common import Common
 from tradepilot_apps.common.exceptions import NotFoundError, ValidationErrors
+from tradepilot_apps.common.model_helpers import assert_unchanged
 from tradepilot_apps.common.pagination import page_of
 from tradepilot_apps.common.utils import Utils
 from tradepilot_apps.companies.access import assert_can_edit
@@ -62,6 +63,7 @@ class CompanyView:
         assert_can_edit(params.user_id, current["created_by_id"], current["owner_id"])
         self._check_owner(params.fields.get("owner_id"))
         with transaction.atomic():
+            assert_unchanged(Company.get_active(params.company_id), params.expected_updated_at)
             Company.update(params.company_id, params.fields)
         logger.info(
             "Company updated: company_id=%s fields=%s by user_id=%s", params.company_id, sorted(params.fields), params.user_id

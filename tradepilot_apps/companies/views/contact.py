@@ -9,6 +9,7 @@ from tradepilot_apps.accounts.models import User
 from tradepilot_apps.accounts.permissions import MANAGER_ROLES
 from tradepilot_apps.common.common import Common
 from tradepilot_apps.common.exceptions import ConflictError, ForbiddenError, NotFoundError
+from tradepilot_apps.common.model_helpers import assert_unchanged
 from tradepilot_apps.common.pagination import page_of
 from tradepilot_apps.common.serializers.response import EnvelopeSerializer
 from tradepilot_apps.common.utils import Utils
@@ -59,6 +60,7 @@ class ContactView:
             if current is None:
                 raise NotFoundError(self.data_no_match)
             assert_can_edit(params.user_id, current["created_by_id"], current["company__owner_id"])
+            assert_unchanged(Contact.objects.get(pk=params.contact_id), params.expected_updated_at)
             if Contact.email_in_use(current["company_id"], params.fields.get("email"), exclude_id=params.contact_id):
                 raise ConflictError(Constants.contact_email_exists)
             Contact.update(params.contact_id, params.fields)

@@ -22,6 +22,10 @@ MAX_OPPORTUNITIES = 3
 GAP_ORDER = (GapReason.NEEDS_VERIFICATION, GapReason.BELOW_THRESHOLD, GapReason.AMBIGUOUS, GapReason.UNAVAILABLE, GapReason.UNKNOWN)
 
 
+def gap_key(field_definition_id: int | None, reason: str) -> str:
+    return f"rules:gap:{field_definition_id or 0}:{reason}"
+
+
 def conflict_key(conflict_id: int) -> str:
     return f"rules:conflict:{conflict_id}"
 
@@ -69,7 +73,7 @@ class ResearchSuggestionSource(SuggestionSource):
             drafts.append(SuggestionDraft(
                 company_id=company_id, suggestion_type=SuggestionType.RESEARCH_GAP, title=f"Research: {subject}"[:255],
                 rationale=f"{subject} is still unknown ({gap.reason.replace('_', ' ').lower()}).", missing_information=missing,
-                dedupe_key=f"rules:gap:{gap.field_definition_id or 0}:{gap.reason}", generated_by=SOURCE_NAME,
+                dedupe_key=gap_key(gap.field_definition_id, gap.reason), generated_by=SOURCE_NAME,
                 priority_hint="MEDIUM" if gap.reason == GapReason.NEEDS_VERIFICATION else "LOW", research_run_id=gap.run_id,
             ))
         return drafts

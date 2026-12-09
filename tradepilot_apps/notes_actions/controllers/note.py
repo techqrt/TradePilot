@@ -45,10 +45,11 @@ class NoteViewController:
     @staticmethod
     @extend_schema(
         summary="Update a note (author only)",
-        description="Change a note. Only its author (403 for anyone else, admins included). Send only what changes: a "
-        "contact, action or claim link set to null is removed; the body, type and status cannot be cleared. "
-        "`evidence_claim_ids` replaces the linked claims. A note cannot move to another company or thread. VERIFIED "
-        "needs a linked VERIFIED claim, also after unlinking.",
+        description=("Change a note. Only its author (403 for anyone else, admins included). Send only what changes: a "
+            "contact, action or claim link set to null is removed; the body, type and status cannot be cleared. "
+            "`evidence_claim_ids` replaces the linked claims. A note cannot move to another company or thread. VERIFIED "
+            "needs a linked VERIFIED claim, also after unlinking."
+            " Optional `expected_updated_at` (the `updatedAt` you read, sent back unchanged): 409 and nothing saved if the record changed since."),
         request=UpdateNoteSerializer,
         responses=SwaggerPage.response(description="The updated note", response=NoteResponseSerializer),
     )

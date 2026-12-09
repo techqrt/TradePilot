@@ -150,6 +150,12 @@ Columns: `conflict_id`, `company` FK, `field_definition` FK, `status` enum (`OPE
 Constraints: partial unique `(company, field_definition)` where `status = 'OPEN'`; `conflict_set_open_has_no_resolution` (`status <> 'OPEN' OR (selected_claim IS NULL AND resolved_by IS NULL AND resolved_at IS NULL)`); `conflict_set_resolved_needs_human` (`status <> 'RESOLVED' OR (selected_claim IS NOT NULL AND resolved_by IS NOT NULL AND resolved_at IS NOT NULL AND resolution_note <> '')`); `conflict_set_accepted_needs_human` (`status <> 'ACCEPTED_AS_UNRESOLVED' OR (resolved_by IS NOT NULL AND resolved_at IS NOT NULL AND resolution_note <> '')`).
 Every competing claim stays visible after resolution.
 
+**Reopening (added 2026-12-08):** `ConflictSet.reopen` (MANAGER or ADMIN, with a reason) sets a decided conflict back to `OPEN`. Only the latest conflict of a field, and only while the current claims still disagree.
+
+### `conflict_decision` , ConflictDecision (added 2026-12-08)
+The decision a reopened conflict had. Columns: `decision_id`, `conflict` FK PROTECT, `outcome` (`RESOLVED` or `ACCEPTED_AS_UNRESOLVED`), `selected_claim` FK null PROTECT, `resolution_note`, `resolved_by` FK users, `resolved_at`, `reopened_by` FK users, `reopen_note`; `created_at` is when it was reopened.
+Constraints: `conflict_decision_was_decided`, `conflict_decision_reopen_has_reason`. `erase_person` scrubs its notes, unlinks a removed claim and deletes the rows of a conflict it deletes.
+
 ### `profile_field` , ProfileField (current view)
 Columns: `profile_field_id`, `company` FK, `field_definition` FK, `value` json null, `verification_status` enum, `confidence` smallint null, `last_verified_at` null, `conflict_set` FK null, `updated_by` FK users null; M2M `selected_claims` to `evidence_claim`.
 Constraints: unique `(company, field_definition)`; `profile_field_confidence_range`.
@@ -204,6 +210,7 @@ Columns: `gap_id`, `company` FK, `field_definition` FK null, `description` long,
 Constraints (**lock L4**): because `field_definition` is nullable and PostgreSQL treats NULLs as distinct, "one open gap per (company, field, reason)" is two partial uniques: `(company, field_definition, reason)` where `status = 'OPEN' AND field_definition IS NOT NULL`, and `(company, reason)` where `status = 'OPEN' AND field_definition IS NULL`.
 Indexes: `(company, status)`; `run`.
 **Built in S5**, with two additions to the spec: check `research_gap_claim_only_when_resolved` (a closing claim only on a `RESOLVED` gap) and a service rule in `save`/`clean` (the closing claim is about the same company, and the same field when the gap names one). `GapReason` and `GapStatus` live in the research app.
+**Added 2026-12-08:** `decided_by` FK users null, `decided_at` null, `decision_note` (blank): the last decision a person made (close, set aside, reopen); empty when research moved the gap. Check `research_gap_decision_is_complete` (all three or none). Research does not raise a `WONT_RESOLVE` gap again for the same company, field and reason.
 
 ### `provider_config` , ProviderConfig
 Columns: `provider_config_id`, `provider_code` enum (`ProviderCode`), `is_enabled` bool default false, `access_verified` bool default false, `access_verified_at` datetime null, `rate_limit_per_minute` int null, `license_notes` long, `terms_url` text null.

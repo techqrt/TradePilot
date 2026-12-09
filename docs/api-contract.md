@@ -39,7 +39,8 @@ Status of the backend: the endpoints under `/api/v1/` listed in section 6. The f
 | Accept or dismiss a suggestion | any signed-in user |
 | Confirm, reject or look up a company's legal entity | the company's creator, its sales owner, MANAGER, ADMIN |
 | Set or clear a sales-owned profile field | the company's creator, its sales owner, MANAGER, ADMIN |
-| Decide an evidence conflict | MANAGER or ADMIN |
+| Decide or reopen an evidence conflict | MANAGER or ADMIN |
+| Add evidence about a company, or close or reopen one of its research gaps | the company's creator, its sales owner, MANAGER, ADMIN |
 | Start a research run on a company | the company's creator, its sales owner, MANAGER, ADMIN |
 | Cancel a research run | the person who started it, the company's sales owner, MANAGER, ADMIN |
 | Create a user | ADMIN |
@@ -58,7 +59,7 @@ Status of the backend: the endpoints under `/api/v1/` listed in section 6. The f
 | 403 | Signed in but not allowed |
 | 404 | The record does not exist, was deleted, or belongs to a deactivated company |
 | 405 | Wrong verb for the route |
-| 409 | A business rule or conflict: duplicate email, a merge of a company into itself, into or from one already merged, or while a research run is in progress, a status move that is not allowed, a second accept of a suggestion, a delete that is blocked, a research run asked for while one is active, or while research cannot start (the message says why) |
+| 409 | A business rule or conflict: duplicate email, a merge of a company into itself, into or from one already merged, or while a research run is in progress, a status move that is not allowed, a change sent with an `expected_updated_at` that is out of date, a second accept of a suggestion, a delete that is blocked, a research run asked for while one is active, or while research cannot start (the message says why) |
 | 429 | Too many attempts (login, register, change password). The `Retry-After` header says how many seconds to wait |
 | 500 | Unexpected failure (logged on the server) |
 | 503 | An outside registry could not be asked right now (`legal_entity/lookup/`); try again later |
@@ -103,6 +104,8 @@ Rules a client should reflect:
 - A fact the system does not know is **absent** (value `null`, status `null` in the profile), never a placeholder. Unknowns appear on the research gap list.
 - `profile/get` returns **every** live dictionary field, researched or not, grouped by module. `claimCount`, `hasConflict`, `openGaps` and `hasRestrictedEvidence` tell the screen what to show.
 - Claims are append-only: a newer claim supersedes an older one and the old one stays listed (`current_only=true` hides superseded claims).
+- A person adds or corrects evidence with `evidence/claim/create/`: it is `USER_PROVIDED`, never `VERIFIED` by itself. A value that disagrees with research opens a conflict; it does not replace anything.
+- Updating a company, contact, note or action: send back the `updatedAt` you read as `expected_updated_at`, exactly as received (a browser `Date` drops microseconds), and a change made by someone else in between answers 409 instead of being overwritten.
 - Evidence from a source whose terms forbid showing it (`RESTRICTED`) is hidden from every read by default. A MANAGER or ADMIN can ask for it with `include_restricted=true`.
 - An online listing is not physical-store evidence: only a claim whose `evidenceScope` is `PHYSICAL_STORE` supports a physical-store relationship.
 - Notes, actions and contacts typed by people are **internal**. They never become evidence claims and never appear in the evidence endpoints.
@@ -146,7 +149,7 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Follow-ups (`followups`) | `notes-actions/action/get_all/`, `action/count/`, `action/update_status/`, `action/update/`, `action/delete/` | Filters: `assigned_to` (`me` allowed), `status`, `priority`, `action_type`, `channel`, `outcome`, `due` (`overdue`, `today`, `this_week`), `due_from`, `due_to` for the calendar |
 | Start follow-up (`followup-new`, `start-followup`) | `notes-actions/action/create/`, `suggestion/get_all/`, `suggestion/accept/`, `suggestion/dismiss/` | One endpoint serves both duplicate screens |
 | Pipeline, Create opportunity (`pipeline`, `add-deal`, `opportunity-new`) | `companies/pipeline/get_all/`, `companies/pipeline/summary/get/`, `profile/field/update/`, `profile/field/clear/` with the `internal.*` field keys | Stage, value, probability and PO status are sales-owned dictionary fields: one opportunity per company. Stages: Research, Contacted, Qualified, Quotation, Negotiation, Won, Lost. The Sales Owner is `owner_id` on the company |
-| Evidence and confidence (`evidence-review`) | `evidence/claim/get_all/`, `get/`, `evidence/conflict/get_all/`, `evidence/conflict/resolve/`, `profile/get/` | Resolving a conflict is MANAGER or ADMIN and needs a note |
+| Evidence and confidence (`evidence-review`) | `evidence/claim/get_all/`, `get/`, `create/`, `evidence/conflict/get_all/`, `evidence/conflict/resolve/`, `reopen/`, `research/gap/get_all/`, `gap/close/`, `profile/get/` | Resolving or reopening a conflict is MANAGER or ADMIN and needs a note; `earlierDecisions` shows what was decided before |
 | 144-field schema (`schema`) | `dictionary/field/get_all/`, `get/`, `profile/get/` | Fields are data. The dictionary is a draft until the business approves it; the 144 versus 180 to 200 question is open |
 | Opportunity scoring, score detail (`opportunity-scoring`, `opportunity-score-detail`) | `scoring/queue/get_all/`, `scoring/queue/summary/get/`, `scoring/score/create/`, `create_manual/`, `get/`, `get_all/` | A manual score is the current one; the latest system score is shown beside it. Scoring needs a config an ADMIN activated. CSV export is built from the queue; imported companies appear in it as pending |
 | Import data (`import-data`) | `intake/import/create/`, `update_mapping/`, `row/get_all/`, `run/`, `delete/`, `get/`, `get_all/` | Companies, with an optional contact, pipeline values and a note per row. The upload limit is 10 MB (the screen says 25) and 1,000 rows. No trade records |
@@ -160,7 +163,7 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 
 ## 5. Not available in this version
 
-- No endpoint creates or edits evidence claims, research gaps, conflicts' claims, scoring configurations, provider settings or dictionary versions, and no endpoint edits or deletes a score (a newer one is added). The research pipeline that fills them is a later phase; today they are filled by the system's services and the admin site (ADMIN).
+- No endpoint edits or deletes an evidence claim (a person can only add one), creates a research gap or changes a conflict's claims; none creates or edits scoring configurations, provider settings or dictionary versions, and no endpoint edits or deletes a score (a newer one is added). The research pipeline that fills them is a later phase; today they are filled by the system's services and the admin site (ADMIN).
 - No list of contacts across companies, no way to undo a merge, no file attachments (the import reads a file and keeps its rows, not the file), no old `.xls`, no import of trade records or updates to existing companies, no search across companies' evidence.
 - No real suggestion source exists: suggestions appear when a generator is plugged into `SuggestionIntake`.
 - Aliases and relationships can only be read. No endpoint adds a legal entity by hand or confirms a company the registry does not list.
@@ -180,6 +183,7 @@ An enum named after one endpoint lists only the values that endpoint accepts (fo
 | `Blank` | `` |
 | `BuyingRole` | `ECONOMIC_BUYER`, `PROCUREMENT_BUYER`, `CATEGORY_BUYER`, `TECHNICAL_INFLUENCER`, `FINAL_APPROVER`, `EXECUTIVE`, `OTHER` |
 | `Channel` | `EMAIL`, `CALL`, `LINKEDIN`, `WHATSAPP`, `MEETING` |
+| `CloseGapStatus` | `OPEN`, `RESOLVED`, `WONT_RESOLVE` |
 | `CoverageLayerStatus` | `FOUND`, `NOT_FOUND` |
 | `CreateActionStatus` | `DRAFT`, `OPEN`, `DONE` |
 | `Department` | `EXECUTIVE`, `PROCUREMENT`, `SOURCING`, `PRODUCT`, `CATEGORY`, `QUALITY`, `OTHER` |
@@ -841,13 +845,14 @@ Response `data` (The restored company; camelCase):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-Change a company. Send only the fields that change: a field set to null is cleared, a field left out is not touched. The display name cannot be cleared. Only the person who created the company, its sales owner, a MANAGER or an ADMIN can change it (403 otherwise).
+Change a company. Send only the fields that change: a field set to null is cleared, a field left out is not touched. The display name cannot be cleared. Only the person who created the company, its sales owner, a MANAGER or an ADMIN can change it (403 otherwise). Optional `expected_updated_at` (the `updatedAt` you read, sent back unchanged): 409 and nothing saved if the record changed since.
 
 Request body (JSON, snake_case):
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `company_id` | integer | yes | min 1 |
+| `expected_updated_at` | string (date-time) | no |  |
 | `display_name` | string | no | max length 255 |
 | `entity_kind` | string enum | no | one of `COMPANY`, `BRAND`, `BOTH`, `UNRESOLVED`; * `COMPANY` - Company * `BRAND` - Brand * `BOTH` - Both * `UNRESOLVED` - Unresolved |
 | `primary_domain` | string, or null | no | max length 255 |
@@ -1057,7 +1062,7 @@ Response `data` (A page of contacts; camelCase; `values=` can trim fields):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-Change a contact. Send only the fields that change: a field set to null is cleared, a field left out is not touched. A contact cannot move to another company, and its name cannot be cleared. Only the person who added it, the sales owner of its company, a MANAGER or an ADMIN can change it (403 otherwise).
+Change a contact. Send only the fields that change: a field set to null is cleared, a field left out is not touched. A contact cannot move to another company, and its name cannot be cleared. Only the person who added it, the sales owner of its company, a MANAGER or an ADMIN can change it (403 otherwise). Optional `expected_updated_at` (the `updatedAt` you read, sent back unchanged): 409 and nothing saved if the record changed since.
 
 Request body (JSON, snake_case):
 
@@ -1074,6 +1079,7 @@ Request body (JSON, snake_case):
 | `preferred_channel` | any, or null | no |  |
 | `external_ref` | string, or null | no | max length 255 |
 | `contact_id` | integer | yes | min 1 |
+| `expected_updated_at` | string (date-time) | no |  |
 | `full_name` | string | no | max length 255 |
 | `do_not_contact` | boolean | no |  |
 
@@ -1795,6 +1801,57 @@ Response `data` (A page of fields; camelCase; `values=` can trim fields):
 
 ### Group: evidence
 
+#### `POST /api/v1/evidence/claim/create/`
+
+**Add evidence about a company**
+
+- Access: Any signed-in user
+- Success: 201. Other answers: 400, 401, 403, 404, 409.
+
+A person adds or corrects what is known about a researched field. The claim is USER_PROVIDED under their name, with an optional note; it never becomes VERIFIED by itself, and no earlier claim is edited. On a single-value field a value that disagrees with research opens a conflict for a MANAGER or ADMIN to decide; on a list field the value is added. The person's own earlier entry is superseded. It does not close research gaps. Company creator, sales owner, MANAGER or ADMIN. Sales fields use `profile/field/update/` (409); a field that does not accept user entry is a 403; a value naming an erased person is a 409.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | min 1 |
+| `field_key` | string | yes | max length 255 |
+| `value` | any | yes |  |
+| `note` | string | no | max length 5000; default `` |
+
+Response `data` (The new claim; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `claimId` | integer |  |
+| `companyId` | integer |  |
+| `fieldDefinitionId` | integer |  |
+| `fieldKey` | string |  |
+| `fieldLabel` | string |  |
+| `value` | any, or null |  |
+| `sourceType` | string |  |
+| `sourceId` | integer, or null |  |
+| `sourceTitle` | string, or null |  |
+| `sourceUrl` | string, or null |  |
+| `sourcePublisher` | string, or null |  |
+| `sourceProvider` | string, or null |  |
+| `sourceDate` | string (date), or null |  |
+| `retrievedAt` | string (date-time), or null |  |
+| `complianceStatus` | string, or null |  |
+| `supportingEvidence` | string |  |
+| `evidenceScope` | string, or null |  |
+| `confidence` | integer, or null |  |
+| `lastVerifiedAt` | string (date-time), or null |  |
+| `verificationStatus` | string |  |
+| `conflictSetId` | integer, or null |  |
+| `supersededById` | integer, or null |  |
+| `isAiGenerated` | boolean |  |
+| `extractedBy` | string |  |
+| `enteredById` | integer, or null |  |
+| `researchRunId` | integer, or null |  |
+| `intakeId` | integer, or null |  |
+| `createdAt` | string (date-time) |  |
+
 #### `GET /api/v1/evidence/claim/get/`
 
 **Get one evidence claim**
@@ -1959,6 +2016,58 @@ Response `data` (A page of conflicts; camelCase; `values=` can trim fields):
 | `data[].claimCount` | integer |  |
 | `data[].createdAt` | string (date-time) |  |
 | `data[].updatedAt` | string (date-time) |  |
+| `data[].earlierDecisions` | array of object |  |
+| `data[].earlierDecisions[].outcome` | string |  |
+| `data[].earlierDecisions[].selectedClaimId` | integer, or null |  |
+| `data[].earlierDecisions[].resolutionNote` | string |  |
+| `data[].earlierDecisions[].resolvedById` | integer |  |
+| `data[].earlierDecisions[].resolvedAt` | string (date-time) |  |
+| `data[].earlierDecisions[].reopenedById` | integer |  |
+| `data[].earlierDecisions[].reopenNote` | string |  |
+| `data[].earlierDecisions[].reopenedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/evidence/conflict/reopen/`
+
+**Reopen a decided conflict (MANAGER or ADMIN)**
+
+- Access: MANAGER or ADMIN
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Open a RESOLVED or ACCEPTED_AS_UNRESOLVED conflict again, with a required `note`. MANAGER or ADMIN only. The decision it had stays in `earlierDecisions`; the profile field shows CONFLICTING until it is decided again. 409 when it is still open, when a newer conflict exists for the field, or when the current evidence no longer disagrees.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `conflict_id` | integer | yes | min 1 |
+| `note` | string | yes | max length 5000 |
+
+Response `data` (The reopened conflict; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `conflictId` | integer |  |
+| `companyId` | integer |  |
+| `fieldDefinitionId` | integer |  |
+| `fieldKey` | string |  |
+| `fieldLabel` | string |  |
+| `status` | string |  |
+| `selectedClaimId` | integer, or null |  |
+| `resolutionNote` | string |  |
+| `resolvedById` | integer, or null |  |
+| `resolvedAt` | string (date-time), or null |  |
+| `claimCount` | integer |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+| `earlierDecisions` | array of object |  |
+| `earlierDecisions[].outcome` | string |  |
+| `earlierDecisions[].selectedClaimId` | integer, or null |  |
+| `earlierDecisions[].resolutionNote` | string |  |
+| `earlierDecisions[].resolvedById` | integer |  |
+| `earlierDecisions[].resolvedAt` | string (date-time) |  |
+| `earlierDecisions[].reopenedById` | integer |  |
+| `earlierDecisions[].reopenNote` | string |  |
+| `earlierDecisions[].reopenedAt` | string (date-time) |  |
 
 #### `PUT /api/v1/evidence/conflict/resolve/`
 
@@ -1995,6 +2104,15 @@ Response `data` (The decided conflict; camelCase):
 | `claimCount` | integer |  |
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
+| `earlierDecisions` | array of object |  |
+| `earlierDecisions[].outcome` | string |  |
+| `earlierDecisions[].selectedClaimId` | integer, or null |  |
+| `earlierDecisions[].resolutionNote` | string |  |
+| `earlierDecisions[].resolvedById` | integer |  |
+| `earlierDecisions[].resolvedAt` | string (date-time) |  |
+| `earlierDecisions[].reopenedById` | integer |  |
+| `earlierDecisions[].reopenNote` | string |  |
+| `earlierDecisions[].reopenedAt` | string (date-time) |  |
 
 ### Group: intake
 
@@ -2488,7 +2606,7 @@ Response `data` (A page of actions; camelCase; `values=` can trim fields):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-Change an action's details. Only the action's creator, its assignee, a MANAGER or an ADMIN (403 otherwise). Send only what changes: a field set to null is cleared (where it may be empty); the title, type and priority cannot be cleared. The status changes only through `update_status`.
+Change an action's details. Only the action's creator, its assignee, a MANAGER or an ADMIN (403 otherwise). Send only what changes: a field set to null is cleared (where it may be empty); the title, type and priority cannot be cleared. The status changes only through `update_status`. Optional `expected_updated_at` (the `updatedAt` you read, sent back unchanged): 409 and nothing saved if the record changed since.
 
 Request body (JSON, snake_case):
 
@@ -2507,6 +2625,7 @@ Request body (JSON, snake_case):
 | `quotation_value` | string (decimal), or null | no |  |
 | `quotation_currency` | any, or null | no |  |
 | `action_id` | integer | yes | min 1 |
+| `expected_updated_at` | string (date-time) | no |  |
 | `action_type` | string enum | no | one of `EMAIL`, `CALL`, `SEND_SAMPLE`, `SEND_CATALOGUE`, `SEND_QUOTATION`, `MEETING`, `FOLLOW_UP`, `RESEARCH_GAP`, `OTHER`; * `EMAIL` - Email * `CALL` - Call * `SEND_SAMPLE` - Send Sample * `SEND_CATALOGUE` - Send Catalogue * `SEND_QUOTATION` - Send Quotation * `MEETING` - Meeting * `FOLLOW_UP` - Follow Up * `RESEARCH_GAP` - Research Gap * `OTHER` - Other |
 | `title` | string | no | max length 255 |
 
@@ -2552,13 +2671,14 @@ Response `data` (The updated action; camelCase):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-Move an action along the allowed table. Only the action's creator, its assignee, a MANAGER or an ADMIN (403 otherwise). DRAFT to OPEN or CANCELLED; OPEN to IN_PROGRESS, DONE or CANCELLED; IN_PROGRESS to DONE or CANCELLED; DONE or CANCELLED back to OPEN. Anything else is a 409. OPEN needs an assignee and a due time (sent here or already set). DONE needs an outcome (NOT_APPLICABLE when there was no touchpoint) and stamps `completedAt`. Reopening needs a reason in `outcome_note`.
+Move an action along the allowed table. Only the action's creator, its assignee, a MANAGER or an ADMIN (403 otherwise). DRAFT to OPEN or CANCELLED; OPEN to IN_PROGRESS, DONE or CANCELLED; IN_PROGRESS to DONE or CANCELLED; DONE or CANCELLED back to OPEN. Anything else is a 409. OPEN needs an assignee and a due time (sent here or already set). DONE needs an outcome (NOT_APPLICABLE when there was no touchpoint) and stamps `completedAt`. Reopening needs a reason in `outcome_note`. Optional `expected_updated_at` (the `updatedAt` you read, sent back unchanged): 409 and nothing saved if the record changed since.
 
 Request body (JSON, snake_case):
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `action_id` | integer | yes | min 1 |
+| `expected_updated_at` | string (date-time) | no |  |
 | `status` | string enum | yes | one of `OPEN`, `IN_PROGRESS`, `DONE`, `CANCELLED`; * `OPEN` - Open * `IN_PROGRESS` - In Progress * `DONE` - Done * `CANCELLED` - Cancelled |
 | `outcome` | string enum | no | one of `NO_RESPONSE`, `INTERESTED`, `REQUESTED_PRICING`, `REQUESTED_SAMPLE`, `REQUIREMENT_RECEIVED`, `MEETING_BOOKED`, `NOT_INTERESTED`, `OTHER`, `NOT_APPLICABLE`; * `NO_RESPONSE` - No Response * `INTERESTED` - Interested * `REQUESTED_PRICING` - Requested Pricing * `REQUESTED_SAMPLE` - Requested Sample * `REQUIREMENT_RECEIVED` - Requirement Received * `MEETING_BOOKED` - Meeting Booked * `NOT_INTERESTED` - Not Interested * `OTHER` - Other * `NOT_APPLICABLE` - Not Applicable |
 | `outcome_note` | string | no | max length 5000 |
@@ -2887,7 +3007,7 @@ Response `data` (A page of notes; camelCase; `values=` can trim fields):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-Change a note. Only its author (403 for anyone else, admins included). Send only what changes: a contact, action or claim link set to null is removed; the body, type and status cannot be cleared. `evidence_claim_ids` replaces the linked claims. A note cannot move to another company or thread. VERIFIED needs a linked VERIFIED claim, also after unlinking.
+Change a note. Only its author (403 for anyone else, admins included). Send only what changes: a contact, action or claim link set to null is removed; the body, type and status cannot be cleared. `evidence_claim_ids` replaces the linked claims. A note cannot move to another company or thread. VERIFIED needs a linked VERIFIED claim, also after unlinking. Optional `expected_updated_at` (the `updatedAt` you read, sent back unchanged): 409 and nothing saved if the record changed since.
 
 Request body (JSON, snake_case):
 
@@ -2900,6 +3020,7 @@ Request body (JSON, snake_case):
 | `evidence_claim_ids` | array of integer | no |  |
 | `verification_status` | string enum | no | one of `USER_PROVIDED`, `CONFLICTING`, `VERIFIED`; * `USER_PROVIDED` - USER PROVIDED * `CONFLICTING` - CONFLICTING * `VERIFIED` - VERIFIED |
 | `note_id` | integer | yes | min 1 |
+| `expected_updated_at` | string (date-time) | no |  |
 | `content` | string | no | max length 5000 |
 
 Response `data` (The updated note; camelCase):
@@ -3681,6 +3802,45 @@ Response `data` (The updated criteria set; camelCase):
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
 
+#### `PUT /api/v1/research/gap/close/`
+
+**Close, set aside or reopen a research gap**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Set a gap to RESOLVED, WONT_RESOLVE or back to OPEN, with a required `note`. The gap is kept. Company creator, sales owner, MANAGER or ADMIN. Research does not raise a WONT_RESOLVE gap again for the same field and reason. 409 when the gap already has that status, or reopening would duplicate an open gap.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `gap_id` | integer | yes | min 1 |
+| `status` | string enum | yes | one of `OPEN`, `RESOLVED`, `WONT_RESOLVE`; * `OPEN` - Open * `RESOLVED` - Resolved * `WONT_RESOLVE` - Wont Resolve |
+| `note` | string | yes | max length 5000 |
+
+Response `data` (The gap; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `gapId` | integer |  |
+| `companyId` | integer |  |
+| `fieldDefinitionId` | integer, or null |  |
+| `fieldKey` | string, or null |  |
+| `fieldLabel` | string, or null |  |
+| `description` | string |  |
+| `reason` | string |  |
+| `recommendedResearch` | string |  |
+| `status` | string |  |
+| `runId` | integer, or null |  |
+| `resolvedByClaimId` | integer, or null |  |
+| `decidedById` | integer, or null |  |
+| `decidedByName` | string, or null |  |
+| `decidedAt` | string (date-time), or null |  |
+| `decisionNote` | string |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
 #### `GET /api/v1/research/gap/get_all/`
 
 **List research gaps**
@@ -3688,7 +3848,7 @@ Response `data` (The updated criteria set; camelCase):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-The Research Gap List: what is still unknown about a company and why (unknown, ambiguous, restricted, conflicting, unavailable, below the confidence threshold, needs verification), newest first. Read-only. Gaps of a deactivated company are never returned (404 when company_id points at one). `search_key` looks in the description. Sort with response field names (gapId, createdAt, reason, status); filter_key: status, reason, companyId, fieldKey.
+The Research Gap List: what is still unknown about a company and why (unknown, ambiguous, restricted, conflicting, unavailable, below the confidence threshold, needs verification), newest first. Gaps of a deactivated company are never returned (404 when company_id points at one). `search_key` looks in the description. Sort with response field names (gapId, createdAt, reason, status); filter_key: status, reason, companyId, fieldKey.
 
 | Query parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -3728,6 +3888,10 @@ Response `data` (A page of research gaps; camelCase; `values=` can trim fields):
 | `data[].status` | string |  |
 | `data[].runId` | integer, or null |  |
 | `data[].resolvedByClaimId` | integer, or null |  |
+| `data[].decidedById` | integer, or null |  |
+| `data[].decidedByName` | string, or null |  |
+| `data[].decidedAt` | string (date-time), or null |  |
+| `data[].decisionNote` | string |  |
 | `data[].createdAt` | string (date-time) |  |
 | `data[].updatedAt` | string (date-time) |  |
 

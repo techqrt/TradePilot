@@ -18,7 +18,7 @@ from django.utils import timezone
 from tradepilot_apps.common.exceptions import BusinessRuleError, ForbiddenError
 from tradepilot_apps.common.normalizers import normalize_email, normalize_name
 from tradepilot_apps.companies.models import Contact
-from tradepilot_apps.evidence.models import ConflictSet, ConflictStatus, ErasedPerson, EvidenceClaim, ProfileField
+from tradepilot_apps.evidence.models import ConflictDecision, ConflictSet, ConflictStatus, ErasedPerson, EvidenceClaim, ProfileField
 from tradepilot_apps.evidence.models.erased_person import email_hash, name_hash
 from tradepilot_apps.evidence.services.profile_service import ProfileService
 
@@ -142,6 +142,7 @@ def erase(target: Target, person) -> ErasedPerson:
         conflicts = {claim.conflict_set_id for claim in claims if claim.conflict_set_id}
         ConflictSet.objects.filter(selected_claim_id__in=ids).update(
             status=ConflictStatus.ACCEPTED_AS_UNRESOLVED, selected_claim=None, updated_at=timezone.now())
+        ConflictDecision.objects.filter(selected_claim_id__in=ids).update(selected_claim=None)
         Note.objects.filter(about_claim_id__in=ids).update(about_claim=None)
         ResearchGap.objects.filter(resolved_by_claim_id__in=ids).update(resolved_by_claim=None)
         successors = {claim.pk: claim.superseded_by_id for claim in claims}
@@ -154,6 +155,7 @@ def erase(target: Target, person) -> ErasedPerson:
         EvidenceClaim.objects.filter(pk__in=ids).delete()  # the queryset delete: claims refuse to delete one at a time
         for conflict in ConflictSet.objects.filter(pk__in=conflicts, claims__isnull=True):
             ProfileField.objects.filter(conflict_set=conflict).update(conflict_set=None)
+            ConflictDecision.objects.filter(conflict=conflict).delete()
             conflict.delete()
         for pk in matching_contacts(target):
             Contact.objects.filter(pk=pk).update(full_name="Erased person", email=None, phone=None, linkedin_url=None, job_title=None,

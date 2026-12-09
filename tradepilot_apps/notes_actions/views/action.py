@@ -1,5 +1,6 @@
 import logging
 
+from django.db import transaction
 from rest_framework import status
 from rest_framework.response import Response
 
@@ -67,7 +68,8 @@ class ActionView:
 
     @Common(response_handler=ActionResponseSerializer).exception_handler
     def update_extract(self, params: UpdateAction) -> Response:
-        Action.update(params.action_id, params.fields, User.get_active(params.user_id))
+        with transaction.atomic():
+            Action.update(params.action_id, params.fields, User.get_active(params.user_id), expected_updated_at=params.expected_updated_at)
         logger.info("Action updated: action_id=%s fields=%s by user_id=%s", params.action_id, sorted(params.fields), params.user_id)
         return Response(
             status=status.HTTP_200_OK, data=Utils.success_response_data(message=self.data_update, data=self._row(params.action_id))
@@ -78,7 +80,7 @@ class ActionView:
         action = Action.transition(
             params.action_id, params.status, User.get_active(params.user_id), outcome=params.outcome,
             outcome_note=params.outcome_note, response_sentiment=params.response_sentiment,
-            assigned_to_id=params.assigned_to_id, due_at=params.due_at,
+            assigned_to_id=params.assigned_to_id, due_at=params.due_at, expected_updated_at=params.expected_updated_at,
         )
         logger.info("Action status changed: action_id=%s to=%s by user_id=%s", action.action_id, action.status, params.user_id)
         return Response(

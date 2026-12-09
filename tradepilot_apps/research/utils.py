@@ -14,6 +14,10 @@ class GapUtils(ColumnMapper):
         "status": "status",
         "run_id": "runId",
         "resolved_by_claim_id": "resolvedByClaimId",
+        "decided_by_id": "decidedById",
+        "decided_by__name": "decidedByName",
+        "decided_at": "decidedAt",
+        "decision_note": "decisionNote",
         "created_at": "createdAt",
         "updated_at": "updatedAt",
     }

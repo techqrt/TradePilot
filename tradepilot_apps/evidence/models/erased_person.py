@@ -1,4 +1,5 @@
 import hashlib
+import re
 
 from django.conf import settings
 from django.db import models
@@ -37,3 +38,12 @@ class ErasedPerson(TimestampedModel):
         if name.strip() and ErasedPerson.objects.filter(name_hash=name_hash(name)).exists():
             return True
         return bool(email.strip()) and ErasedPerson.objects.filter(email_hash=email_hash(email)).exists()
+
+    @staticmethod
+    def blocks_value(value) -> bool:
+        """A field value that names, or holds the address of, an erased person ('Name', or 'Name, Title, email')."""
+        for item in value if isinstance(value, list) else [value]:
+            if isinstance(item, str) and (ErasedPerson.blocks(name=item.split(",")[0]) or any(
+                    ErasedPerson.blocks(email=found) for found in re.findall(r"[^\s,;]+@[^\s,;]+", item))):
+                return True
+        return False

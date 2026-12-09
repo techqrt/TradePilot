@@ -11,4 +11,5 @@ class UpdateActionStatus:
     response_sentiment: str | None = None
     assigned_to_id: int | None = None
     due_at: datetime | None = None
+    expected_updated_at: datetime | None = None  # the `updatedAt` the caller read
     user_id: int | None = None

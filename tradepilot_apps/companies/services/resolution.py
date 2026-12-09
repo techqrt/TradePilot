@@ -149,8 +149,7 @@ class EntityDecisions:
             Company.record_identity(company.pk, confidence, resolved=True)
             for gap in ResearchGap.objects.filter(
                     company=company, field_definition__isnull=True, reason=GapReason.BELOW_THRESHOLD, status=GapStatus.OPEN):
-                gap.status = GapStatus.RESOLVED
-                gap.save()
+                gap.resolve_by_system()
 
     @staticmethod
     def reject(company_id: int, legal_entity_id: int, user_id: int, note: str = "") -> None:

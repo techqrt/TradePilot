@@ -3,6 +3,17 @@ from rest_framework import serializers
 from tradepilot_apps.common.serializers.response import EnvelopeSerializer
 
 
+class EarlierDecisionSerializer(serializers.Serializer):
+    outcome = serializers.CharField()
+    selectedClaimId = serializers.IntegerField(allow_null=True)
+    resolutionNote = serializers.CharField()
+    resolvedById = serializers.IntegerField()
+    resolvedAt = serializers.DateTimeField()
+    reopenedById = serializers.IntegerField()
+    reopenNote = serializers.CharField()
+    reopenedAt = serializers.DateTimeField()
+
+
 class ConflictSerializer(serializers.Serializer):
     """Competing claims about one field. Every field is optional because callers may select columns with `values`."""
 
@@ -19,6 +30,7 @@ class ConflictSerializer(serializers.Serializer):
     claimCount = serializers.IntegerField(required=False)
     createdAt = serializers.DateTimeField(required=False)
     updatedAt = serializers.DateTimeField(required=False)
+    earlierDecisions = EarlierDecisionSerializer(many=True, required=False)
 
 
 class ConflictResponseSerializer(EnvelopeSerializer):

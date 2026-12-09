@@ -50,7 +50,8 @@ class NoteView:
 
     @Common(response_handler=NoteResponseSerializer).exception_handler
     def update_extract(self, params: UpdateNote) -> Response:
-        Note.update(params.note_id, params.fields, User.get_active(params.user_id), evidence_claim_ids=params.evidence_claim_ids)
+        Note.update(params.note_id, params.fields, User.get_active(params.user_id), evidence_claim_ids=params.evidence_claim_ids,
+                    expected_updated_at=params.expected_updated_at)
         changed = sorted(params.fields) + ([CLAIM_IDS] if params.evidence_claim_ids is not None else [])
         logger.info("Note updated: note_id=%s fields=%s by user_id=%s", params.note_id, changed, params.user_id)
         return Response(

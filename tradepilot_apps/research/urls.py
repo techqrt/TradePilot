@@ -8,6 +8,7 @@ from tradepilot_apps.research.controllers.source import SourceViewController
 
 urlpatterns: list[URLPattern | URLResolver] = [
     path("gap/get_all/", GapViewController.get_all, name="research-gap-get-all"),
+    path("gap/close/", GapViewController.close, name="research-gap-close"),
     path("criteria/create/", CriteriaViewController.create, name="research-criteria-create"),
     path("criteria/update/", CriteriaViewController.update, name="research-criteria-update"),
     path("criteria/delete/", CriteriaViewController.delete, name="research-criteria-delete"),

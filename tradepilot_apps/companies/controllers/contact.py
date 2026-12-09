@@ -44,8 +44,9 @@ class ContactViewController:
     @staticmethod
     @extend_schema(
         summary="Update a contact",
-        description="Change a contact. Send only the fields that change: a field set to null is cleared, a field "
-        "left out is not touched. A contact cannot move to another company, and its name cannot be cleared. Only the person who added it, the sales owner of its company, a MANAGER or an ADMIN can change it (403 otherwise).",
+        description=("Change a contact. Send only the fields that change: a field set to null is cleared, a field "
+            "left out is not touched. A contact cannot move to another company, and its name cannot be cleared. Only the person who added it, the sales owner of its company, a MANAGER or an ADMIN can change it (403 otherwise)."
+            " Optional `expected_updated_at` (the `updatedAt` you read, sent back unchanged): 409 and nothing saved if the record changed since."),
         request=UpdateContactSerializer,
         responses=SwaggerPage.response(description="The updated contact", response=ContactResponseSerializer),
     )

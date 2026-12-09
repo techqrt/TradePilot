@@ -24,6 +24,7 @@ from tradepilot_apps.scoring.tests.base import even_weights
 
 # Everything a person types into a free-text box carries one of these. If a log line or an activity-log row ever holds
 # one of them, personal data has leaked into operations tooling.
+from tradepilot_apps.research.models import ResearchGap
 MARKS = {
     "name": "Priya Privatename",
     "email": "priya.private@example.com",
@@ -38,6 +39,7 @@ MARKS = {
     "body": "mark-body-pitch-the-buyer",
     "score": "mark-score-priya-seems-keen",
     "criteria": "mark-criteria-for-priya-buyers",
+    "evidence": "mark-evidence-priya-told-me",
 }
 
 
@@ -111,6 +113,11 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
         self.sign_in_as("manager@example.com")
         conflict = ConflictSet.objects.get(company=self.company)
         self.put("evidence-conflict-resolve", {"conflict_id": conflict.pk, "accept_as_unresolved": True, "note": MARKS["decision"]})
+        self.put("evidence-conflict-reopen", {"conflict_id": conflict.pk, "note": MARKS["decision"] + "-again"})
+        self.post("evidence-claim-create", {"company_id": self.company.pk, "field_key": "company.status",
+                                             "value": MARKS["evidence"], "note": MARKS["evidence"] + "-note"})
+        gap = ResearchGap.objects.create(company=self.company, reason="UNKNOWN", description="Not known")
+        self.put("research-gap-close", {"gap_id": gap.pk, "status": "WONT_RESOLVE", "note": MARKS["evidence"] + "-gap"})
         self.sign_in()
         self.sign_in_as("manager@example.com")
         self.put("companies-legal-entity-lookup", {"company_id": self.company.pk})
