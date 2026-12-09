@@ -4,6 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
+from django.utils import timezone
 
 from tradepilot_apps.common.model_helpers import (
     apply_fields,
@@ -139,9 +140,25 @@ class Contact(EvidenceBackedModel, TimestampedModel, SoftDeleteModel):
     def update(contact_id: int, fields: dict) -> "Contact":
         """Changes only the given columns; a key set to None clears that column."""
         contact = Contact._get_active(contact_id)
+        before = (contact.email, contact.phone)
         apply_fields(contact, fields, Contact.UPDATABLE)
         if "email" in fields:
             contact._keep_do_not_contact()
+        contact.save()
+        if contact.verification_status == VerificationStatus.VERIFIED and (contact.email, contact.phone) != before:
+            # The evidence behind the badge described the old address or number.
+            contact.verification_status = VerificationStatus.USER_PROVIDED
+            contact.last_verified_at = None
+            contact.save()
+        return contact
+
+    @staticmethod
+    def mark_verified(contact_id: int, claims: list) -> "Contact":
+        """VERIFIED rests on linked VERIFIED claims (`check_verified_has_evidence` refuses it otherwise)."""
+        contact = Contact._get_active(contact_id)
+        contact.evidence_claims.add(*claims)
+        contact.verification_status = VerificationStatus.VERIFIED
+        contact.last_verified_at = timezone.now()
         contact.save()
         return contact
 

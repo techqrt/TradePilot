@@ -36,6 +36,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("search/get/", SearchViewController.get, name="companies-search-get"),
     path("contact/create/", ContactViewController.create, name="companies-contact-create"),
     path("contact/update/", ContactViewController.update, name="companies-contact-update"),
+    path("contact/verify/", ContactViewController.verify, name="companies-contact-verify"),
     path("contact/delete/", ContactViewController.delete, name="companies-contact-delete"),
     path("contact/get/", ContactViewController.get, name="companies-contact-get"),
     path("contact/get_all/", ContactViewController.get_all, name="companies-contact-get-all"),

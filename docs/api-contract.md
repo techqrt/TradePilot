@@ -39,7 +39,7 @@ Status of the backend: the endpoints under `/api/v1/` listed in section 6. The f
 | Accept or dismiss a suggestion | any signed-in user |
 | Confirm, reject or look up a company's legal entity | the company's creator, its sales owner, MANAGER, ADMIN |
 | Set or clear a sales-owned profile field | the company's creator, its sales owner, MANAGER, ADMIN |
-| Decide or reopen an evidence conflict | MANAGER or ADMIN |
+| Decide or reopen an evidence conflict, confirm a claim against its source, verify a contact | MANAGER or ADMIN |
 | Add evidence about a company, or close or reopen one of its research gaps | the company's creator, its sales owner, MANAGER, ADMIN |
 | Start a research run on a company | the company's creator, its sales owner, MANAGER, ADMIN |
 | Cancel a research run | the person who started it, the company's sales owner, MANAGER, ADMIN |
@@ -104,6 +104,7 @@ Rules a client should reflect:
 - A fact the system does not know is **absent** (value `null`, status `null` in the profile), never a placeholder. Unknowns appear on the research gap list.
 - `profile/get` returns **every** live dictionary field, researched or not, grouped by module. `claimCount`, `hasConflict`, `openGaps` and `hasRestrictedEvidence` tell the screen what to show.
 - Claims are append-only: a newer claim supersedes an older one and the old one stays listed (`current_only=true` hides superseded claims).
+- A MANAGER or ADMIN confirms a researched claim with `evidence/claim/verify/` (a required note): it adds a new `VERIFIED` claim with the same value, source category, source and quote, and replaces the old one. A confirmation never adds a source category, so a field that needs two categories still needs a second source. A contact becomes `VERIFIED` only with `companies/contact/verify/`, which needs a `VERIFIED` profile value naming its email or phone; changing the contact's email or phone afterwards resets it to `USER_PROVIDED`.
 - A person adds or corrects evidence with `evidence/claim/create/`: it is `USER_PROVIDED`, never `VERIFIED` by itself. A value that disagrees with research opens a conflict; it does not replace anything.
 - Updating a company, contact, note or action: send back the `updatedAt` you read as `expected_updated_at`, exactly as received (a browser `Date` drops microseconds), and a change made by someone else in between answers 409 instead of being overwritten.
 - Evidence from a source whose terms forbid showing it (`RESTRICTED`) is hidden from every read by default. A MANAGER or ADMIN can ask for it with `include_restricted=true`.
@@ -144,12 +145,12 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Companies, Add company (`companies`, `company-new`, `add-company`) | `companies/company/get_all/`, `create/`, `update/`, `delete/` | Filters: `entity_kind`, `country_code`, `owner_id`; `search_key` looks at the name, domain and aliases |
 | Prospects, Add prospect (`prospects`, `prospect-new`, `add-prospect`) | the same company endpoints | A prospect is a company in the funnel; there is no separate prospect resource |
 | Company page (`company`) | `companies/company/get/`, `profile/get/`, `research/gap/get_all/`, `evidence/claim/get_all/`, `notes-actions/note/get_all/`, `action/get_all/`, `suggestion/get_all/`, `timeline/get_all/`, `engagement/get/` | The profile holds the 144 draft fields as dictionary rows |
-| Contacts, Add contact (`contacts`, `contact-new`, `add-contact`) | `companies/contact/get_all/?company_id=`, `create/`, `update/`, `delete/` | The list is per company; there is no list across companies |
+| Contacts, Add contact (`contacts`, `contact-new`, `add-contact`) | `companies/contact/get_all/?company_id=`, `create/`, `update/`, `verify/`, `delete/` | The list is per company; there is no list across companies. `verify/` is MANAGER or ADMIN and needs verified evidence (409 otherwise) |
 | Contact page (`contact-detail`) | `companies/contact/get/`, `notes-actions/timeline/get_all/?contact_id=`, `note/get_all/?contact_id=`, `action/get_all/?contact_id=` | |
 | Follow-ups (`followups`) | `notes-actions/action/get_all/`, `action/count/`, `action/update_status/`, `action/update/`, `action/delete/` | Filters: `assigned_to` (`me` allowed), `status`, `priority`, `action_type`, `channel`, `outcome`, `due` (`overdue`, `today`, `this_week`), `due_from`, `due_to` for the calendar |
 | Start follow-up (`followup-new`, `start-followup`) | `notes-actions/action/create/`, `suggestion/get_all/`, `suggestion/accept/`, `suggestion/dismiss/` | One endpoint serves both duplicate screens |
 | Pipeline, Create opportunity (`pipeline`, `add-deal`, `opportunity-new`) | `companies/pipeline/get_all/`, `companies/pipeline/summary/get/`, `profile/field/update/`, `profile/field/clear/` with the `internal.*` field keys | Stage, value, probability and PO status are sales-owned dictionary fields: one opportunity per company. Stages: Research, Contacted, Qualified, Quotation, Negotiation, Won, Lost. The Sales Owner is `owner_id` on the company |
-| Evidence and confidence (`evidence-review`) | `evidence/claim/get_all/`, `get/`, `create/`, `evidence/conflict/get_all/`, `evidence/conflict/resolve/`, `reopen/`, `research/gap/get_all/`, `gap/close/`, `profile/get/` | Resolving or reopening a conflict is MANAGER or ADMIN and needs a note; `earlierDecisions` shows what was decided before |
+| Evidence and confidence (`evidence-review`) | `evidence/claim/get_all/`, `get/`, `create/`, `verify/`, `evidence/conflict/get_all/`, `evidence/conflict/resolve/`, `reopen/`, `research/gap/get_all/`, `gap/close/`, `profile/get/` | Resolving or reopening a conflict is MANAGER or ADMIN and needs a note; `earlierDecisions` shows what was decided before |
 | 144-field schema (`schema`) | `dictionary/field/get_all/`, `get/`, `profile/get/` | Fields are data. The dictionary is a draft until the business approves it; the 144 versus 180 to 200 question is open |
 | Opportunity scoring, score detail (`opportunity-scoring`, `opportunity-score-detail`) | `scoring/queue/get_all/`, `scoring/queue/summary/get/`, `scoring/score/create/`, `create_manual/`, `get/`, `get_all/` | A manual score is the current one; the latest system score is shown beside it. Scoring needs a config an ADMIN activated. CSV export is built from the queue; imported companies appear in it as pending |
 | Import data (`import-data`) | `intake/import/create/`, `update_mapping/`, `row/get_all/`, `run/`, `delete/`, `get/`, `get_all/` | Companies, with an optional contact, pipeline values and a note per row. The upload limit is 10 MB (the screen says 25) and 1,000 rows. No trade records |
@@ -1113,6 +1114,51 @@ Response `data` (The updated contact; camelCase):
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
 
+#### `PUT /api/v1/companies/contact/verify/`
+
+**Verify a contact from evidence (MANAGER or ADMIN)**
+
+- Access: MANAGER or ADMIN
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Mark a contact VERIFIED. It needs evidence: the company's profile must hold the contact's email or phone as a VERIFIED value (confirm the claim with `evidence/claim/verify/` and have enough source categories), and the VERIFIED claims behind it are linked to the contact, which also gets `lastVerifiedAt`. MANAGER or ADMIN only. 409 when no verified evidence names the contact's email or phone. Changing the contact's email or phone afterwards resets it to USER_PROVIDED. Calling it again renews the date.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `contact_id` | integer | yes | min 1 |
+
+Response `data` (The verified contact; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `contactId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `companyCountryCode` | string, or null |  |
+| `companyOwnerName` | string, or null |  |
+| `fullName` | string |  |
+| `jobTitle` | string, or null |  |
+| `seniority` | string, or null |  |
+| `department` | string, or null |  |
+| `buyingRole` | string, or null |  |
+| `influenceLevel` | string, or null |  |
+| `email` | string, or null |  |
+| `phone` | string, or null |  |
+| `linkedinUrl` | string, or null |  |
+| `preferredChannel` | string, or null |  |
+| `dataOrigin` | string |  |
+| `externalRef` | string, or null |  |
+| `doNotContact` | boolean |  |
+| `verificationStatus` | string |  |
+| `confidence` | integer, or null |  |
+| `lastVerifiedAt` | string (date-time), or null |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
 #### `GET /api/v1/companies/dashboard/get/`
 
 **Dashboard totals**
@@ -1967,6 +2013,55 @@ Response `data` (A page of claims; camelCase; `values=` can trim fields):
 | `data[].researchRunId` | integer, or null |  |
 | `data[].intakeId` | integer, or null |  |
 | `data[].createdAt` | string (date-time) |  |
+
+#### `POST /api/v1/evidence/claim/verify/`
+
+**Confirm a claim against its source (MANAGER or ADMIN)**
+
+- Access: MANAGER or ADMIN
+- Success: 201. Other answers: 400, 401, 403, 404, 409.
+
+A MANAGER or ADMIN who has checked a researched claim against the source it cites confirms it, with a required `note`. This adds a new VERIFIED claim with the same value, source category, source and quoted line, the confirmer and the time, and replaces the old claim (which is kept). The source category does not change, so a field that needs two categories still needs a second one. 404 for an unknown or restricted claim; 409 when the claim is not current, is part of a conflict, is already verified, has no source, quote or value, the field does not take a person's entry, or the value names an erased person.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `claim_id` | integer | yes | min 1 |
+| `note` | string | yes | max length 5000 |
+
+Response `data` (The new VERIFIED claim; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `claimId` | integer |  |
+| `companyId` | integer |  |
+| `fieldDefinitionId` | integer |  |
+| `fieldKey` | string |  |
+| `fieldLabel` | string |  |
+| `value` | any, or null |  |
+| `sourceType` | string |  |
+| `sourceId` | integer, or null |  |
+| `sourceTitle` | string, or null |  |
+| `sourceUrl` | string, or null |  |
+| `sourcePublisher` | string, or null |  |
+| `sourceProvider` | string, or null |  |
+| `sourceDate` | string (date), or null |  |
+| `retrievedAt` | string (date-time), or null |  |
+| `complianceStatus` | string, or null |  |
+| `supportingEvidence` | string |  |
+| `evidenceScope` | string, or null |  |
+| `confidence` | integer, or null |  |
+| `lastVerifiedAt` | string (date-time), or null |  |
+| `verificationStatus` | string |  |
+| `conflictSetId` | integer, or null |  |
+| `supersededById` | integer, or null |  |
+| `isAiGenerated` | boolean |  |
+| `extractedBy` | string |  |
+| `enteredById` | integer, or null |  |
+| `researchRunId` | integer, or null |  |
+| `intakeId` | integer, or null |  |
+| `createdAt` | string (date-time) |  |
 
 #### `GET /api/v1/evidence/conflict/get_all/`
 

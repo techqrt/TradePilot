@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from tradepilot_apps.accounts.permissions import IsManagerOrAdminRole
 from tradepilot_apps.common.serializer_validations import SerializerValidations
 from tradepilot_apps.common.serializers.response import EnvelopeSerializer
 from tradepilot_apps.common.swagger import SwaggerPage
@@ -12,6 +13,7 @@ from tradepilot_apps.companies.serializers.request.create.contact import CreateC
 from tradepilot_apps.companies.serializers.request.delete.contact import DeleteContactSerializer
 from tradepilot_apps.companies.serializers.request.get.contact import GetAllContactsSerializer, GetContactSerializer
 from tradepilot_apps.companies.serializers.request.update.contact import UpdateContactSerializer
+from tradepilot_apps.companies.serializers.request.update.contact_verify import VerifyContactSerializer
 from tradepilot_apps.companies.serializers.response.get.contact import ContactResponseSerializer
 from tradepilot_apps.companies.serializers.response.get_all.contact import ContactListResponseSerializer
 from tradepilot_apps.companies.views.contact import ContactView
@@ -40,6 +42,23 @@ class ContactViewController:
     @SerializerValidations(serializer=CreateContactSerializer).validate
     def create(request: Request) -> Response:
         return ContactView().create_extract(params=request.params)
+
+    @staticmethod
+    @extend_schema(
+        summary="Verify a contact from evidence (MANAGER or ADMIN)",
+        description="Mark a contact VERIFIED. It needs evidence: the company's profile must hold the contact's email or "
+        "phone as a VERIFIED value (confirm the claim with `evidence/claim/verify/` and have enough source categories), "
+        "and the VERIFIED claims behind it are linked to the contact, which also gets `lastVerifiedAt`. MANAGER or "
+        "ADMIN only. 409 when no verified evidence names the contact's email or phone. Changing the contact's email or "
+        "phone afterwards resets it to USER_PROVIDED. Calling it again renews the date.",
+        request=VerifyContactSerializer,
+        responses=SwaggerPage.response(description="The verified contact", response=ContactResponseSerializer),
+    )
+    @api_view(["PUT"])
+    @permission_classes([IsManagerOrAdminRole])
+    @SerializerValidations(serializer=VerifyContactSerializer).validate
+    def verify(request: Request) -> Response:
+        return ContactView().verify_extract(params=request.params)
 
     @staticmethod
     @extend_schema(

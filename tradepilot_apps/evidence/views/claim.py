@@ -16,9 +16,11 @@ from tradepilot_apps.common.models import SourceType
 from tradepilot_apps.dictionary.models import FieldDefinition, OwnerType
 from tradepilot_apps.evidence.dataclasses.request.create.claim import CreateClaim
 from tradepilot_apps.evidence.dataclasses.request.get.claim import GetAllClaims, GetClaim
+from tradepilot_apps.evidence.dataclasses.request.update.claim_verify import VerifyClaim
 from tradepilot_apps.evidence.models import ErasedPerson, EvidenceClaim
 from tradepilot_apps.evidence.serializers.response.get.claim import ClaimResponseSerializer
 from tradepilot_apps.evidence.serializers.response.get_all.claim import ClaimListResponseSerializer
+from tradepilot_apps.evidence.services.claim_verification import ClaimVerification
 from tradepilot_apps.evidence.services.evidence_intake import EvidenceIntake
 from tradepilot_apps.evidence.services.guards import COLUMN_BACKED_KEYS
 from tradepilot_apps.evidence.utils import ClaimUtils
@@ -33,6 +35,7 @@ class ClaimView:
 
     def __init__(self) -> None:
         self.data_create = "Evidence added"
+        self.data_verify = "Claim confirmed"
         self.data_get = "Claim fetched"
         self.data_get_all = "Claims fetched"
         self.data_no_match = "Claim not found"
@@ -60,6 +63,16 @@ class ClaimView:
         row = EvidenceClaim.get(claim.claim_id, mapper.db_columns)
         return Response(
             status=status.HTTP_201_CREATED, data=Utils.success_response_data(message=self.data_create, data=mapper.mapper([row])[0])
+        )
+
+    @Common(response_handler=ClaimResponseSerializer).exception_handler
+    def verify_extract(self, params: VerifyClaim) -> Response:
+        claim = ClaimVerification.verify(params.claim_id, User.get_active(params.user_id), params.note)
+        logger.info("Claim confirmed: claim_id=%s replaces claim_id=%s by user_id=%s", claim.claim_id, params.claim_id, params.user_id)
+        mapper = ClaimUtils()
+        row = EvidenceClaim.get(claim.claim_id, mapper.db_columns)
+        return Response(
+            status=status.HTTP_201_CREATED, data=Utils.success_response_data(message=self.data_verify, data=mapper.mapper([row])[0])
         )
 
     @Common(response_handler=ClaimResponseSerializer).exception_handler

@@ -99,4 +99,11 @@ class Constants:
     conflict_still_open = "This conflict is still open"
     conflict_not_latest = "Only the latest conflict of a field can be reopened"
     conflict_no_disagreement = "The current evidence no longer disagrees, so there is nothing to reopen"
+    claim_not_current = "Only a current claim can be confirmed; this one was replaced by a newer claim"
+    claim_in_conflict = "This claim is part of a conflict. Decide the conflict first"
+    claim_already_verified = "This claim is already verified"
+    claim_cannot_be_checked = "Only a claim that cites a source, a quoted line and a value can be confirmed"
+    claim_field_no_entry = "This field does not take a person's confirmation"
+    contact_nothing_verified = ("No verified evidence names this contact's email or phone. Confirm the claim with "
+                                "evidence/claim/verify/ first, once the field has enough source categories")
     request_id_header = "X-Request-ID"

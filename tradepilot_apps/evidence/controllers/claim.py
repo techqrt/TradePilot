@@ -5,10 +5,12 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from tradepilot_apps.accounts.permissions import IsManagerOrAdminRole
 from tradepilot_apps.common.models import SourceType, VerificationStatus
 from tradepilot_apps.common.serializer_validations import SerializerValidations
 from tradepilot_apps.common.swagger import SwaggerPage
 from tradepilot_apps.evidence.serializers.request.create.claim import CreateClaimSerializer
+from tradepilot_apps.evidence.serializers.request.update.claim_verify import VerifyClaimSerializer
 from tradepilot_apps.evidence.serializers.request.get.claim import GetAllClaimsSerializer, GetClaimSerializer
 from tradepilot_apps.evidence.serializers.response.get.claim import ClaimResponseSerializer
 from tradepilot_apps.evidence.serializers.response.get_all.claim import ClaimListResponseSerializer
@@ -38,6 +40,24 @@ class ClaimViewController:
     @SerializerValidations(serializer=CreateClaimSerializer).validate
     def create(request: Request) -> Response:
         return ClaimView().create_extract(params=request.params)
+
+    @staticmethod
+    @extend_schema(
+        summary="Confirm a claim against its source (MANAGER or ADMIN)",
+        description="A MANAGER or ADMIN who has checked a researched claim against the source it cites confirms it, with a "
+        "required `note`. This adds a new VERIFIED claim with the same value, source category, source and quoted line, "
+        "the confirmer and the time, and replaces the old claim (which is kept). The source category does not change, so "
+        "a field that needs two categories still needs a second one. 404 for an unknown or restricted claim; 409 when "
+        "the claim is not current, is part of a conflict, is already verified, has no source, quote or value, the field "
+        "does not take a person's entry, or the value names an erased person.",
+        request=VerifyClaimSerializer,
+        responses=SwaggerPage.response(description="The new VERIFIED claim", response=ClaimResponseSerializer, success=201),
+    )
+    @api_view(["POST"])
+    @permission_classes([IsManagerOrAdminRole])
+    @SerializerValidations(serializer=VerifyClaimSerializer).validate
+    def verify(request: Request) -> Response:
+        return ClaimView().verify_extract(params=request.params)
 
     @staticmethod
     @extend_schema(

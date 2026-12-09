@@ -18,7 +18,9 @@ from tradepilot_apps.companies.dataclasses.request.create.contact import CreateC
 from tradepilot_apps.companies.dataclasses.request.delete.contact import DeleteContact
 from tradepilot_apps.companies.dataclasses.request.get.contact import GetAllContacts, GetContact
 from tradepilot_apps.companies.dataclasses.request.update.contact import UpdateContact
+from tradepilot_apps.companies.dataclasses.request.update.contact_verify import VerifyContact
 from tradepilot_apps.companies.models import Company, Contact
+from tradepilot_apps.companies.services.contact_verification import ContactVerification
 from tradepilot_apps.companies.serializers.response.get.contact import ContactResponseSerializer
 from tradepilot_apps.companies.serializers.response.get_all.contact import ContactListResponseSerializer
 from tradepilot_apps.companies.utils import ContactUtils
@@ -34,6 +36,7 @@ class ContactView:
         self.data_create = "Contact created"
         self.data_update = "Contact updated"
         self.data_delete = "Contact deleted"
+        self.data_verify = "Contact verified"
         self.data_get = "Contact fetched"
         self.data_get_all = "Contacts fetched"
         self.data_no_match = "Contact not found"
@@ -70,6 +73,16 @@ class ContactView:
         return Response(
             status=status.HTTP_200_OK,
             data=Utils.success_response_data(message=self.data_update, data=self._row(params.contact_id)),
+        )
+
+    @Common(response_handler=ContactResponseSerializer).exception_handler
+    def verify_extract(self, params: VerifyContact) -> Response:
+        with transaction.atomic():
+            ContactVerification.verify(params.contact_id)
+        logger.info("Contact verified: contact_id=%s by user_id=%s", params.contact_id, params.user_id)
+        return Response(
+            status=status.HTTP_200_OK,
+            data=Utils.success_response_data(message=self.data_verify, data=self._row(params.contact_id)),
         )
 
     @Common(response_handler=EnvelopeSerializer).exception_handler

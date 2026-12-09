@@ -11,6 +11,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("profile/field/update/", ProfileFieldViewController.update, name="evidence-profile-field-update"),
     path("profile/field/clear/", ProfileFieldViewController.clear, name="evidence-profile-field-clear"),
     path("evidence/claim/create/", ClaimViewController.create, name="evidence-claim-create"),
+    path("evidence/claim/verify/", ClaimViewController.verify, name="evidence-claim-verify"),
     path("evidence/claim/get/", ClaimViewController.get, name="evidence-claim-get"),
     path("evidence/claim/get_all/", ClaimViewController.get_all, name="evidence-claim-get-all"),
     path("evidence/conflict/get_all/", ConflictViewController.get_all, name="evidence-conflict-get-all"),

@@ -6,12 +6,13 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import resolve, reverse
 
 from tradepilot_apps.activity_log.models import ActivityLog
-from tradepilot_apps.common.models import ScoreDimension
+from tradepilot_apps.common.models import ScoreDimension, SourceType, VerificationStatus
 from tradepilot_apps.common.tests.test_route_guard import ROUTES
 from tradepilot_apps.companies.models import LegalEntity
-from tradepilot_apps.dictionary.models import OwnerType
+from tradepilot_apps.dictionary.models import DataType, OwnerType
 from tradepilot_apps.evidence.models import ConflictSet
-from tradepilot_apps.evidence.tests.factories import make_definition
+from tradepilot_apps.evidence.services.evidence_intake import EvidenceIntake
+from tradepilot_apps.evidence.tests.factories import NOW, make_definition, make_source
 from tradepilot_apps.notes_actions.models import Action
 from tradepilot_apps.notes_actions.services.suggestion_intake import SuggestionIntake
 from tradepilot_apps.notes_actions.tests.test_suggestion_intake import IntakeTestCase
@@ -118,6 +119,16 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
                                              "value": MARKS["evidence"], "note": MARKS["evidence"] + "-note"})
         gap = ResearchGap.objects.create(company=self.company, reason="UNKNOWN", description="Not known")
         self.put("research-gap-close", {"gap_id": gap.pk, "status": "WONT_RESOLVE", "note": MARKS["evidence"] + "-gap"})
+        source = make_source()
+        quoted = EvidenceIntake.add_claim(
+            company=self.company, definition=make_definition("company.to_confirm", label="To confirm"), value=MARKS["evidence"],
+            source_type=source.source_type, source=source, supporting_evidence=MARKS["evidence"] + "-quote")
+        self.post("evidence-claim-verify", {"claim_id": quoted.pk, "note": MARKS["decision"] + "-checked"})
+        EvidenceIntake.add_claim(
+            company=self.company, definition=make_definition("people.email_1", label="Email 1", data_type=DataType.EMAIL),
+            value=MARKS["email"], source_type=SourceType.GOVERNMENT_REGISTRY, source=make_source(SourceType.GOVERNMENT_REGISTRY),
+            supporting_evidence="quote", last_verified_at=NOW, verification_status=VerificationStatus.VERIFIED)
+        self.put("companies-contact-verify", {"contact_id": pat})
         self.sign_in()
         self.sign_in_as("manager@example.com")
         self.put("companies-legal-entity-lookup", {"company_id": self.company.pk})
