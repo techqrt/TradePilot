@@ -24,7 +24,7 @@ class RunSerializer(serializers.Serializer):
     criteriaQuestions = serializers.ListField(child=serializers.CharField(), required=False, allow_null=True,
                                               help_text="A copy of what the run used; null for a run without criteria")
     criteriaDepth = serializers.CharField(required=False, allow_null=True)
-    criteriaEvidenceThreshold = serializers.CharField(required=False, allow_null=True, help_text="Recorded, not applied by a run yet")
+    criteriaEvidenceThreshold = serializers.CharField(required=False, allow_null=True, help_text="Applied when the run ends: fields on one kind of source get a NEEDS_VERIFICATION gap")
     criteriaRecencyDays = serializers.IntegerField(required=False, allow_null=True)
     criteriaSources = serializers.ListField(child=serializers.CharField(), required=False, allow_null=True)
     requestedById = serializers.IntegerField(required=False)

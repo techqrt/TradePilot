@@ -201,7 +201,7 @@ class CriteriaApiTests(RunApiTestCase):
         self.assertTrue(all(item["label"] for item in data["questions"]))
         self.assertEqual({item["value"]: item["searchBudget"] for item in data["depths"]}, {"STANDARD": 40, "COMPREHENSIVE": 80, "DEEP_DIVE": 120})
         self.assertEqual([(item["value"], item["enforced"]) for item in data["evidenceThresholds"]],
-                         [("ANY_SOURCE", False), ("PREFER_CORROBORATED", False), ("TWO_INDEPENDENT", False)])
+                         [("ANY_SOURCE", True), ("PREFER_CORROBORATED", True), ("TWO_INDEPENDENT", True)])
         self.assertEqual({item["value"]: item["days"] for item in data["recencies"]}, {"DAYS_90": 90, "MONTHS_12": 365, "MONTHS_24": 730})
         self.assertEqual([item["sourceKey"] for item in data["sources"]], ALL_SOURCES)
         self.assertEqual(set(data["sources"][0]), {"sourceKey", "name", "state"})

@@ -133,6 +133,7 @@ class ResearchRuns:
             )
             logger.info("Research run ended: run_id=%s status=%s", run_id, status)
             if status != RunStatus.CANCELLED:  # a person who stopped it does not want more work made from it
+                ResearchRuns._apply_evidence_threshold(run_id)  # first, so its gaps can become suggestions
                 ResearchRuns._propose_suggestions(run_id)
                 ResearchRuns._score_company(run_id)
         return bool(changed)
@@ -156,6 +157,48 @@ class ResearchRuns:
             logger.info("Company scored after research run: run_id=%s score_id=%s", run_id, score.pk)
         except Exception:  # noqa: BLE001 - the score can be asked for again; the run has already ended
             logger.exception("Could not score the company after research run_id=%s", run_id)
+
+    @staticmethod
+    def _apply_evidence_threshold(run_id: int) -> None:
+        """Applies the run's evidence threshold to what the run found: a NEEDS_VERIFICATION gap for each researched field
+        whose current values rest on one independent source category only. PREFER_CORROBORATED checks the fields the
+        dictionary already wants corroborated (minimum 2 or more), TWO_INDEPENDENT every field; ANY_SOURCE or no criteria
+        does nothing. Restricted sources and a person's or our own entries do not count; a field in an open conflict is
+        left to the conflict. Never raises and never changes how the run ended. Rules only, no provider call."""
+        try:
+            from tradepilot_apps.common.models import ComplianceStatus, SourceType
+            from tradepilot_apps.dictionary.models import FieldDefinition, OwnerType
+            from tradepilot_apps.evidence.models import ConflictStatus, EvidenceClaim
+            from tradepilot_apps.evidence.services.profile_service import NOT_INDEPENDENT_SOURCES
+            from tradepilot_apps.research.agents.common import open_gap
+            from tradepilot_apps.research.models import EvidenceThreshold, GapReason
+
+            run = ResearchRun.objects.select_related("company").filter(pk=run_id, company__is_active=True).first()
+            if run is None or run.criteria_evidence_threshold not in (EvidenceThreshold.PREFER_CORROBORATED, EvidenceThreshold.TWO_INDEPENDENT):
+                return
+            definitions = FieldDefinition.objects.filter(
+                pk__in=EvidenceClaim.objects.filter(research_run=run).values("field_definition_id"), owner_type=OwnerType.RESEARCH
+            )
+            if run.criteria_evidence_threshold == EvidenceThreshold.PREFER_CORROBORATED:
+                definitions = definitions.filter(min_source_categories__gte=2)
+            opened = 0
+            for definition in definitions:
+                current = EvidenceClaim.objects.filter(company=run.company, field_definition=definition, superseded_by__isnull=True)
+                if current.filter(conflict_set__status=ConflictStatus.OPEN).exists():
+                    continue
+                categories = set(
+                    current.exclude(source__compliance_status=ComplianceStatus.RESTRICTED)
+                    .exclude(source_type__in=NOT_INDEPENDENT_SOURCES).values_list("source_type", flat=True)
+                )
+                if len(categories) != 1:
+                    continue
+                found = SourceType(next(iter(categories))).label
+                open_gap(run.company, definition, GapReason.NEEDS_VERIFICATION,
+                         f"Only one kind of source so far ({found}); the research criteria ask for a second independent source.", run)
+                opened += 1
+            logger.info("Evidence threshold applied: run_id=%s threshold=%s fields_short=%s", run_id, run.criteria_evidence_threshold, opened)
+        except Exception:  # noqa: BLE001 - the gaps are a bonus; the run has already ended
+            logger.exception("Could not apply the evidence threshold after research run_id=%s", run_id)
 
     @staticmethod
     def _propose_suggestions(run_id: int) -> None:

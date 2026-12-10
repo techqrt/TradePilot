@@ -32,7 +32,7 @@ class CriteriaViewController:
         summary="Save a research criteria set",
         description="Save which questions to answer, how deep to go, how recent events must be and which sources to use. Any signed-in "
         "user; the set is shared. Take the keys from `research/criteria/options/get/`. Keep web search or the website reader on. "
-        "The evidence threshold is recorded but not applied by a run yet. The name must be new (409 otherwise).",
+        "At the end of a run the evidence threshold opens a 'needs a second source' gap for fields resting on one kind of source. The name must be new (409 otherwise).",
         request=CreateCriteriaSerializer,
         responses=SwaggerPage.response(description="The new criteria set", response=CriteriaResponseSerializer, success=201),
     )
@@ -101,8 +101,8 @@ class CriteriaViewController:
     @staticmethod
     @extend_schema(
         summary="Choices for a research criteria form",
-        description="The twelve questions, the depths with the calls a run may make at each, the evidence thresholds (`enforced` false: "
-        "recorded, not applied yet), the recency windows and the sources with their current state. Any signed-in user.",
+        description="The twelve questions, the depths with the calls a run may make at each, the evidence thresholds (`enforced` true: "
+        "applied when a run ends), the recency windows and the sources with their current state. Any signed-in user.",
         parameters=[*SwaggerPage.get_parameters()],
         responses=SwaggerPage.response(description="The choices", response=CriteriaOptionsResponseSerializer),
     )

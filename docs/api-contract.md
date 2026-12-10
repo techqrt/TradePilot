@@ -156,7 +156,7 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Import data (`import-data`) | `intake/import/create/`, `update_mapping/`, `row/get_all/`, `run/`, `delete/`, `get/`, `get_all/` | Companies, with an optional contact, pipeline values and a note per row. The upload limit is 10 MB (the screen says 25) and 1,000 rows. No trade records |
 | Entity resolution (`entity-resolution`) | `companies/resolution/get_all/`, `companies/legal_entity/get/`, `data/get/`, `confirm/`, `reject/`, `lookup/`, `companies/alias/get_all/`, `companies/relationship/get_all/` | Candidates come from GLEIF only; a company GLEIF does not list cannot be confirmed. Merging duplicates: `companies/company/merge_preview/`, `merge/` (manager or admin) |
 | Sources (`sources`, `source-enrichment`) | `research/source/get_all/` | Read-only, with real status. Ticking sources for a run is part of the saved criteria (`research/criteria/`) |
-| Research criteria (`research-criteria`, `research-workspace` choices) | `research/criteria/options/get/`, `create/`, `update/`, `delete/`, `get/`, `get_all/`, `research/run/create/` with `criteria_id` | Shared sets; the evidence threshold is recorded but not applied yet |
+| Research criteria (`research-criteria`, `research-workspace` choices) | `research/criteria/options/get/`, `create/`, `update/`, `delete/`, `get/`, `get_all/`, `research/run/create/` with `criteria_id` | Shared sets; when a run ends, the evidence threshold opens a `NEEDS_VERIFICATION` gap for each field resting on one kind of independent source (Prefer corroborated: fields whose dictionary minimum is 2 or more; Two independent: every field the run found) |
 | Dashboard (`dashboard`) | `companies/dashboard/get/` | Worked out when asked, nothing stored: prospects and the change since the first of the month, high-intent count (null without an active configuration with a HIGH threshold), open pipeline value (every stage except Won and Lost) and the stage totals, priority accounts, recent prospects, contacts, follow-ups, waiting suggestions. No trade figures and no prospects-by-source (no data) |
 | Header search box | `companies/search/get/` | Companies (name, domain, aliases) and contacts (name, email, job title), up to `limit` rows each in alphabetical order with the full `totalCount`; at least 2 characters; the term is not logged. No HS codes, phone, notes or follow-ups |
 | Company page: identity and group | `companies/company/identity/get/` | Confirmed legal entity with parents and subsidiaries (candidates are only counted), other names, corporate links, merges, possible duplicates (same website, or same name and country: a hint, not a decision) |
@@ -3702,7 +3702,7 @@ Response `data` (The coverage; camelCase; `values=` can trim fields):
 - Access: Any signed-in user
 - Success: 201. Other answers: 400, 401, 403, 404, 409.
 
-Save which questions to answer, how deep to go, how recent events must be and which sources to use. Any signed-in user; the set is shared. Take the keys from `research/criteria/options/get/`. Keep web search or the website reader on. The evidence threshold is recorded but not applied by a run yet. The name must be new (409 otherwise).
+Save which questions to answer, how deep to go, how recent events must be and which sources to use. Any signed-in user; the set is shared. Take the keys from `research/criteria/options/get/`. Keep web search or the website reader on. At the end of a run the evidence threshold opens a 'needs a second source' gap for fields resting on one kind of source. The name must be new (409 otherwise).
 
 Request body (JSON, snake_case):
 
@@ -3830,7 +3830,7 @@ Response `data` (A page of criteria sets; camelCase; `values=` can trim fields):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-The twelve questions, the depths with the calls a run may make at each, the evidence thresholds (`enforced` false: recorded, not applied yet), the recency windows and the sources with their current state. Any signed-in user.
+The twelve questions, the depths with the calls a run may make at each, the evidence thresholds (`enforced` true: applied when a run ends), the recency windows and the sources with their current state. Any signed-in user.
 
 | Query parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -3850,7 +3850,7 @@ Response `data` (The choices; camelCase; `values=` can trim fields):
 | `evidenceThresholds` | array of object |  |
 | `evidenceThresholds[].value` | string |  |
 | `evidenceThresholds[].label` | string |  |
-| `evidenceThresholds[].enforced` | boolean | false: the choice is recorded but a run does not apply it yet |
+| `evidenceThresholds[].enforced` | boolean | true: a run applies the choice when it ends |
 | `recencies` | array of object |  |
 | `recencies[].value` | string |  |
 | `recencies[].label` | string |  |
@@ -4026,7 +4026,7 @@ Response `data` (The run after cancelling; camelCase):
 | `criteriaName` | string, or null |  |
 | `criteriaQuestions` | array of string, or null | A copy of what the run used; null for a run without criteria |
 | `criteriaDepth` | string, or null |  |
-| `criteriaEvidenceThreshold` | string, or null | Recorded, not applied by a run yet |
+| `criteriaEvidenceThreshold` | string, or null | Applied when the run ends: fields on one kind of source get a NEEDS_VERIFICATION gap |
 | `criteriaRecencyDays` | integer, or null |  |
 | `criteriaSources` | array of string, or null |  |
 | `requestedById` | integer |  |
@@ -4089,7 +4089,7 @@ Response `data` (The new run; camelCase):
 | `criteriaName` | string, or null |  |
 | `criteriaQuestions` | array of string, or null | A copy of what the run used; null for a run without criteria |
 | `criteriaDepth` | string, or null |  |
-| `criteriaEvidenceThreshold` | string, or null | Recorded, not applied by a run yet |
+| `criteriaEvidenceThreshold` | string, or null | Applied when the run ends: fields on one kind of source get a NEEDS_VERIFICATION gap |
 | `criteriaRecencyDays` | integer, or null |  |
 | `criteriaSources` | array of string, or null |  |
 | `requestedById` | integer |  |
@@ -4148,7 +4148,7 @@ Response `data` (The run; camelCase; `values=` can trim fields):
 | `criteriaName` | string, or null |  |
 | `criteriaQuestions` | array of string, or null | A copy of what the run used; null for a run without criteria |
 | `criteriaDepth` | string, or null |  |
-| `criteriaEvidenceThreshold` | string, or null | Recorded, not applied by a run yet |
+| `criteriaEvidenceThreshold` | string, or null | Applied when the run ends: fields on one kind of source get a NEEDS_VERIFICATION gap |
 | `criteriaRecencyDays` | integer, or null |  |
 | `criteriaSources` | array of string, or null |  |
 | `requestedById` | integer |  |
@@ -4225,7 +4225,7 @@ Response `data` (A page of runs; camelCase; `values=` can trim fields):
 | `data[].criteriaName` | string, or null |  |
 | `data[].criteriaQuestions` | array of string, or null | A copy of what the run used; null for a run without criteria |
 | `data[].criteriaDepth` | string, or null |  |
-| `data[].criteriaEvidenceThreshold` | string, or null | Recorded, not applied by a run yet |
+| `data[].criteriaEvidenceThreshold` | string, or null | Applied when the run ends: fields on one kind of source get a NEEDS_VERIFICATION gap |
 | `data[].criteriaRecencyDays` | integer, or null |  |
 | `data[].criteriaSources` | array of string, or null |  |
 | `data[].requestedById` | integer |  |

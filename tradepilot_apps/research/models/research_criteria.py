@@ -17,7 +17,8 @@ class ResearchDepth(models.TextChoices):
 
 
 class EvidenceThreshold(models.TextChoices):
-    """Stored and shown, but not applied by a run yet (the options endpoint says so)."""
+    """Applied when a run ends (`ResearchRuns._apply_evidence_threshold`): PREFER_CORROBORATED asks a second source for the
+    fields the dictionary wants corroborated, TWO_INDEPENDENT for every field the run found; ANY_SOURCE asks nothing."""
 
     ANY_SOURCE = "ANY_SOURCE"
     PREFER_CORROBORATED = "PREFER_CORROBORATED"

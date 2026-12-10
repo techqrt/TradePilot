@@ -33,7 +33,7 @@ class DepthOptionSerializer(OptionSerializer):
 
 
 class ThresholdOptionSerializer(OptionSerializer):
-    enforced = serializers.BooleanField(help_text="false: the choice is recorded but a run does not apply it yet")
+    enforced = serializers.BooleanField(help_text="true: a run applies the choice when it ends")
 
 
 class RecencyOptionSerializer(OptionSerializer):

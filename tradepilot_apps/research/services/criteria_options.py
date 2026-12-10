@@ -18,12 +18,12 @@ def search_budget(depth: str, total: int) -> int:
 class CriteriaOptions:
     @staticmethod
     def get() -> dict:
-        """Everything a criteria form offers. The evidence threshold is recorded but not applied by a run yet (`enforced` false)."""
+        """Everything a criteria form offers. Every evidence threshold is applied when a run ends (`enforced` true)."""
         sources = [row for row in SourceList.rows() if row["source_key"] in SELECTABLE_SOURCES]
         return {
             "questions": [{"value": key, "label": label} for key, (label, _) in QUESTIONS.items()],
             "depths": [{"value": value, "label": DEPTH_LABELS[value], "searchBudget": search_budget(value, configurations.max_source_queries_per_run)} for value in ResearchDepth.values],
-            "evidenceThresholds": [{"value": value, "label": THRESHOLD_LABELS[value], "enforced": False} for value in EvidenceThreshold.values],
+            "evidenceThresholds": [{"value": value, "label": THRESHOLD_LABELS[value], "enforced": True} for value in EvidenceThreshold.values],
             "recencies": [{"value": value, "label": RECENCY_LABELS[value], "days": RECENCY_DAYS[value]} for value in Recency.values],
             "sources": [{"sourceKey": row["source_key"], "name": row["name"], "state": row["state"]} for row in sources],
         }
