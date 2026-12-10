@@ -139,7 +139,7 @@ class OwnershipTests(IntakeTestCase):
         call_command("load_field_dictionary", str(DRAFT_CSV), stdout=__import__("io").StringIO())
         sales_fields = list(FieldDefinition.objects.filter(owner_type="SALES"))
         locked_fields = list(FieldDefinition.objects.filter(owner_type__in=["DERIVED", "SYSTEM"]))
-        self.assertEqual((len(sales_fields), len(locked_fields)), (31, 37))
+        self.assertEqual((len(sales_fields), len(locked_fields)), (32, 37))
         for definition in sales_fields:
             with self.subTest(sales=definition.field_key), self.assertRaises((ForbiddenError, BusinessRuleError)):
                 EvidenceIntake.add_claim(company=self.company, definition=definition, value="x", source_type=SourceType.INTERNAL_CRM,

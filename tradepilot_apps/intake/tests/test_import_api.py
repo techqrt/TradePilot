@@ -323,8 +323,35 @@ class RunTests(ImportTestCase):
     def test_only_what_is_mapped_is_saved(self) -> None:
         self.run_import(self.mapped(FULL, mapping={"company_name": "Company"}))
         self.assertEqual(Company.objects.count(), 1)
-        self.assertFalse(Contact.objects.exists() or EvidenceClaim.objects.exists() or Note.objects.exists())
+        self.assertFalse(Contact.objects.exists() or Note.objects.exists())
+        # the only value saved is the lead source every imported company gets
+        self.assertEqual(list(EvidenceClaim.objects.values_list("field_definition__field_key", "value")), [("internal.lead_source", "IMPORT")])
         self.assertIsNone(Company.objects.get().primary_domain)
+
+    def test_an_imported_company_gets_the_lead_source_import_unless_the_file_names_one(self) -> None:
+        batch_id = self.upload(["Plain Co", ""], ["Named Co", "REFERRAL"], ["Blank Co", ""], header=["Company", "Lead source"])
+        self.assertEqual(self.put(MAPPING, {"batch_id": batch_id, "mapping": {"company_name": "Company", "lead_source": "Lead source"}}).status_code, 200)
+        self.assertEqual(self.counts(self.run_import(batch_id)), ("PROCESSED", 3, 0, 0))
+        found = {name: self.value(Company.objects.get(display_name=name), "internal.lead_source") for name in ("Plain Co", "Named Co", "Blank Co")}
+        self.assertEqual({name: (field.value, field.verification_status) for name, field in found.items()},
+                         {"Plain Co": ("IMPORT", VerificationStatus.USER_PROVIDED), "Named Co": ("REFERRAL", VerificationStatus.USER_PROVIDED),
+                          "Blank Co": ("IMPORT", VerificationStatus.USER_PROVIDED)})
+        claim = EvidenceClaim.objects.get(company__display_name="Plain Co")
+        self.assertEqual((claim.entered_by_id, claim.source_type), (self.user.pk, "USER_ENTRY"))
+
+    def test_a_lead_source_column_is_suggested_and_a_value_not_on_the_list_is_a_row_error(self) -> None:
+        batch_id = self.upload(["Bad Co", "Newspaper"], header=["Company", "Lead source"])
+        self.assertEqual(self.get(GET, batch_id=batch_id).json()["data"]["suggestedMapping"].get("lead_source"), "Lead source")
+        self.put(MAPPING, {"batch_id": batch_id, "mapping": {"company_name": "Company", "lead_source": "Lead source"}})
+        [found] = self.review(batch_id)
+        self.assertEqual(found["state"], "ERROR")
+        self.assertEqual([error["field"] for error in found["errors"]], ["lead_source"])
+        self.assertEqual(self.counts(self.run_import(batch_id)), ("PROCESSED", 0, 1, 0))
+
+    def test_without_the_dictionary_field_an_import_saves_no_lead_source(self) -> None:
+        FieldDefinition.objects.filter(field_key="internal.lead_source").delete()
+        self.assertEqual(self.counts(self.run_import(self.mapped(FULL, mapping={"company_name": "Company"}))), ("PROCESSED", 1, 0, 0))
+        self.assertFalse(EvidenceClaim.objects.exists())
 
     def test_bad_and_duplicate_rows_are_skipped_and_existing_companies_are_left_alone(self) -> None:
         old = self.make_company("Old Co", primary_domain="old.example")

@@ -22,6 +22,7 @@ SYNONYMS = {
     "opportunity_value": ("opportunity value", "deal value", "value", "amount"),
     "probability": ("probability", "win probability"),
     "expected_order_date": ("expected order date", "order date", "expected date"),
+    "lead_source": ("lead source", "prospect source"),
     "note": ("note", "notes", "comments", "remarks"),
 }
 FIELDS = tuple(SYNONYMS)
@@ -30,7 +31,10 @@ PROFILE_FIELDS = {
     "product_category": "product.primary_product_category", "buyer_type": "company.business_model",
     "stage": sales_rules.STAGE_KEY, "opportunity_value": sales_rules.VALUE_KEY,
     "probability": sales_rules.PROBABILITY_KEY, "expected_order_date": "internal.expected_order_date",
+    "lead_source": "internal.lead_source",
 }
+LEAD_SOURCE = "lead_source"
+IMPORTED_LEAD_SOURCE = "IMPORT"  # what a company created by an import gets when the file has no lead source
 
 
 def suggest_mapping(columns: list[str]) -> dict[str, str]:

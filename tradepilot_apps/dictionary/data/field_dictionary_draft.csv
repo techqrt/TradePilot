@@ -176,3 +176,4 @@ digital.company_twitter_page,Company X / Twitter Page,DIGITAL_PRESENCE,Basic Com
 digital.company_facebook_page,Company Facebook Page,DIGITAL_PRESENCE,Basic Company Details,URL,ONE,,RESEARCH,true,DRAFT,"from Apollo (licensed data)",1
 events.open_job_postings,Open Job Postings,BUSINESS_EVENTS_TRIGGERS,Basic Company Details,TEXT,MANY,,RESEARCH,true,DRAFT,"from Apollo (licensed data)",1
 people.apollo_contacts,Apollo Contacts,PEOPLE_DECISION_MAKERS,Basic Company Details,TEXT,MANY,,RESEARCH,true,DRAFT,"from Apollo (licensed data); personal data",1
+internal.lead_source,Lead Source,INTERNAL_RELATIONSHIP,Opportunity Pipeline & Order,ENUM,ONE,IMPORT|MANUAL_ENTRY|RESEARCH|TRADE_FAIR|REFERRAL|OTHER,SALES,true,DRAFT,"manual, or IMPORT set by a file import that has no lead source column; counted on the dashboard (prospects by source)",1

@@ -10,6 +10,19 @@ class ProspectsSerializer(serializers.Serializer):
     changePercent = serializers.FloatField(allow_null=True, help_text="Change since the start of the month; null when there were none")
 
 
+class SourceCountSerializer(serializers.Serializer):
+    value = serializers.CharField(help_text="An allowed value of the internal.lead_source dictionary field")
+    count = serializers.IntegerField()
+
+
+class ProspectsBySourceSerializer(serializers.Serializer):
+    days = serializers.IntegerField(help_text="Always 30")
+    since = serializers.DateTimeField(help_text="Companies created at or after this moment are counted")
+    total = serializers.IntegerField(help_text="Active companies created in the last 30 days")
+    bySource = SourceCountSerializer(many=True, help_text="Every allowed lead source in dictionary order, 0 included")
+    notSet = serializers.IntegerField(help_text="Of `total`, those without a lead source")
+
+
 class HighIntentSerializer(serializers.Serializer):
     threshold = serializers.FloatField(allow_null=True, help_text="The HIGH threshold of the active scoring configuration; null when there is none")
     count = serializers.IntegerField(allow_null=True, help_text="Companies whose current score is at or above the threshold; null without a threshold")
@@ -46,6 +59,7 @@ class DashboardFollowUpsSerializer(serializers.Serializer):
 class DashboardSerializer(serializers.Serializer):
     currency = serializers.CharField()
     prospects = ProspectsSerializer()
+    prospectsBySource = ProspectsBySourceSerializer()
     highIntent = HighIntentSerializer()
     pipeline = DashboardPipelineSerializer()
     priorityAccounts = DashboardCompanySerializer(many=True)

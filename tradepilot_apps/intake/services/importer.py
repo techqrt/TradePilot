@@ -18,7 +18,7 @@ from tradepilot_apps.companies.models import Company, Contact
 from tradepilot_apps.evidence.services.profile_service import ProfileService
 from tradepilot_apps.intake.models import BatchStatus, ExtractionStatus, ImportBatch, InputType, IntakeRecord
 from tradepilot_apps.intake.services.file_reader import read_table
-from tradepilot_apps.intake.services.import_fields import checked_mapping, definitions_for
+from tradepilot_apps.intake.services.import_fields import IMPORTED_LEAD_SOURCE, LEAD_SOURCE, checked_mapping, definitions_for
 from tradepilot_apps.intake.services.row_check import CheckedRow, Duplicates, check_row, stored_cells
 from tradepilot_apps.notes_actions.models import Note
 
@@ -133,7 +133,7 @@ class Importer:
         unknown = set(include_duplicate_rows) - {Importer._row_number(record) for record, _, _ in reviewed}
         if unknown:
             raise ValidationErrors([{"include_duplicate_rows": [f"The file has no row {min(unknown)}"]}])
-        definitions = definitions_for(batch.mapping)
+        definitions = definitions_for([*batch.mapping, LEAD_SOURCE])  # the lead source is filled even when not mapped
         for record, checked, duplicate in reviewed:
             if checked is None:
                 continue  # done by an earlier run
@@ -165,7 +165,10 @@ class Importer:
             if checked.contact:
                 details = dict(checked.contact)
                 Contact.create(company.pk, details.pop("full_name"), person.user_id, **details)
-            for name, value in checked.profile.items():
+            profile = dict(checked.profile)
+            if LEAD_SOURCE in definitions:
+                profile.setdefault(LEAD_SOURCE, IMPORTED_LEAD_SOURCE)
+            for name, value in profile.items():
                 ProfileService.set_value(company, definitions[name], value, actor=person, intake=record)
             if checked.note:
                 Note.create(company.pk, checked.note, person.user_id)

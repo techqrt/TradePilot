@@ -157,7 +157,7 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Entity resolution (`entity-resolution`) | `companies/resolution/get_all/`, `companies/legal_entity/get/`, `data/get/`, `confirm/`, `reject/`, `lookup/`, `companies/alias/get_all/`, `companies/relationship/get_all/` | Candidates come from GLEIF only; a company GLEIF does not list cannot be confirmed. Merging duplicates: `companies/company/merge_preview/`, `merge/` (manager or admin) |
 | Sources (`sources`, `source-enrichment`) | `research/source/get_all/` | Read-only, with real status. Ticking sources for a run is part of the saved criteria (`research/criteria/`) |
 | Research criteria (`research-criteria`, `research-workspace` choices) | `research/criteria/options/get/`, `create/`, `update/`, `delete/`, `get/`, `get_all/`, `research/run/create/` with `criteria_id` | Shared sets; when a run ends, the evidence threshold opens a `NEEDS_VERIFICATION` gap for each field resting on one kind of independent source (Prefer corroborated: fields whose dictionary minimum is 2 or more; Two independent: every field the run found) |
-| Dashboard (`dashboard`) | `companies/dashboard/get/` | Worked out when asked, nothing stored: prospects and the change since the first of the month, high-intent count (null without an active configuration with a HIGH threshold), open pipeline value (every stage except Won and Lost) and the stage totals, priority accounts, recent prospects, contacts, follow-ups, waiting suggestions. No trade figures and no prospects-by-source (no data) |
+| Dashboard (`dashboard`) | `companies/dashboard/get/` | Worked out when asked, nothing stored: prospects and the change since the first of the month, high-intent count (null without an active configuration with a HIGH threshold), open pipeline value (every stage except Won and Lost) and the stage totals, priority accounts, recent prospects, contacts, follow-ups, waiting suggestions, companies created in the last 30 days by lead source (`internal.lead_source`; imports set `IMPORT`). No trade figures (no data) |
 | Header search box | `companies/search/get/` | Companies (name, domain, aliases) and contacts (name, email, job title), up to `limit` rows each in alphabetical order with the full `totalCount`; at least 2 characters; the term is not logged. No HS codes, phone, notes or follow-ups |
 | Company page: identity and group | `companies/company/identity/get/` | Confirmed legal entity with parents and subsidiaries (candidates are only counted), other names, corporate links, merges, possible duplicates (same website, or same name and country: a hint, not a decision) |
 | Not served yet | none | Discover, trade search, saved searches, workflow, settings: later phases (provider connectors, OCR) |
@@ -1166,7 +1166,7 @@ Response `data` (The verified contact; camelCase):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-Figures worked out from the records when asked, nothing stored. Any signed-in user. Prospects (active companies, and the change since the first of this month), high-intent buyers (current score at or above the HIGH threshold of the active scoring configuration; null without one), pipeline totals (`open` = every stage except Won and Lost, then each stage as on `pipeline/summary/get/`), the top `top` priority accounts by current score, the newest `top` prospects, contacts, open and overdue follow-ups, and waiting suggestions. Unknown is null, never 0. Trade figures and prospects by source are not available.
+Figures worked out from the records when asked, nothing stored. Any signed-in user. Prospects (active companies, and the change since the first of this month), high-intent buyers (current score at or above the HIGH threshold of the active scoring configuration; null without one), pipeline totals (`open` = every stage except Won and Lost, then each stage as on `pipeline/summary/get/`), the top `top` priority accounts by current score, the newest `top` prospects, contacts, open and overdue follow-ups, waiting suggestions, and companies created in the last 30 days by lead source (the `internal.lead_source` sales field). Unknown is null, never 0. Trade figures are not available.
 
 | Query parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -1181,6 +1181,14 @@ Response `data` (Dashboard totals; camelCase; `values=` can trim fields):
 | `prospects.total` | integer | Active companies |
 | `prospects.atStartOfMonth` | integer | Active companies created before the first of this month (server time zone) |
 | `prospects.changePercent` | number (double), or null | Change since the start of the month; null when there were none |
+| `prospectsBySource` | object |  |
+| `prospectsBySource.days` | integer | Always 30 |
+| `prospectsBySource.since` | string (date-time) | Companies created at or after this moment are counted |
+| `prospectsBySource.total` | integer | Active companies created in the last 30 days |
+| `prospectsBySource.bySource` | array of object | Every allowed lead source in dictionary order, 0 included |
+| `prospectsBySource.bySource[].value` | string | An allowed value of the internal.lead_source dictionary field |
+| `prospectsBySource.bySource[].count` | integer |  |
+| `prospectsBySource.notSet` | integer | Of `total`, those without a lead source |
 | `highIntent` | object |  |
 | `highIntent.threshold` | number (double), or null | The HIGH threshold of the active scoring configuration; null when there is none |
 | `highIntent.count` | integer, or null | Companies whose current score is at or above the threshold; null without a threshold |
@@ -2423,7 +2431,7 @@ Response `data` (The upload with its counts; camelCase):
 - Access: Any signed-in user
 - Success: 200. Other answers: 400, 401, 403, 404, 409.
 
-`mapping` is {field: column name}. Fields: company_name, website, country, product_category, buyer_type, contact_name, contact_job_title, contact_email, contact_phone, stage, opportunity_value, probability, expected_order_date, note. `company_name` is required; leave a field out (or send an empty text) to skip it. Replaces the saved mapping. Only before the import is run. Only the person who uploaded the file, a MANAGER or an ADMIN.
+`mapping` is {field: column name}. Fields: company_name, website, country, product_category, buyer_type, contact_name, contact_job_title, contact_email, contact_phone, stage, opportunity_value, probability, expected_order_date, lead_source, note. `company_name` is required; leave a field out (or send an empty text) to skip it. Replaces the saved mapping. Only before the import is run. Only the person who uploaded the file, a MANAGER or an ADMIN.
 
 Request body (JSON, snake_case):
 

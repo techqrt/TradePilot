@@ -5,7 +5,13 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from tradepilot_apps.companies.models import Company, Contact
-from tradepilot_apps.companies.services.dashboard import Dashboard, _percent
+from tradepilot_apps.common.models import ComplianceStatus, SourceType
+from tradepilot_apps.companies.services.dashboard import LEAD_SOURCE_KEY, Dashboard, _percent
+from tradepilot_apps.dictionary.models import DataType, FieldDefinition, OwnerType
+from tradepilot_apps.evidence.models import Source
+from tradepilot_apps.evidence.services.evidence_intake import EvidenceIntake
+from tradepilot_apps.evidence.services.profile_service import ProfileService
+from tradepilot_apps.evidence.tests.factories import make_definition
 from tradepilot_apps.companies.tests.test_pipeline_api import PipelineTestCase
 from tradepilot_apps.evidence.services import sales_rules
 from tradepilot_apps.notes_actions.models import Action, ActionSuggestion, SuggestionState
@@ -190,10 +196,74 @@ class RecentAndCountTests(DashboardTestCase):
         self.assertEqual((data["contacts"], data["waitingSuggestions"]), (0, 0))
 
 
+LEAD_SOURCES = ["IMPORT", "MANUAL_ENTRY", "RESEARCH", "TRADE_FAIR", "REFERRAL", "OTHER"]
+
+
+class ProspectsBySourceTests(DashboardTestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        cls.lead = make_definition(LEAD_SOURCE_KEY, data_type=DataType.ENUM, enum_values=LEAD_SOURCES, owner_type=OwnerType.SALES,
+                                   module="INTERNAL_RELATIONSHIP")
+
+    def source(self, company: Company, value: str) -> None:
+        ProfileService.set_value(company, self.lead, value, actor=self.admin)
+
+    def by_source(self) -> dict:
+        return self.dashboard()["prospectsBySource"]
+
+    def test_every_allowed_value_is_counted_in_dictionary_order_with_zeros(self) -> None:
+        for name, value in (("A", "IMPORT"), ("B", "IMPORT"), ("C", "REFERRAL"), ("D", None)):
+            company = self.company_(name)
+            if value:
+                self.source(company, value)
+        data = self.by_source()
+        self.assertEqual(data["bySource"], [{"value": value, "count": {"IMPORT": 2, "REFERRAL": 1}.get(value, 0)} for value in LEAD_SOURCES])
+        self.assertEqual((data["days"], data["total"], data["notSet"]), (30, 4, 1))
+
+    def test_only_companies_created_in_the_last_30_days_count(self) -> None:
+        recent, old = self.company_("Recent"), self.company_("Old")
+        self.source(recent, "TRADE_FAIR")
+        self.source(old, "TRADE_FAIR")
+        self.age(recent, 29)
+        self.age(old, 31)
+        data = self.by_source()
+        self.assertEqual((data["total"], data["notSet"], data["bySource"][3]), (1, 0, {"value": "TRADE_FAIR", "count": 1}))
+
+    def test_a_deactivated_company_is_not_counted(self) -> None:
+        company = self.company_("Gone")
+        self.source(company, "OTHER")
+        Company.remove(company.pk)
+        data = self.by_source()
+        self.assertEqual((data["total"], sum(item["count"] for item in data["bySource"])), (0, 0))
+
+    def test_a_value_resting_only_on_a_restricted_source_counts_as_not_set(self) -> None:
+        company = self.company_("Hidden")
+        source = Source.objects.create(source_type=SourceType.NEWS_PRESS, url="https://r.example", title="t",
+                                       compliance_status=ComplianceStatus.RESTRICTED)
+        EvidenceIntake.add_claim(company=company, definition=self.lead, value="REFERRAL", source_type=SourceType.NEWS_PRESS,
+                                 source=source, supporting_evidence="q", entered_by=self.admin)
+        data = self.by_source()
+        self.assertEqual((data["total"], data["notSet"], data["bySource"][4]["count"]), (1, 1, 0))
+
+    def test_a_value_no_longer_allowed_counts_as_not_set(self) -> None:
+        company = self.company_("Old value")
+        self.source(company, "OTHER")
+        FieldDefinition.objects.filter(pk=self.lead.pk).update(enum_values=["IMPORT", "REFERRAL"])
+        data = self.by_source()
+        self.assertEqual((data["bySource"], data["notSet"]), ([{"value": "IMPORT", "count": 0}, {"value": "REFERRAL", "count": 0}], 1))
+
+    def test_without_the_dictionary_field_nothing_is_listed_and_everything_is_not_set(self) -> None:
+        self.company_("Any")
+        FieldDefinition.objects.filter(pk=self.lead.pk).delete()
+        data = self.by_source()
+        self.assertEqual((data["bySource"], data["total"], data["notSet"]), ([], 1, 1))
+
+
 class ShapeAndCostTests(DashboardTestCase):
     def test_the_answer_has_exactly_these_keys(self) -> None:
-        self.assertEqual(set(self.dashboard()), {"currency", "prospects", "highIntent", "pipeline", "priorityAccounts", "recentProspects",
-                                                 "contacts", "followUps", "waitingSuggestions"})
+        self.assertEqual(set(self.dashboard()), {"currency", "prospects", "prospectsBySource", "highIntent", "pipeline", "priorityAccounts",
+                                                 "recentProspects", "contacts", "followUps", "waitingSuggestions"})
 
     def test_the_number_of_queries_does_not_grow_with_the_companies(self) -> None:
         config = self.config({"HIGH": 70})

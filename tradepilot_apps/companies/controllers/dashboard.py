@@ -19,8 +19,8 @@ class DashboardViewController:
         "companies, and the change since the first of this month), high-intent buyers (current score at or above the HIGH "
         "threshold of the active scoring configuration; null without one), pipeline totals (`open` = every stage except Won and "
         "Lost, then each stage as on `pipeline/summary/get/`), the top `top` priority accounts by current score, the newest "
-        "`top` prospects, contacts, open and overdue follow-ups, and waiting suggestions. Unknown is null, never 0. Trade "
-        "figures and prospects by source are not available.",
+        "`top` prospects, contacts, open and overdue follow-ups, waiting suggestions, and companies created in the last 30 days "
+        "by lead source (the `internal.lead_source` sales field). Unknown is null, never 0. Trade figures are not available.",
         parameters=[
             OpenApiParameter(name="top", description="How many priority accounts and recent prospects (1 to 20, default 5)", required=False,
                              type=int, location=OpenApiParameter.QUERY),
