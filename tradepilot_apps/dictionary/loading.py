@@ -40,6 +40,8 @@ def read_rows(path: Path) -> list[dict]:
             raise ValidationErrors([f"missing columns: {', '.join(sorted(missing))}"])
         rows, problems, seen = [], [], set()
         for number, raw in enumerate(reader, start=1):
+            if (raw.get("dictionary_status") or "").strip().upper() == DictionaryStatus.DEPRECATED:
+                continue  # a retired field keeps its line, so every other row keeps its sort_order, but is never loaded
             try:
                 row = _parse_row(raw, sort_order=number)
             except ValueError as error:

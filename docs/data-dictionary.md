@@ -186,3 +186,10 @@ Approved rows never change, so this is a new DRAFT version of 27 rows, loaded wi
 ## 9. Change after approval: version 3 of 3 rows (pending #5, 2026-12-10, owner chose the recommended answer)
 
 `identity.legal_name`, `identity.lei` and `identity.registration_number` go back to **1 source category**. GLEIF is the official LEI registry and usually the only source of these facts, so with 2 a manager confirming a GLEIF claim (`evidence/claim/verify/`) could never make the field VERIFIED. Business type, estimated annual revenue and decision-maker public email keep 2; business model keeps 3. Loaded with `load_field_dictionary --new-version` as DRAFT version 3; it takes effect when an ADMIN approves the three rows.
+
+## 10. Score fields follow the 11 mandated dimensions (pending #10, 2026-12-10, owner approved)
+
+- **Filled on the profile, never stored** (`ProfileRead._derived_values`, `verificationStatus` INFERRED, null when unknown): `opportunity.opportunity_score` (overall), `opportunity.sales_priority` (tier), `opportunity.account_fit_score` (COMPANY_FIT), `opportunity.product_fit_score` (PRODUCT_FIT), `opportunity.buying_signal_score` (GROWTH_TRIGGER), `opportunity.decision_maker_accessibility_score` (DECISION_MAKER_ACCESS), `opportunity.research_confidence` (DATA_EVIDENCE_CONFIDENCE), all from the current score (latest manual, else latest system); `opportunity.last_researched_date` and `opportunity.research_status` from the latest research run that was not cancelled.
+- **Retired** (no mandated dimension, or a duplicate): `opportunity.volume_potential_score`, `strategic_value_score`, `buying_intent_score`, `lead_score`, `ideal_customer_fit_score`, `prospect_potential`. Their CSV rows stay in place with `dictionary_status = DEPRECATED` (the loader skips such rows; every other row keeps its line number, which is its `sort_order`). An ADMIN retires the approved rows with the admin action "Retire selected APPROVED rows".
+- The other six dimensions have no profile field; read them as score components on `scoring/score/get/`.
+

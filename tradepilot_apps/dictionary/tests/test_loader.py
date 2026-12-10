@@ -44,17 +44,17 @@ class LoaderTestCase(TestCase):
 
 
 class RealDraftTests(LoaderTestCase):
-    def test_the_draft_file_loads_178_draft_rows_and_approves_none(self) -> None:
+    def test_the_draft_file_loads_172_draft_rows_and_approves_none(self) -> None:
         output = self.load(DRAFT_CSV)
-        self.assertIn("added: 178", output)
-        self.assertEqual(FieldDefinition.objects.count(), 178)
+        self.assertIn("added: 172", output)
+        self.assertEqual(FieldDefinition.objects.count(), 172)
         self.assertEqual(FieldDefinition.objects.exclude(dictionary_status=DictionaryStatus.DRAFT).count(), 0)
         self.assertEqual(FieldDefinition.objects.filter(approved_by__isnull=False).count(), 0)
 
     def test_ownership_and_shape_match_the_proposal(self) -> None:
         self.load(DRAFT_CSV)
         owners = Counter(FieldDefinition.objects.values_list("owner_type", flat=True))
-        self.assertEqual(dict(owners), {"RESEARCH": 109, "DERIVED": 36, "SALES": 32, "SYSTEM": 1})
+        self.assertEqual(dict(owners), {"RESEARCH": 109, "DERIVED": 30, "SALES": 32, "SYSTEM": 1})
         self.assertEqual(FieldDefinition.objects.filter(cardinality="MANY").count(), 26)
         self.assertFalse(FieldDefinition.objects.filter(owner_type__in=["DERIVED", "SYSTEM"], allow_user_entry=True).exists())
         lead = FieldDefinition.objects.get(field_key="internal.lead_source")
@@ -83,7 +83,7 @@ class RealDraftTests(LoaderTestCase):
         stamps = dict(FieldDefinition.objects.values_list("pk", "updated_at"))
         output = self.load(DRAFT_CSV)
         self.assertIn("added: 0", output)
-        self.assertIn("unchanged: 178", output)
+        self.assertIn("unchanged: 172", output)
         self.assertEqual(dict(FieldDefinition.objects.values_list("pk", "updated_at")), stamps)
 
     def test_row_order_becomes_sort_order(self) -> None:
@@ -112,7 +112,7 @@ class DraftUpdateTests(LoaderTestCase):
     def test_the_draft_asks_for_more_source_categories_only_where_a_buyer_would_check(self) -> None:
         self.load(DRAFT_CSV)
         counts = Counter(FieldDefinition.objects.values_list("min_source_categories", flat=True))
-        self.assertEqual(counts, Counter({1: 174, 2: 3, 3: 1}))
+        self.assertEqual(counts, Counter({1: 168, 2: 3, 3: 1}))
         self.assertEqual(
             set(FieldDefinition.objects.filter(min_source_categories=2).values_list("field_key", flat=True)),
             {"company.business_type", "company.estimated_annual_revenue", "people.decision_maker_public_email"},
@@ -122,6 +122,19 @@ class DraftUpdateTests(LoaderTestCase):
         self.assertEqual(set(FieldDefinition.objects.filter(field_key__in=("identity.legal_name", "identity.lei", "identity.registration_number"))
                              .values_list("min_source_categories", flat=True)), {1})
         self.assertFalse(FieldDefinition.objects.filter(required_confidence__isnull=False).exists())
+
+    def test_a_retired_row_is_never_loaded_and_the_rows_after_it_keep_their_place(self) -> None:
+        self.load(self.write([row(), row(field_key="company.retired", label="Retired"), row(field_key="company.after", label="After")]))
+        FieldDefinition.approve(FieldDefinition.objects.get(field_key="company.after").pk, self.admin)
+        retired = FieldDefinition.objects.get(field_key="company.retired")
+        FieldDefinition.approve(retired.pk, self.admin)
+        FieldDefinition.objects.filter(pk=retired.pk).update(dictionary_status="DEPRECATED")
+        output = self.load(self.write([row(), row(field_key="company.retired", label="Retired", dictionary_status="DEPRECATED"),
+                                       row(field_key="company.after", label="After")]))
+        self.assertIn("added: 0", output)
+        self.assertIn("unchanged: 2", output)
+        self.assertEqual(FieldDefinition.objects.filter(field_key="company.retired").count(), 1)
+        self.assertEqual(FieldDefinition.objects.get(field_key="company.after").sort_order, 3)
 
     def test_a_bad_min_source_categories_is_refused(self) -> None:
         path = Path(self.folder.name) / "bad.csv"

@@ -6,12 +6,26 @@ from tradepilot_apps.companies.models import Company
 from tradepilot_apps.dictionary.models import FieldDefinition
 from tradepilot_apps.evidence.models import ProfileField
 from tradepilot_apps.notes_actions.services.engagement import FIELD_KEYS as ENGAGEMENT_KEYS
-from tradepilot_apps.research.models import GapStatus, ResearchGap
+from tradepilot_apps.research.models import GapStatus, ResearchGap, ResearchRun, RunStatus
+from tradepilot_apps.scoring.models import OpportunityScore, OpportunityScoreComponent
 
 # The one dictionary field that lives on a column, not in a profile row (lock L15).
 SALES_OWNER_KEY = "internal.sales_owner"
 
 ENGAGEMENT_KEY_SET = set(ENGAGEMENT_KEYS.values())
+
+# Derived fields shown from the company's current score (the 11 mandated dimensions; no other score fields exist).
+SCORE_FIELDS = {
+    "opportunity.opportunity_score": "overall_score",
+    "opportunity.sales_priority": "priority_tier",
+    "opportunity.account_fit_score": "COMPANY_FIT",
+    "opportunity.product_fit_score": "PRODUCT_FIT",
+    "opportunity.buying_signal_score": "GROWTH_TRIGGER",
+    "opportunity.decision_maker_accessibility_score": "DECISION_MAKER_ACCESS",
+    "opportunity.research_confidence": "DATA_EVIDENCE_CONFIDENCE",
+}
+# Derived fields shown from the latest research run that was not cancelled.
+RUN_FIELDS = {"opportunity.last_researched_date": "finished_at", "opportunity.research_status": "status"}
 
 DEFINITION_COLUMNS = [
     "field_definition_id", "field_key", "label", "module", "ui_group", "data_type", "cardinality", "owner_type",
@@ -24,10 +38,11 @@ class ProfileRead:
     researched yet still shows up, as unknown. Reads only; ProfileService is the writer.
 
     The 20 engagement facts are worked out from follow-ups and notes, never stored, so they are not listed here:
-    read them at `notes-actions/engagement/get/`.
+    read them at `notes-actions/engagement/get/`. The score and research fields (SCORE_FIELDS, RUN_FIELDS) are filled
+    from the current score and the latest run, as INFERRED.
 
-    Takes four queries whatever the number of fields: the company, the live dictionary, the profile rows (with
-    their claim counts) and the open gaps."""
+    Takes seven queries whatever the number of fields: the company, the live dictionary, the profile rows (with
+    their claim counts), the open gaps, the current score, its components and the latest run."""
 
     @staticmethod
     def for_company(company_id: int) -> dict:
@@ -37,6 +52,7 @@ class ProfileRead:
         definitions = FieldDefinition.get_all_live(DEFINITION_COLUMNS)
         rows = ProfileRead._profile_rows(company_id)
         gaps, company_gaps = ProfileRead._open_gaps(company_id)
+        derived = ProfileRead._derived_values(company_id)
         fields_by_module: dict[str, list[dict]] = {}
         for definition in definitions:
             key = definition["field_key"]
@@ -45,6 +61,8 @@ class ProfileRead:
             field = ProfileRead._field(definition, rows.get(key), gaps.get(key, []))
             if key == SALES_OWNER_KEY:
                 ProfileRead._serve_from_company(field, company)
+            elif key in derived and derived[key] is not None:
+                field.update({"value": derived[key], "verificationStatus": "INFERRED"})  # worked out, never entered
             fields_by_module.setdefault(definition["module"], []).append(field)
         return {
             "companyId": company["company_id"],
@@ -130,6 +148,24 @@ class ProfileRead:
             "hasRestrictedEvidence": row["restricted_count"] > 0,
         })
         return field
+
+    @staticmethod
+    def _derived_values(company_id: int) -> dict:
+        """field key -> value for the score and research fields, from the current score (latest manual, else latest
+        system) and the latest run that was not cancelled. Unknown stays None, never 0. Three queries."""
+        values: dict = dict.fromkeys([*SCORE_FIELDS, *RUN_FIELDS])
+        current = OpportunityScore.current_for([company_id], ["score_id", "overall_score", "priority_tier"]).get(company_id)
+        if current is not None:
+            score = current[0]
+            dimensions = dict(OpportunityScoreComponent.objects.filter(score_id=score["score_id"]).values_list("dimension", "value"))
+            for key, source in SCORE_FIELDS.items():
+                values[key] = score[source] if source in score else dimensions.get(source)
+        run = (ResearchRun.objects.filter(company_id=company_id).exclude(status=RunStatus.CANCELLED)
+               .order_by("-created_at", "-run_id").values("status", "finished_at").first())
+        if run is not None:
+            values["opportunity.research_status"] = run["status"]
+            values["opportunity.last_researched_date"] = run["finished_at"].isoformat() if run["finished_at"] else None
+        return values
 
     @staticmethod
     def _serve_from_company(field: dict, company: dict) -> None:
