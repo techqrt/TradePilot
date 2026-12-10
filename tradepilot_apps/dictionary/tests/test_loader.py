@@ -109,13 +109,15 @@ class DraftUpdateTests(LoaderTestCase):
     def test_the_draft_asks_for_more_source_categories_only_where_a_buyer_would_check(self) -> None:
         self.load(DRAFT_CSV)
         counts = Counter(FieldDefinition.objects.values_list("min_source_categories", flat=True))
-        self.assertEqual(counts, Counter({1: 170, 2: 6, 3: 1}))
+        self.assertEqual(counts, Counter({1: 173, 2: 3, 3: 1}))
         self.assertEqual(
             set(FieldDefinition.objects.filter(min_source_categories=2).values_list("field_key", flat=True)),
-            {"company.business_type", "company.estimated_annual_revenue", "identity.legal_name", "identity.lei",
-             "identity.registration_number", "people.decision_maker_public_email"},
+            {"company.business_type", "company.estimated_annual_revenue", "people.decision_maker_public_email"},
         )
         self.assertEqual(FieldDefinition.objects.get(field_key="company.business_model").min_source_categories, 3)
+        # GLEIF is the official registry and usually the only source of these, so one category is enough (pending #5).
+        self.assertEqual(set(FieldDefinition.objects.filter(field_key__in=("identity.legal_name", "identity.lei", "identity.registration_number"))
+                             .values_list("min_source_categories", flat=True)), {1})
         self.assertFalse(FieldDefinition.objects.filter(required_confidence__isnull=False).exists())
 
     def test_a_bad_min_source_categories_is_refused(self) -> None:
