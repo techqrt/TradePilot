@@ -15,7 +15,7 @@ PASSWORD = "correct-horse-battery-9"
 PREFIX = "api/v1/"
 
 # The whole access model in one place. A new endpoint that is not listed here fails these tests until someone decides.
-PUBLIC = {"auth/login/", "auth/refresh/", "auth/register/"}
+PUBLIC = {"auth/login/", "auth/refresh/", "auth/register/", "auth/password/forgot/", "auth/password/reset/"}
 ADMIN_ONLY = {"auth/user/create/", "auth/user/reset_password/", "scoring/config/activate/"}
 MANAGER_OR_ADMIN = {"tanshu/capability/create/", "tanshu/capability/update/", "tanshu/capability/delete/", "tanshu/profile/update/",
                     "companies/company/delete/", "companies/company/restore/", "evidence/conflict/resolve/", "evidence/conflict/reopen/",
@@ -49,7 +49,7 @@ class RouteGuardTests(TestCase):
         for path, (_, verbs) in ROUTES.items():
             self.assertEqual(len(verbs), 1, f"{path} must answer exactly one verb")
 
-    def test_every_route_states_its_permission_and_only_three_are_public(self) -> None:
+    def test_every_route_states_its_permission_and_only_the_listed_ones_are_public(self) -> None:
         for path, (view, _) in ROUTES.items():
             with self.subTest(route=path):
                 permissions = list(view.permission_classes)

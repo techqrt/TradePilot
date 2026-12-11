@@ -20,6 +20,7 @@ logs/
 *.log
 *.sqlite3
 .celery_broker/
+sent_emails/
 celerybeat-schedule*
 *.sqlite3-journal
 *.sqlite3-wal

@@ -67,3 +67,21 @@ class AdminLoginAccountThrottle(SimpleRateThrottle):
         if not email:
             return None
         return self.cache_format % {"scope": self.scope, "ident": hashlib.sha256(email.encode("utf-8")).hexdigest()}
+
+
+class ForgotPasswordIpThrottle(LoginIpThrottle):
+    """Limits reset-link requests from one address, so the endpoint cannot be used to flood mailboxes."""
+
+    scope = "password_forgot_ip"
+
+
+class ForgotPasswordEmailThrottle(LoginEmailThrottle):
+    """Limits reset-link requests for one address, whichever address they come from (hashed, like the sign-in one)."""
+
+    scope = "password_forgot_email"
+
+
+class ResetPasswordIpThrottle(LoginIpThrottle):
+    """Limits attempts to use a reset link from one address."""
+
+    scope = "password_reset_ip"

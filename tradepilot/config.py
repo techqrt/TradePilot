@@ -80,6 +80,14 @@ class Configurations:
     upload_max_mb: int
     log_level: str
     media_root: str
+    email_host: str  # empty = no mail server: nothing is sent (in DEBUG the emails are written to a folder instead)
+    email_port: int
+    email_host_user: str
+    email_host_password: Secret
+    email_use_tls: bool
+    email_from: str
+    password_reset_url: str  # the frontend page that opens a reset link; empty = reset emails are not sent
+    password_reset_minutes: int
     num_proxies: int = 0  # reverse proxies in front of the app; the sign-in limits then count the visitor's own address
     pipeline_currency: str = "USD"  # the one currency of every pipeline amount
     pagination_count: int = 10
@@ -135,6 +143,7 @@ class Configurations:
             upload_max_mb=loader.integer("UPLOAD_MAX_MB", default=10, minimum=1, maximum=100),
             log_level=loader.choice("LOG_LEVEL", default="INFO", choices=LOG_LEVELS),
             media_root=loader.optional("MEDIA_ROOT", default=str(BASE_DIR / "media")),
+            **loader.email(debug=debug),
         )
         loader.require_prices_together(values)
         loader.raise_if_invalid()
@@ -184,6 +193,28 @@ class _Loader:
             "db_password": Secret(self.required("DB_PASSWORD", allow_empty=True)),
             "db_host": self.required("DB_HOST"),
             "db_port": self.required("DB_PORT"),
+        }
+
+    def email(self, debug: bool) -> dict:
+        """Mail server and password reset link. A mail server needs a sender address; the reset link must be https
+        (http only while DEBUG, for a local frontend)."""
+        host = self.optional("EMAIL_HOST", default="")
+        sender = self.optional("EMAIL_FROM", default="")
+        if host and not sender:
+            self._problems.append("EMAIL_FROM is required when EMAIL_HOST is set")
+        reset_url = self.optional("PASSWORD_RESET_URL", default="")
+        schemes = ("https://", "http://") if debug else ("https://",)
+        if reset_url and not reset_url.lower().startswith(schemes):
+            self._problems.append("PASSWORD_RESET_URL must start with https://" + (" or http://" if debug else ""))
+        return {
+            "email_host": host,
+            "email_port": self.integer("EMAIL_PORT", default=587, minimum=1, maximum=65535),
+            "email_host_user": self.optional("EMAIL_HOST_USER", default=""),
+            "email_host_password": Secret(self.optional("EMAIL_HOST_PASSWORD", default="")),
+            "email_use_tls": self.boolean("EMAIL_USE_TLS", default=True),
+            "email_from": sender,
+            "password_reset_url": reset_url,
+            "password_reset_minutes": self.integer("PASSWORD_RESET_MINUTES", default=60, minimum=5, maximum=1440),
         }
 
     def secret_key(self, debug: bool) -> Secret:

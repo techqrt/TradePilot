@@ -5,7 +5,7 @@ from django.test import SimpleTestCase
 from tradepilot_apps.common.api_contract import BEGIN, END, api_routes, build_schema, render, splice
 
 CONTRACT = Path(__file__).resolve().parents[3] / "docs" / "api-contract.md"
-SUCCESS_CODES = {"auth/register/": "202", "auth/user/create/": "201", "companies/company/create/": "201",
+SUCCESS_CODES = {"auth/register/": "202", "auth/password/forgot/": "202", "auth/user/create/": "201", "companies/company/create/": "201",
                  "companies/contact/create/": "201", "notes-actions/note/create/": "201", "notes-actions/action/create/": "201",
                  "research/run/create/": "201", "research/criteria/create/": "201", "scoring/score/create/": "201", "scoring/score/create_manual/": "201", "tanshu/capability/create/": "201",
                  "intake/import/create/": "201", "evidence/claim/create/": "201", "evidence/claim/verify/": "201"}
@@ -47,7 +47,7 @@ class ApiContractTests(SimpleTestCase):
         self.assertEqual(len(summaries), len(set(summaries)), "two operations share a summary")
 
     def test_throttled_routes_list_429_and_nothing_else_does(self) -> None:
-        self.assertEqual(THROTTLED, {"auth/login/", "auth/register/", "auth/user/update_password/"})
+        self.assertEqual(THROTTLED, {"auth/login/", "auth/register/", "auth/user/update_password/", "auth/password/forgot/", "auth/password/reset/"})
         for path, _, operation in self.operations():
             with self.subTest(route=path):
                 self.assertEqual("429" in operation["responses"], path in THROTTLED)
@@ -59,7 +59,7 @@ class ApiContractTests(SimpleTestCase):
                 self.assertEqual(success, [SUCCESS_CODES.get(path, "200")])
 
     def test_every_protected_route_documents_401_and_the_public_ones_do_not_need_a_token(self) -> None:
-        public = {"auth/login/", "auth/refresh/", "auth/register/"}
+        public = {"auth/login/", "auth/refresh/", "auth/register/", "auth/password/forgot/", "auth/password/reset/"}
         for path, _, operation in self.operations():
             with self.subTest(route=path):
                 self.assertIn("401", operation["responses"])

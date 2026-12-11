@@ -23,7 +23,7 @@ Status of the backend: the endpoints under `/api/v1/` listed in section 6. The f
 
 `message` is a short fixed sentence you may show; `error` is a list (field errors are objects keyed by request field name). A raw exception text is never sent; an unexpected failure is `500` with the message `Server Error`.
 
-**Authentication.** `POST auth/login/` with `email` and `password` returns an access token (30 minutes) and a single-use refresh token (7 days). Send `Authorization: Bearer <access token>` on every other call. `POST auth/refresh/` returns a new pair and invalidates the old refresh token (re-using it is a `401`). Only three routes need no token: `auth/login/`, `auth/refresh/`, `auth/register/`. A deactivated person is refused with `401` on the next call even with a valid token. A `401` carries a `WWW-Authenticate: Bearer` header.
+**Authentication.** `POST auth/login/` with `email` and `password` returns an access token (30 minutes) and a single-use refresh token (7 days). Send `Authorization: Bearer <access token>` on every other call. `POST auth/refresh/` returns a new pair and invalidates the old refresh token (re-using it is a `401`). Only five routes need no token: `auth/login/`, `auth/refresh/`, `auth/register/`, `auth/password/forgot/`, `auth/password/reset/`. A deactivated person is refused with `401` on the next call even with a valid token. A `401` carries a `WWW-Authenticate: Bearer` header.
 
 **Access model.** Any signed-in person reads all active companies, contacts, notes, actions, suggestions and profiles. Writes follow these rules (a refused write is `403`):
 
@@ -53,14 +53,14 @@ Status of the backend: the endpoints under `/api/v1/` listed in section 6. The f
 |---|---|
 | 200 | Success (reads, updates, deletes) |
 | 201 | A record was created |
-| 202 | `auth/register/`: the request was received (identical answer for a new and an existing email) |
+| 202 | `auth/register/`: the request was received (identical answer for a new and an existing email); `auth/password/forgot/`: the same answer whether or not the email has an account |
 | 400 | The request is malformed or a value is invalid; `error` names the fields. Includes a page number past the last page and a column name that is not an API field |
 | 401 | No token, a bad or expired token, a deactivated user, or wrong login credentials |
 | 403 | Signed in but not allowed |
 | 404 | The record does not exist, was deleted, or belongs to a deactivated company |
 | 405 | Wrong verb for the route |
 | 409 | A business rule or conflict: duplicate email, a merge of a company into itself, into or from one already merged, or while a research run is in progress, a status move that is not allowed, a change sent with an `expected_updated_at` that is out of date, a second accept of a suggestion, a delete that is blocked, a research run asked for while one is active, or while research cannot start (the message says why) |
-| 429 | Too many attempts (login, register, change password). The `Retry-After` header says how many seconds to wait |
+| 429 | Too many attempts (login, register, change password, forgot password, reset password). The `Retry-After` header says how many seconds to wait |
 | 500 | Unexpected failure (logged on the server) |
 | 503 | An outside registry could not be asked right now (`legal_entity/lookup/`); try again later |
 
@@ -141,7 +141,7 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 
 | Screen (file) | Endpoints | Notes |
 |---|---|---|
-| Login (`login`) | `auth/login/`, `auth/me/`, `auth/refresh/`, `auth/logout/`, `auth/register/` | Registration creates an inactive SALES account; an ADMIN activates it and sets its role in the admin site |
+| Login (`login`) | `auth/login/`, `auth/me/`, `auth/refresh/`, `auth/logout/`, `auth/register/`, `auth/password/forgot/`, `auth/password/reset/` | Registration creates an inactive SALES account; an ADMIN activates it and sets its role in the admin site. 'Forgot password' sends a link to `PASSWORD_RESET_URL?uid=&token=`; that page posts both with the new password to `auth/password/reset/` |
 | Companies, Add company (`companies`, `company-new`, `add-company`) | `companies/company/get_all/`, `create/`, `update/`, `delete/` | Filters: `entity_kind`, `country_code`, `owner_id`; `search_key` looks at the name, domain and aliases |
 | Prospects, Add prospect (`prospects`, `prospect-new`, `add-prospect`) | the same company endpoints | A prospect is a company in the funnel; there is no separate prospect resource |
 | Company page (`company`) | `companies/company/get/`, `profile/get/`, `research/gap/get_all/`, `evidence/claim/get_all/`, `notes-actions/note/get_all/`, `action/get_all/`, `suggestion/get_all/`, `timeline/get_all/`, `engagement/get/` | The profile holds the 144 draft fields as dictionary rows |
@@ -287,6 +287,42 @@ Response `data` (Current user; camelCase; `values=` can trim fields):
 | `lastLogin` | string (date-time), or null |  |
 | `createdAt` | string (date-time) |  |
 | `updatedAt` | string (date-time) |  |
+
+#### `POST /api/v1/auth/password/forgot/`
+
+**Ask for a password reset link**
+
+- Access: Public (no token)
+- Success: 202. Other answers: 400, 401, 403, 404, 409, 429.
+
+Open to anyone. If an active account uses this email, it is sent a link to the frontend page (`PASSWORD_RESET_URL?uid=...&token=...`) that works once and for `PASSWORD_RESET_MINUTES` (default 60). The answer is the same (202) whether or not the email has an account, and also when email is not set up on the server. Limited to 5 requests an hour per address and 3 an hour per email (429).
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `email` | string (email) | yes | max length 254 |
+
+Response `data` (Request received; camelCase):
+
+#### `POST /api/v1/auth/password/reset/`
+
+**Set a new password with a reset link**
+
+- Access: Public (no token)
+- Success: 200. Other answers: 400, 401, 403, 404, 409, 429.
+
+Open to anyone holding a link from `auth/password/forgot/`: send its `uid` and `token` with the new password, which must pass the password rules. A wrong, used or expired link (or a deactivated account) gets one message (400). On success every session of the account ends; the person signs in again. Limited to 10 tries an hour per address (429).
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `uid` | string | yes | max length 64 |
+| `token` | string | yes | max length 128 |
+| `new_password` | string | yes | max length 128 |
+
+Response `data` (Password reset; camelCase):
 
 #### `POST /api/v1/auth/refresh/`
 

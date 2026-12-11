@@ -14,7 +14,8 @@ WRONG_PASSWORD = "not-the-password-1"
 GENERIC_FAILURE = "Invalid credentials"
 AUTH_LOGGER = "tradepilot_apps.accounts.views.auth"
 HIGH_LIMITS = {"login_ip": "1000/min", "login_email": "1000/min", "password_change": "1000/min", "register_ip": "1000/hour",
-               "admin_login_ip": "1000/min", "admin_login_account": "1000/min"}
+               "admin_login_ip": "1000/min", "admin_login_account": "1000/min",
+               "password_forgot_ip": "1000/hour", "password_forgot_email": "1000/hour", "password_reset_ip": "1000/hour"}
 
 
 class AuthTestCase(TestCase):

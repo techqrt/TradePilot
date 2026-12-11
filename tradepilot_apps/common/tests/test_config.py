@@ -128,3 +128,36 @@ class ConfigurationsTests(SimpleTestCase):
         self.assertFalse(Secret(""))
         self.assertTrue(Secret("x"))
         self.assertFalse(build().gemini_api_key)
+
+
+class EmailConfigurationTests(SimpleTestCase):
+    def test_email_is_off_by_default(self) -> None:
+        values = build()
+        self.assertEqual((values.email_host, values.email_from, values.password_reset_url), ("", "", ""))
+        self.assertEqual((values.email_port, values.email_use_tls, values.password_reset_minutes), (587, True, 60))
+        self.assertFalse(values.email_host_password)
+
+    def test_a_mail_server_is_read_and_its_password_is_never_printed(self) -> None:
+        values = build(EMAIL_HOST="smtp.example.com", EMAIL_PORT="465", EMAIL_HOST_USER="mailer", EMAIL_HOST_PASSWORD="example-mail-password",
+                       EMAIL_USE_TLS="false", EMAIL_FROM="TradePilot <no-reply@example.com>", PASSWORD_RESET_URL="https://app.example.com/reset",
+                       PASSWORD_RESET_MINUTES="30")
+        self.assertEqual((values.email_host, values.email_port, values.email_use_tls, values.password_reset_minutes), ("smtp.example.com", 465, False, 30))
+        self.assertEqual(values.email_host_password.reveal(), "example-mail-password")
+        self.assertNotIn("example-mail-password", repr(values))
+
+    def test_a_mail_server_needs_a_sender(self) -> None:
+        with self.assertRaisesMessage(ImproperlyConfigured, "EMAIL_FROM is required when EMAIL_HOST is set"):
+            build(EMAIL_HOST="smtp.example.com")
+
+    def test_the_reset_page_must_be_https_except_while_debugging(self) -> None:
+        for url in ("http://app.example.com/reset", "app.example.com/reset", "javascript:alert(1)"):
+            with self.subTest(url=url), self.assertRaisesMessage(ImproperlyConfigured, "PASSWORD_RESET_URL must start with https://"):
+                build(PASSWORD_RESET_URL=url)
+        self.assertEqual(build(DEBUG="true", PASSWORD_RESET_URL="http://localhost:5173/reset").password_reset_url, "http://localhost:5173/reset")
+        with self.assertRaises(ImproperlyConfigured):
+            build(DEBUG="true", PASSWORD_RESET_URL="ftp://example.com/reset")
+
+    def test_link_minutes_and_port_are_bounded(self) -> None:
+        for name, value in (("PASSWORD_RESET_MINUTES", "4"), ("PASSWORD_RESET_MINUTES", "1441"), ("EMAIL_PORT", "0"), ("EMAIL_PORT", "abc")):
+            with self.subTest(name=name, value=value), self.assertRaisesMessage(ImproperlyConfigured, name):
+                build(**{name: value})

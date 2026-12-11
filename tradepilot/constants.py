@@ -26,6 +26,7 @@ class Constants:
     own_role_or_active = "You cannot change your own role or deactivate yourself"
     only_own_name = "Only an ADMIN can change other accounts; you can change your own name"
     use_change_password = "Change your own password with update_password, which asks for the current one"
+    reset_link_invalid = "This reset link is invalid or has expired"
     user_not_found = "User not found"
     capability_not_found = "Capability not found"
     criteria_not_found = "Research criteria not found"

@@ -123,7 +123,7 @@ class ListTests(PipelineTestCase):
         row = self.row(self.full())
         expected = {"displayName": "Full Co", "countryCode": "DE", "ownerName": "Manager", "primaryDomain": "full.example",
                     "contactCount": 1, "stage": "Qualified", "stageRecognised": True, "opportunityValue": 1000.1, "probability": 25.0,
-                    "weightedValue": 250.03, "currency": "USD", "expectedOrderDate": "2027-03-01", "poStatus": "Sent",
+                    "weightedValue": 250.03, "currency": configurations.pipeline_currency, "expectedOrderDate": "2027-03-01", "poStatus": "Sent",
                     "customerStatus": "Prospect", "primaryProductCategory": "Furniture", "primaryProductCategoryStatus": "UNVERIFIED",
                     "businessModel": None, "latestScore": None}
         self.assertEqual({key: row[key] for key in expected}, expected)
@@ -242,7 +242,7 @@ class SummaryTests(PipelineTestCase):
         self.assertEqual([entry["stage"] for entry in data["stages"]], list(sales_rules.PIPELINE_STAGES))
         self.assertEqual(stages["Won"], {"stage": "Won", "count": 2, "countWithValue": 2, "totalValue": 300.1, "weightedValue": 50.05})
         self.assertEqual(stages["Research"], {"stage": "Research", "count": 1, "countWithValue": 0, "totalValue": None, "weightedValue": None})
-        self.assertEqual((data["totalCompanies"], data["noStage"]["count"], data["currency"]), (4, 1, "USD"))
+        self.assertEqual((data["totalCompanies"], data["noStage"]["count"], data["currency"]), (4, 1, configurations.pipeline_currency))
 
 
 class CurrencyTests(PipelineTestCase):

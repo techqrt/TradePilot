@@ -133,6 +133,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login_ip": "10/min", "login_email": "5/min", "password_change": "5/min", "register_ip": "5/hour",
         "admin_login_ip": "10/min", "admin_login_account": "5/min",  # the admin site signs in with the same passwords
+        "password_forgot_ip": "5/hour", "password_forgot_email": "3/hour", "password_reset_ip": "10/hour",
     },
     # 0 = use the connecting address only, so a client cannot dodge the per-address throttle by sending an
     # X-Forwarded-For header. Behind a reverse proxy, set this to the number of proxies at deployment.
@@ -202,6 +203,26 @@ CELERY_TASK_DEFAULT_QUEUE = "research_interactive"
 CELERY_BEAT_SCHEDULE = {
     "research-sweep": {"task": "research.sweep", "schedule": 60.0, "options": {"queue": "research_bulk"}},
 }
+
+# Email (password reset links). A mail server from the environment; without one, DEBUG writes each email to a file in
+# `sent_emails/` (git-ignored) and a server sends nothing (the forgot-password endpoint then logs that email is not set up).
+if configurations.email_host:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+elif DEBUG:
+    EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
+    EMAIL_FILE_PATH = str(BASE_DIR / "sent_emails")
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
+EMAIL_READY = bool(configurations.email_host) or DEBUG
+EMAIL_HOST = configurations.email_host
+EMAIL_PORT = configurations.email_port
+EMAIL_HOST_USER = configurations.email_host_user
+EMAIL_HOST_PASSWORD = configurations.email_host_password.reveal()
+EMAIL_USE_TLS = configurations.email_use_tls
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = configurations.email_from or "TradePilot <no-reply@localhost>"
+PASSWORD_RESET_URL = configurations.password_reset_url
+PASSWORD_RESET_TIMEOUT = configurations.password_reset_minutes * 60  # used by Django's reset token generator
 
 CORS_ALLOWED_ORIGINS = configurations.cors_allowed_origins
 CORS_ALLOW_HEADERS = (*default_headers, Constants.request_id_header)
