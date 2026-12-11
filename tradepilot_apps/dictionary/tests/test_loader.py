@@ -44,22 +44,25 @@ class LoaderTestCase(TestCase):
 
 
 class RealDraftTests(LoaderTestCase):
-    def test_the_draft_file_loads_172_draft_rows_and_approves_none(self) -> None:
+    def test_the_draft_file_loads_173_draft_rows_and_approves_none(self) -> None:
         output = self.load(DRAFT_CSV)
-        self.assertIn("added: 172", output)
-        self.assertEqual(FieldDefinition.objects.count(), 172)
+        self.assertIn("added: 173", output)
+        self.assertEqual(FieldDefinition.objects.count(), 173)
         self.assertEqual(FieldDefinition.objects.exclude(dictionary_status=DictionaryStatus.DRAFT).count(), 0)
         self.assertEqual(FieldDefinition.objects.filter(approved_by__isnull=False).count(), 0)
 
     def test_ownership_and_shape_match_the_proposal(self) -> None:
         self.load(DRAFT_CSV)
         owners = Counter(FieldDefinition.objects.values_list("owner_type", flat=True))
-        self.assertEqual(dict(owners), {"RESEARCH": 109, "DERIVED": 30, "SALES": 32, "SYSTEM": 1})
+        self.assertEqual(dict(owners), {"RESEARCH": 110, "DERIVED": 30, "SALES": 32, "SYSTEM": 1})
         self.assertEqual(FieldDefinition.objects.filter(cardinality="MANY").count(), 26)
         self.assertFalse(FieldDefinition.objects.filter(owner_type__in=["DERIVED", "SYSTEM"], allow_user_entry=True).exists())
         lead = FieldDefinition.objects.get(field_key="internal.lead_source")
         self.assertEqual((lead.owner_type, lead.allow_user_entry, lead.data_type, lead.enum_values),
                          ("SALES", True, "ENUM", ["IMPORT", "MANUAL_ENTRY", "RESEARCH", "TRADE_FAIR", "REFERRAL", "OTHER"]))
+        band = FieldDefinition.objects.get(field_key="company.employee_band")
+        self.assertEqual((band.owner_type, band.allow_user_entry, band.data_type, band.cardinality, band.enum_values),
+                         ("RESEARCH", True, "ENUM", "ONE", ["1-10", "11-50", "51-200", "201-500", "501-1000", "1001-5000", "5001-10000", "10001+"]))
         seniority = FieldDefinition.objects.get(field_key="people.decision_maker_seniority")
         self.assertEqual(seniority.enum_values, ["C_LEVEL", "VP", "DIRECTOR", "MANAGER", "OTHER"])
         self.assertEqual(FieldDefinition.objects.get(field_key="identity.website_domain").data_type, "URL")
@@ -83,7 +86,7 @@ class RealDraftTests(LoaderTestCase):
         stamps = dict(FieldDefinition.objects.values_list("pk", "updated_at"))
         output = self.load(DRAFT_CSV)
         self.assertIn("added: 0", output)
-        self.assertIn("unchanged: 172", output)
+        self.assertIn("unchanged: 173", output)
         self.assertEqual(dict(FieldDefinition.objects.values_list("pk", "updated_at")), stamps)
 
     def test_row_order_becomes_sort_order(self) -> None:
@@ -112,10 +115,10 @@ class DraftUpdateTests(LoaderTestCase):
     def test_the_draft_asks_for_more_source_categories_only_where_a_buyer_would_check(self) -> None:
         self.load(DRAFT_CSV)
         counts = Counter(FieldDefinition.objects.values_list("min_source_categories", flat=True))
-        self.assertEqual(counts, Counter({1: 168, 2: 3, 3: 1}))
+        self.assertEqual(counts, Counter({1: 168, 2: 4, 3: 1}))
         self.assertEqual(
             set(FieldDefinition.objects.filter(min_source_categories=2).values_list("field_key", flat=True)),
-            {"company.business_type", "company.estimated_annual_revenue", "people.decision_maker_public_email"},
+            {"company.business_type", "company.estimated_annual_revenue", "people.decision_maker_public_email", "company.employee_band"},
         )
         self.assertEqual(FieldDefinition.objects.get(field_key="company.business_model").min_source_categories, 3)
         # GLEIF is the official registry and usually the only source of these, so one category is enough (pending #5).

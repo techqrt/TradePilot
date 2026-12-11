@@ -5,6 +5,7 @@ from tradepilot_apps.research.agents.extraction import FieldSpec, SiteExtraction
 from tradepilot_apps.research.agents.headquarters import find_headquarters
 from tradepilot_apps.research.agents.links import find_linkedin_company, find_online_store
 from tradepilot_apps.research.agents.search_profile import ProfileQuestion, Slot, find_profile
+from tradepilot_apps.research.agents.size_band import F_EMPLOYEE_BAND, employee_band
 from tradepilot_apps.research.services.handlers import register
 
 LOCATION_CUES = ("head office", "headquarter", "based in", "based at", "located", "our office", "main office", "offices in",
@@ -31,7 +32,7 @@ FACTS_QUESTION = ProfileQuestion(
         "bulleted list; start each bullet with `Employees:` (a number or range), `Revenue:` (an amount with its year, if known) or `Status:` "
         "(active, public, private, acquired or closed)."
     ),
-    slots=(Slot("employees", "company.estimated_company_size", max_words=6), Slot("revenue", "company.estimated_annual_revenue", max_words=10),
+    slots=(Slot("employees", "company.estimated_company_size", max_words=6, also=(F_EMPLOYEE_BAND, employee_band)), Slot("revenue", "company.estimated_annual_revenue", max_words=10),
            Slot("status", "company.status", max_words=4)),
 )
 

@@ -25,6 +25,7 @@ from tradepilot_apps.evidence.models import ErasedPerson, EvidenceClaim, Source
 from tradepilot_apps.research.agents.common import ClaimWriter, known_domain, open_gap
 from tradepilot_apps.research.agents.identity import spaceless
 from tradepilot_apps.research.agents.legal_entity import company_names, legal_core
+from tradepilot_apps.research.agents.size_band import F_EMPLOYEE_BAND, employee_band
 from tradepilot_apps.research.agents.people import F_BUYER, F_BUYER_ROLE, F_EXEC, F_EXEC_ROLE, looks_like_person_name, rank_of
 from tradepilot_apps.research.models import GapReason
 from tradepilot_apps.research.providers import apollo
@@ -40,6 +41,7 @@ TITLES = ("procurement", "purchasing", "sourcing", "buyer", "category manager", 
 F_INDUSTRY, F_KEYWORDS, F_FOUNDED, F_PHONE = "company.industry", "company.keywords", "company.founded_year", "company.phone"
 F_DESCRIPTION, F_TECHNOLOGIES, F_FUNDING, F_SYMBOL = "company.short_description", "company.technologies", "company.total_funding", "company.stock_symbol"
 F_SIZE, F_REVENUE = "company.estimated_company_size", "company.estimated_annual_revenue"
+F_BAND = F_EMPLOYEE_BAND
 F_CITY, F_STATE, F_COUNTRY, F_ADDRESS = "company.city", "company.state_province", "company.country", "company.corporate_office_address"
 F_LINKEDIN, F_TWITTER, F_FACEBOOK = "digital.company_linkedin_page", "digital.company_twitter_page", "digital.company_facebook_page"
 F_JOBS, F_CONTACTS = "events.open_job_postings", "people.apollo_contacts"
@@ -47,7 +49,7 @@ F_CONTACT_PERSON, F_EMAIL = "people.contact_person", "people.email_1"
 # Any of these holding an address means web research already found a way to write to somebody.
 EMAIL_FIELDS = (F_EMAIL, "people.email_2", "people.email_3", "people.decision_maker_public_email", "people.public_staff_contacts")
 ORGANIZATION_KEYS = (F_INDUSTRY, F_KEYWORDS, F_FOUNDED, F_PHONE, F_DESCRIPTION, F_TECHNOLOGIES, F_FUNDING, F_SYMBOL, F_SIZE, F_REVENUE,
-                     F_CITY, F_STATE, F_COUNTRY, F_ADDRESS, F_LINKEDIN, F_TWITTER, F_FACEBOOK)
+                     F_BAND, F_CITY, F_STATE, F_COUNTRY, F_ADDRESS, F_LINKEDIN, F_TWITTER, F_FACEBOOK)
 PEOPLE_KEYS = (F_BUYER, F_BUYER_ROLE, F_EXEC, F_EXEC_ROLE, F_CONTACTS, F_CONTACT_PERSON, F_EMAIL)
 REFUSED = (401, 403)
 LIST_CAPS = {F_KEYWORDS: 50, F_TECHNOLOGIES: 100, F_JOBS: 100}  # the profile lists the first ones; all stay in the stored record
@@ -165,6 +167,7 @@ def _store_organization(writer, company, definitions, domain: str, organization:
     values = (
         (F_INDUSTRY, _text(organization.get("industry"))),
         (F_SIZE, f"{employees} employees (Apollo estimate)" if isinstance(employees, int) and not isinstance(employees, bool) else ""),
+        (F_BAND, employee_band(employees) if isinstance(employees, int) else None),
         (F_REVENUE, f"{revenue} (Apollo estimate)" if revenue else ""),
         (F_FOUNDED, founded if isinstance(founded, int) and not isinstance(founded, bool) else None),
         (F_PHONE, _text(organization.get("phone"), 40) or _phone(organization.get("primary_phone"))),

@@ -38,6 +38,7 @@ class Slot:
     hosts: tuple[str, ...] = ()  # with `url`: an address on one of these sites instead (for example a LinkedIn page)
     path_part: str = ""  # with `hosts`: the path must contain this (for example '/company/')
     transform: Callable[[str], str | None] | None = None  # applied last; None drops the item
+    also: tuple[str, Callable[[str], str | None]] | None = None  # (field, derive): a second field from the same cited line
 
 
 @dataclass(frozen=True)
@@ -132,6 +133,7 @@ def find_profile(context: StepContext, company, writer: ClaimWriter, question: P
     names = {_same(str(value)) for value in EvidenceClaim.objects.filter(
         company=company, field_definition__field_key__in=question.one_person_each, superseded_by__isnull=True, value__isnull=False,
     ).values_list("value", flat=True)}
+    slots = {slot.key: slot for slot in question.slots}
     for item in parse_profile(answer, question.slots, own_domain or ""):
         if item.key not in needed:
             continue
@@ -141,8 +143,12 @@ def find_profile(context: StepContext, company, writer: ClaimWriter, question: P
                          "The search named the same person as for another buying role; no separate person was found.", context.run)
                 continue
             names.add(_same(item.value))
-        claim = writer.claim_from_citation(FieldDefinition.get_live(item.key), item.key, item.value, item.citation, item.line,
-                                           source_type_for(item.citation.domain, own_domain or ""))
+        source_type = source_type_for(item.citation.domain, own_domain or "")
+        claim = writer.claim_from_citation(FieldDefinition.get_live(item.key), item.key, item.value, item.citation, item.line, source_type)
         stored += 1 if claim is not None else 0
+        also = slots[item.key].also
+        derived = also[1](item.value) if claim is not None and also is not None else None
+        if derived is not None:  # the same line and page back it, so it is as good as the value it comes from
+            stored += 1 if writer.claim_from_citation(FieldDefinition.get_live(also[0]), also[0], derived, item.citation, item.line, source_type) else 0
     logger.info("Profile search done: label=%s company_id=%s asked=%s stored=%s", question.label, company.pk, len(needed), stored)
     return stored
