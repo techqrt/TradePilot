@@ -15,20 +15,22 @@ from tradepilot_apps.notes_actions.dataclasses.request.create.action import Crea
 from tradepilot_apps.notes_actions.dataclasses.request.delete.action import DeleteAction
 from tradepilot_apps.notes_actions.dataclasses.request.get.action import GetAction, GetAllActions
 from tradepilot_apps.notes_actions.dataclasses.request.update.action import UpdateAction
+from tradepilot_apps.notes_actions.dataclasses.request.update.action_send import SendAction
 from tradepilot_apps.notes_actions.dataclasses.request.update.action_status import UpdateActionStatus
 from tradepilot_apps.notes_actions.models import Action
 from tradepilot_apps.notes_actions.models.action import ActionStatus
 from tradepilot_apps.notes_actions.serializers.response.get.action import ActionResponseSerializer
 from tradepilot_apps.notes_actions.serializers.response.get.action_count import ActionCountResponseSerializer
 from tradepilot_apps.notes_actions.serializers.response.get_all.action import ActionListResponseSerializer
+from tradepilot_apps.notes_actions.services.follow_up_email import FollowUpEmail
 from tradepilot_apps.notes_actions.utils import ActionUtils
 
 logger = logging.getLogger(__name__)
 
 
 class ActionView:
-    """An action is a plan or a record kept by a person. Nothing here sends a message or tracks an open or a reply: an
-    action with a message is a draft a human sends elsewhere. Subjects, messages and notes can hold personal data, so
+    """An action is a plan or a record kept by a person. Only `send` sends anything (an email follow-up, through the
+    configured mail server); nothing tracks an open or a reply. Subjects, messages and notes can hold personal data, so
     this class logs ids and field names only."""
 
     def __init__(self) -> None:
@@ -36,6 +38,7 @@ class ActionView:
         self.data_logged = "Activity logged"
         self.data_update = "Action updated"
         self.data_status = "Action status changed"
+        self.data_sent = "Follow-up sent"
         self.data_delete = "Action deleted"
         self.data_get = "Action fetched"
         self.data_get_all = "Actions fetched"
@@ -85,6 +88,16 @@ class ActionView:
         logger.info("Action status changed: action_id=%s to=%s by user_id=%s", action.action_id, action.status, params.user_id)
         return Response(
             status=status.HTTP_200_OK, data=Utils.success_response_data(message=self.data_status, data=self._row(action.action_id))
+        )
+
+    @Common(response_handler=ActionResponseSerializer).exception_handler
+    def send_extract(self, params: SendAction) -> Response:
+        action = Action.send(
+            params.action_id, User.get_active(params.user_id), FollowUpEmail.deliver, expected_updated_at=params.expected_updated_at,
+        )
+        logger.info("Follow-up sent by email: action_id=%s by user_id=%s", action.action_id, params.user_id)
+        return Response(
+            status=status.HTTP_200_OK, data=Utils.success_response_data(message=self.data_sent, data=self._row(action.action_id))
         )
 
     @Common(response_handler=EnvelopeSerializer).exception_handler

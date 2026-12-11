@@ -15,6 +15,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("action/create/", ActionViewController.create, name="notes-action-create"),
     path("action/update/", ActionViewController.update, name="notes-action-update"),
     path("action/update_status/", ActionViewController.update_status, name="notes-action-update-status"),
+    path("action/send/", ActionViewController.send, name="notes-action-send"),
     path("action/delete/", ActionViewController.delete, name="notes-action-delete"),
     path("action/get/", ActionViewController.get, name="notes-action-get"),
     path("action/get_all/", ActionViewController.get_all, name="notes-action-get-all"),

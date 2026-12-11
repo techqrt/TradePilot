@@ -30,6 +30,7 @@ class ActionSerializer(serializers.Serializer):
     completedAt = serializers.DateTimeField(required=False, allow_null=True)
     closedById = serializers.IntegerField(required=False, allow_null=True, help_text="Who finished or cancelled it; null while open and for actions closed before this was recorded")
     closedByName = serializers.CharField(required=False, allow_null=True)
+    sentAt = serializers.DateTimeField(required=False, allow_null=True, help_text="When TradePilot emailed it (`action/send`); null when it was never sent from here")
     origin = serializers.CharField(required=False)
     sourceSuggestionId = serializers.IntegerField(required=False, allow_null=True)
     createdById = serializers.IntegerField(required=False)

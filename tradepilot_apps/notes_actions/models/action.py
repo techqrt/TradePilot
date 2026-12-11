@@ -118,6 +118,10 @@ class Action(TimestampedModel, SoftDeleteModel):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="closed_actions", editable=False,
         verbose_name="Closed by",
     )
+    sent_at = models.DateTimeField(
+        null=True, blank=True, editable=False, verbose_name="Sent at",
+        help_text="When TradePilot emailed it (`send`); stays set if the action is reopened, because the email went out",
+    )
     origin = models.CharField(max_length=20, choices=ActionOrigin.choices, default=ActionOrigin.MANUAL, verbose_name="Origin")
     source_suggestion = models.OneToOneField(
         "notes_actions.ActionSuggestion", null=True, blank=True, on_delete=models.PROTECT, related_name="accepted_action",
@@ -335,6 +339,43 @@ class Action(TimestampedModel, SoftDeleteModel):
                 Action._check_may_plan(action)
             action.save()
             return action
+
+    @staticmethod
+    def send(action_id: int, actor, deliver, *, expected_updated_at=None) -> "Action":
+        """Emails an open or in-progress EMAIL action to its contact with `deliver(action, actor)`, then marks it DONE
+        (outcome NO_RESPONSE: sent, waiting for a reply). `deliver` raises when nothing was sent, which leaves the action
+        unchanged. One transaction, so a second click waits and then finds the action DONE."""
+        with transaction.atomic():
+            action = Action._get_active(action_id)
+            Action._assert_can_change(action, actor)
+            assert_unchanged(action, expected_updated_at)
+            Action._check_sendable(action)
+            deliver(action, actor)
+            now = timezone.now()
+            action.status, action.outcome, action.completed_at = ActionStatus.DONE, ActionOutcome.NO_RESPONSE, now
+            action.closed_by_id, action.sent_at = actor.pk, now
+            Action._check_consistency(action)
+            action.save()
+            return action
+
+    @staticmethod
+    def _check_sendable(action: "Action") -> None:
+        if action.status not in ACTIVE_STATUSES:
+            raise BusinessRuleError("Only an open or in-progress follow-up can be sent")
+        if action.channel != Channel.EMAIL:
+            raise BusinessRuleError("Only email follow-ups can be sent; calls, meetings, WhatsApp and LinkedIn are done outside and logged")
+        contact = action.contact
+        if contact is None or not contact.is_active or contact.company_id != action.company_id:
+            raise BusinessRuleError("Choose an active contact of this company before sending")
+        if not contact.email:
+            raise BusinessRuleError("This contact has no email address")
+        if contact.do_not_contact:
+            raise BusinessRuleError(Constants.do_not_contact)
+        subject = (action.subject or "").strip()
+        if not subject or not (action.message or "").strip():
+            raise BusinessRuleError("Write a subject and a message before sending")
+        if "\n" in subject or "\r" in subject:
+            raise BusinessRuleError("The subject must be one line")
 
     @staticmethod
     def remove(action_id: int, actor) -> None:

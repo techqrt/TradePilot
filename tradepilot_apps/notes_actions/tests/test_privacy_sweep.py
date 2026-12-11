@@ -100,6 +100,8 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
         self.put("notes-action-update", {"action_id": action, "message": MARKS["message"] + "-edited"})
         self.put("notes-action-update-status", {"action_id": action, "status": "CANCELLED"})
         self.put("notes-action-update-status", {"action_id": action, "status": "OPEN", "outcome_note": MARKS["outcome"]})
+        with self.settings(EMAIL_READY=True):  # the follow-up really goes to the contact (the test mail outbox)
+            self.put("notes-action-send", {"action_id": action})
         self.post("notes-action-create", {"company_id": self.company.pk, "action_type": "CALL", "status": "DONE", "outcome": "INTERESTED",
                                           "outcome_note": MARKS["outcome"], "contact_id": pat})
         accepted = SuggestionIntake.store(self.draft(dedupe_key="a", body=MARKS["body"])).suggestion

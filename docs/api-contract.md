@@ -147,7 +147,7 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Company page (`company`) | `companies/company/get/`, `profile/get/`, `research/gap/get_all/`, `evidence/claim/get_all/`, `notes-actions/note/get_all/`, `action/get_all/`, `suggestion/get_all/`, `timeline/get_all/`, `engagement/get/` | The profile holds the 144 draft fields as dictionary rows |
 | Contacts, Add contact (`contacts`, `contact-new`, `add-contact`) | `companies/contact/get_all/?company_id=`, `create/`, `update/`, `verify/`, `delete/` | The list is per company; there is no list across companies. `verify/` is MANAGER or ADMIN and needs verified evidence (409 otherwise) |
 | Contact page (`contact-detail`) | `companies/contact/get/`, `notes-actions/timeline/get_all/?contact_id=`, `note/get_all/?contact_id=`, `action/get_all/?contact_id=` | |
-| Follow-ups (`followups`) | `notes-actions/action/get_all/`, `action/count/`, `action/update_status/`, `action/update/`, `action/delete/` | Filters: `assigned_to` (`me` allowed), `status`, `priority`, `action_type`, `channel`, `outcome`, `due` (`overdue`, `today`, `this_week`), `due_from`, `due_to` for the calendar |
+| Follow-ups (`followups`) | `notes-actions/action/get_all/`, `action/count/`, `action/update_status/`, `action/update/`, `action/delete/`, `action/send/` | `action/send/` emails an open EMAIL follow-up to its contact through the server's mail server (Reply-To the sender) and marks it DONE / NO_RESPONSE with `sentAt`; other channels are done outside and logged. Filters: `assigned_to` (`me` allowed), `status`, `priority`, `action_type`, `channel`, `outcome`, `due` (`overdue`, `today`, `this_week`), `due_from`, `due_to` for the calendar |
 | Start follow-up (`followup-new`, `start-followup`) | `notes-actions/action/create/`, `suggestion/get_all/`, `suggestion/accept/`, `suggestion/dismiss/` | One endpoint serves both duplicate screens |
 | Pipeline, Create opportunity (`pipeline`, `add-deal`, `opportunity-new`) | `companies/pipeline/get_all/`, `companies/pipeline/summary/get/`, `profile/field/update/`, `profile/field/clear/` with the `internal.*` field keys | Stage, value, probability and PO status are sales-owned dictionary fields: one opportunity per company. Stages: Research, Contacted, Qualified, Quotation, Negotiation, Won, Lost. The Sales Owner is `owner_id` on the company |
 | Evidence and confidence (`evidence-review`) | `evidence/claim/get_all/`, `get/`, `create/`, `verify/`, `evidence/conflict/get_all/`, `evidence/conflict/resolve/`, `reopen/`, `research/gap/get_all/`, `gap/close/`, `profile/get/` | Resolving or reopening a conflict is MANAGER or ADMIN and needs a note; `earlierDecisions` shows what was decided before |
@@ -2592,6 +2592,7 @@ Response `data` (The created action; camelCase):
 | `completedAt` | string (date-time), or null |  |
 | `closedById` | integer, or null | Who finished or cancelled it; null while open and for actions closed before this was recorded |
 | `closedByName` | string, or null |  |
+| `sentAt` | string (date-time), or null | When TradePilot emailed it (`action/send`); null when it was never sent from here |
 | `origin` | string |  |
 | `sourceSuggestionId` | integer, or null |  |
 | `createdById` | integer |  |
@@ -2656,6 +2657,7 @@ Response `data` (The action; camelCase; `values=` can trim fields):
 | `completedAt` | string (date-time), or null |  |
 | `closedById` | integer, or null | Who finished or cancelled it; null while open and for actions closed before this was recorded |
 | `closedByName` | string, or null |  |
+| `sentAt` | string (date-time), or null | When TradePilot emailed it (`action/send`); null when it was never sent from here |
 | `origin` | string |  |
 | `sourceSuggestionId` | integer, or null |  |
 | `createdById` | integer |  |
@@ -2730,6 +2732,7 @@ Response `data` (A page of actions; camelCase; `values=` can trim fields):
 | `data[].completedAt` | string (date-time), or null |  |
 | `data[].closedById` | integer, or null | Who finished or cancelled it; null while open and for actions closed before this was recorded |
 | `data[].closedByName` | string, or null |  |
+| `data[].sentAt` | string (date-time), or null | When TradePilot emailed it (`action/send`); null when it was never sent from here |
 | `data[].origin` | string |  |
 | `data[].sourceSuggestionId` | integer, or null |  |
 | `data[].createdById` | integer |  |
@@ -2737,6 +2740,58 @@ Response `data` (A page of actions; camelCase; `values=` can trim fields):
 | `data[].isOverdue` | boolean |  |
 | `data[].createdAt` | string (date-time) |  |
 | `data[].updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/notes-actions/action/send/`
+
+**Send an email follow-up**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Email an OPEN or IN_PROGRESS action whose channel is EMAIL to its contact, then mark it DONE with outcome NO_RESPONSE (sent, waiting for a reply), `completedAt` and `sentAt` now and `closedById` the sender. Only the action's creator, its assignee, a MANAGER or an ADMIN (403 otherwise). From the server's EMAIL_FROM, Reply-To the signed-in person, plain text: the subject and message exactly as written. 409 when it is not open or in progress, not an email action, has no active contact of the company with an email, the contact is marked do not contact, or the subject or message is empty (or the subject has a line break). 503 when email is not set up or the mail server refuses: nothing changes and it can be sent again. Log a reply later as a new activity. Optional `expected_updated_at` (the `updatedAt` you read, sent back unchanged): 409 and nothing sent if the record changed since.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `action_id` | integer | yes | min 1 |
+| `expected_updated_at` | string (date-time) | no |  |
+
+Response `data` (The action after sending; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `actionId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `contactId` | integer, or null |  |
+| `contactName` | string, or null |  |
+| `actionType` | string |  |
+| `channel` | string, or null |  |
+| `title` | string |  |
+| `subject` | string, or null |  |
+| `message` | string, or null |  |
+| `status` | string |  |
+| `priority` | string |  |
+| `dueAt` | string (date-time), or null |  |
+| `assignedToId` | integer, or null |  |
+| `assignedToName` | string, or null |  |
+| `outcome` | string, or null |  |
+| `responseSentiment` | string, or null |  |
+| `outcomeNote` | string, or null |  |
+| `quotationValue` | string (decimal), or null |  |
+| `quotationCurrency` | string, or null |  |
+| `completedAt` | string (date-time), or null |  |
+| `closedById` | integer, or null | Who finished or cancelled it; null while open and for actions closed before this was recorded |
+| `closedByName` | string, or null |  |
+| `sentAt` | string (date-time), or null | When TradePilot emailed it (`action/send`); null when it was never sent from here |
+| `origin` | string |  |
+| `sourceSuggestionId` | integer, or null |  |
+| `createdById` | integer |  |
+| `createdByName` | string |  |
+| `isOverdue` | boolean |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
 
 #### `PUT /api/v1/notes-actions/action/update/`
 
@@ -2795,6 +2850,7 @@ Response `data` (The updated action; camelCase):
 | `completedAt` | string (date-time), or null |  |
 | `closedById` | integer, or null | Who finished or cancelled it; null while open and for actions closed before this was recorded |
 | `closedByName` | string, or null |  |
+| `sentAt` | string (date-time), or null | When TradePilot emailed it (`action/send`); null when it was never sent from here |
 | `origin` | string |  |
 | `sourceSuggestionId` | integer, or null |  |
 | `createdById` | integer |  |
@@ -2852,6 +2908,7 @@ Response `data` (The action after the move; camelCase):
 | `completedAt` | string (date-time), or null |  |
 | `closedById` | integer, or null | Who finished or cancelled it; null while open and for actions closed before this was recorded |
 | `closedByName` | string, or null |  |
+| `sentAt` | string (date-time), or null | When TradePilot emailed it (`action/send`); null when it was never sent from here |
 | `origin` | string |  |
 | `sourceSuggestionId` | integer, or null |  |
 | `createdById` | integer |  |
@@ -3264,6 +3321,7 @@ Response `data` (The suggestion and the action it created; camelCase):
 | `action.completedAt` | string (date-time), or null |  |
 | `action.closedById` | integer, or null | Who finished or cancelled it; null while open and for actions closed before this was recorded |
 | `action.closedByName` | string, or null |  |
+| `action.sentAt` | string (date-time), or null | When TradePilot emailed it (`action/send`); null when it was never sent from here |
 | `action.origin` | string |  |
 | `action.sourceSuggestionId` | integer, or null |  |
 | `action.createdById` | integer |  |

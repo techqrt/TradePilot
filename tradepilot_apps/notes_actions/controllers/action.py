@@ -14,6 +14,7 @@ from tradepilot_apps.notes_actions.serializers.request.create.action import Crea
 from tradepilot_apps.notes_actions.serializers.request.delete.action import DeleteActionSerializer
 from tradepilot_apps.notes_actions.serializers.request.get.action import GetActionSerializer, GetAllActionsSerializer
 from tradepilot_apps.notes_actions.serializers.request.update.action import UpdateActionSerializer
+from tradepilot_apps.notes_actions.serializers.request.update.action_send import SendActionSerializer
 from tradepilot_apps.notes_actions.serializers.request.update.action_status import UpdateActionStatusSerializer
 from tradepilot_apps.notes_actions.serializers.response.get.action import ActionResponseSerializer
 from tradepilot_apps.notes_actions.serializers.response.get.action_count import ActionCountResponseSerializer
@@ -101,6 +102,25 @@ class ActionViewController:
     @SerializerValidations(serializer=UpdateActionStatusSerializer).validate
     def update_status(request: Request) -> Response:
         return ActionView().update_status_extract(params=request.params)
+
+    @staticmethod
+    @extend_schema(
+        summary="Send an email follow-up",
+        description=f"Email an OPEN or IN_PROGRESS action whose channel is EMAIL to its contact, then mark it DONE with outcome "
+        f"NO_RESPONSE (sent, waiting for a reply), `completedAt` and `sentAt` now and `closedById` the sender. {CHANGE_RIGHT} "
+        "From the server's EMAIL_FROM, Reply-To the signed-in person, plain text: the subject and message exactly as written. "
+        "409 when it is not open or in progress, not an email action, has no active contact of the company with an email, the "
+        "contact is marked do not contact, or the subject or message is empty (or the subject has a line break). 503 when email "
+        "is not set up or the mail server refuses: nothing changes and it can be sent again. Log a reply later as a new activity."
+        " Optional `expected_updated_at` (the `updatedAt` you read, sent back unchanged): 409 and nothing sent if the record changed since.",
+        request=SendActionSerializer,
+        responses=SwaggerPage.response(description="The action after sending", response=ActionResponseSerializer),
+    )
+    @api_view(["PUT"])
+    @permission_classes([IsAuthenticated])
+    @SerializerValidations(serializer=SendActionSerializer).validate
+    def send(request: Request) -> Response:
+        return ActionView().send_extract(params=request.params)
 
     @staticmethod
     @extend_schema(

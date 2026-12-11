@@ -52,6 +52,7 @@ class ActionUtils(ColumnMapper):
         "completed_at": "completedAt",
         "closed_by_id": "closedById",
         "closed_by__name": "closedByName",
+        "sent_at": "sentAt",
         "origin": "origin",
         "source_suggestion_id": "sourceSuggestionId",
         "created_by_id": "createdById",
