@@ -16,7 +16,7 @@ PREFIX = "api/v1/"
 
 # The whole access model in one place. A new endpoint that is not listed here fails these tests until someone decides.
 PUBLIC = {"auth/login/", "auth/refresh/", "auth/register/", "auth/password/forgot/", "auth/password/reset/"}
-ADMIN_ONLY = {"auth/user/create/", "auth/user/reset_password/", "scoring/config/activate/"}
+ADMIN_ONLY = {"auth/user/create/", "auth/user/reset_password/", "scoring/config/activate/", "scoring/fit/config/activate/"}
 MANAGER_OR_ADMIN = {"tanshu/capability/create/", "tanshu/capability/update/", "tanshu/capability/delete/", "tanshu/profile/update/",
                     "companies/company/delete/", "companies/company/restore/", "evidence/conflict/resolve/", "evidence/conflict/reopen/",
                     "evidence/claim/verify/", "companies/contact/verify/",
@@ -145,7 +145,7 @@ class ListColumnWhitelistTests(TestCase):
         "companies/company/get_all/": {}, "companies/contact/get_all/": {"company_id": "<company>"}, "dictionary/field/get_all/": {},
         "evidence/claim/get_all/": {}, "evidence/conflict/get_all/": {}, "research/gap/get_all/": {}, "research/run/get_all/": {},
         "notes-actions/note/get_all/": {}, "notes-actions/action/get_all/": {}, "notes-actions/suggestion/get_all/": {},
-        "scoring/config/get_all/": {}, "scoring/score/get_all/": {}, "auth/user/get_all/": {}, "tanshu/capability/get_all/": {}, "companies/pipeline/get_all/": {},
+        "scoring/config/get_all/": {}, "scoring/score/get_all/": {}, "scoring/fit/score/get_all/": {}, "auth/user/get_all/": {}, "tanshu/capability/get_all/": {}, "companies/pipeline/get_all/": {},
         "scoring/queue/get_all/": {},
         "intake/import/get_all/": {}, "intake/import/row/get_all/": {"batch_id": 1},
         "research/source/get_all/": {}, "research/criteria/get_all/": {}, "companies/resolution/get_all/": {}, "companies/alias/get_all/": {"company_id": "<company>"},

@@ -265,6 +265,13 @@ Columns: `opportunity_score_component_id`, `score` FK **CASCADE**, `dimension` e
 Constraints: unique `(score, dimension)`; `value` 0..100 or null; `weight_used` 0..100 or null; `component_null_needs_reason` (`value IS NOT NULL OR insufficient_data_reason <> ''`); `component_value_needs_rationale` (`value IS NULL OR rationale <> ''`).
 **Built in S6.** Components are never edited after they are stored.
 
+### `fit_config` , FitConfig (C6)
+Columns: `fit_config_id`, `version` unique, `status` (`ConfigStatus`), `weights` JSON (one per `FitCriterion`: MARKET, CATEGORY, CUSTOMER_TYPE, SIZE, PRICE; add up to 100), `wanted_bands` JSON (employee bands), `wanted_price_positions` JSON, `minimum_known_criteria` 1..5 (default 3), `description`, `approved_by` FK null, `approved_at` null.
+Constraints: partial unique `status = ACTIVE` (`fit_config_one_active`); `fit_config_active_is_approved`; `fit_config_minimum_range`. Same life cycle as `scoring_config`: made as DRAFT in the admin site, activated only by an ADMIN, frozen after activation, never seeded ACTIVE. Wanted countries, categories and customer types are not here: they come from `tanshu_profile` and `tanshu_capability`.
+
+### `fit_score` , FitScore (immutable) and `fit_score_component` , FitScoreComponent
+`fit_score`: `fit_score_id`, `company` FK, `fit_config` FK, `overall_score` smallint null (0..100), `explanation`, `scored_by` FK (who asked), `computed_at`; index `(company, computed_at)`. `fit_score_component`: `score` FK CASCADE, `criterion`, `value` 100 / 0 / null, `insufficient_data_reason`, `rationale`, `weight_used`; M2M `evidence_claims`; unique `(score, criterion)`; null needs a reason, a value needs a rationale. Never edited or deleted; separate from `opportunity_score` and never merged into it.
+
 ### `product_opportunity` , ProductOpportunity (EB)
 Columns: `product_opportunity_id`, `company` FK, `capability` FK null, `opportunity_kind` enum (`TOP_OPPORTUNITY`, `WHITE_SPACE`), `rank` smallint null, `title` text, `rationale` long, `gap_description` long null, `generated_by` text, `research_run` FK null. Default `verification_status = INFERRED`.
 Constraints (**lock L4**): `rank` 1..3 or null; `product_opportunity_rank_matches_kind` (`(opportunity_kind = 'TOP_OPPORTUNITY') = (rank IS NOT NULL)`); partial unique `(company, research_run, rank)` where `kind = TOP_OPPORTUNITY AND research_run IS NOT NULL`; partial unique `(company, rank)` where `kind = TOP_OPPORTUNITY AND research_run IS NULL`.
@@ -344,6 +351,7 @@ Index: `(model, created_at)`; `(user, created_at)`. Ordering: newest first.
 | `profile_field` | `selected_claims` | `evidence_claim` |
 | `research_question` | `target_fields` | `field_definition` |
 | `opportunity_score_component` | `evidence_claims` | `evidence_claim` |
+| `fit_score_component` | `evidence_claims` | `evidence_claim` |
 
 ---
 

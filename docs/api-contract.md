@@ -112,6 +112,7 @@ Rules a client should reflect:
 - Notes, actions and contacts typed by people are **internal**. They never become evidence claims and never appear in the evidence endpoints.
 - If a company's identity confidence is missing or below 95, the system stores an AI suggestion as a research gap titled "Resolve identity first: ..." instead of a recommendation.
 - Opportunity scores exist only under a configuration an ADMIN activated; a score can be empty (not enough data) and must be shown as such, never as 0.
+- The fit score (`scoring/fit/...`) says how well a company matches what Tanshu wants; it is separate from the opportunity score and never merged into it. It also needs a config an ADMIN activated, and a criterion with no data is `null`, never 0.
 - Send parameters where the method expects them: GET and DELETE in the address, POST and PUT in the body. The other place is ignored.
 - Times sent to the API must carry a time zone. An empty `company_id` is an error; leave it out to list every company.
 - No new follow-up can be planned for a contact marked do not contact, and a contact with open or in-progress follow-ups cannot be deleted.
@@ -153,6 +154,7 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Evidence and confidence (`evidence-review`) | `evidence/claim/get_all/`, `get/`, `create/`, `verify/`, `evidence/conflict/get_all/`, `evidence/conflict/resolve/`, `reopen/`, `research/gap/get_all/`, `gap/close/`, `profile/get/` | Resolving or reopening a conflict is MANAGER or ADMIN and needs a note; `earlierDecisions` shows what was decided before |
 | 144-field schema (`schema`) | `dictionary/field/get_all/`, `get/`, `profile/get/` | Fields are data. The dictionary is a draft until the business approves it; the 144 versus 180 to 200 question is open |
 | Opportunity scoring, score detail (`opportunity-scoring`, `opportunity-score-detail`) | `scoring/queue/get_all/`, `scoring/queue/summary/get/`, `scoring/score/create/`, `create_manual/`, `get/`, `get_all/` | A manual score is the current one; the latest system score is shown beside it. Scoring needs a config an ADMIN activated. CSV export is built from the queue; imported companies appear in it as pending |
+| Commercial fit (beside the opportunity score) | `scoring/fit/config/get/`, `scoring/fit/config/activate/` (ADMIN), `scoring/fit/score/create/`, `scoring/fit/score/get_all/` | Five criteria (MARKET, CATEGORY, CUSTOMER_TYPE, SIZE, PRICE), each 100, 0 or `null` (not known, with a reason). Wanted countries, categories and customer types come from the Tanshu profile and capabilities; wanted bands and price positions from the fit config. The latest fit of a company is `company_id` with `limit=1`. Show it next to the opportunity score, never merged |
 | Import data (`import-data`) | `intake/import/create/`, `update_mapping/`, `row/get_all/`, `run/`, `delete/`, `get/`, `get_all/` | Companies, with an optional contact, pipeline values and a note per row. The upload limit is 10 MB (the screen says 25) and 1,000 rows. No trade records |
 | Entity resolution (`entity-resolution`) | `companies/resolution/get_all/`, `companies/legal_entity/get/`, `data/get/`, `confirm/`, `reject/`, `lookup/`, `companies/alias/get_all/`, `companies/relationship/get_all/` | Candidates come from GLEIF only; a company GLEIF does not list cannot be confirmed. Merging duplicates: `companies/company/merge_preview/`, `merge/` (manager or admin) |
 | Sources (`sources`, `source-enrichment`) | `research/source/get_all/` | Read-only, with real status. Ticking sources for a run is part of the saved criteria (`research/criteria/`) |
@@ -4543,6 +4545,154 @@ Response `data` (A page of configs; camelCase; `values=` can trim fields):
 | `data[].approvedAt` | string (date-time), or null |  |
 | `data[].createdAt` | string (date-time) |  |
 | `data[].updatedAt` | string (date-time) |  |
+
+#### `PUT /api/v1/scoring/fit/config/activate/`
+
+**Activate a fit config**
+
+- Access: ADMIN only
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+ADMIN only (403 otherwise). Makes a DRAFT fit config ACTIVE and retires the one that was active; the approver and time are the signed-in ADMIN and now. 404 when the config does not exist; 409 when it is not a DRAFT, its weights do not add up to 100 or it has no description. Configs are made as DRAFT in the admin site; an activated config is never edited.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `fit_config_id` | integer | yes | min 1 |
+
+Response `data` (The config after activation; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `fitConfigId` | integer |  |
+| `version` | integer |  |
+| `status` | string |  |
+| `weights` | object | One weight per criterion (MARKET, CATEGORY, CUSTOMER_TYPE, SIZE, PRICE), adding up to 100 |
+| `wantedBands` | array of string |  |
+| `wantedPricePositions` | array of string |  |
+| `minimumKnownCriteria` | integer |  |
+| `description` | string |  |
+| `approvedById` | integer, or null |  |
+| `approvedByName` | string, or null |  |
+| `approvedAt` | string (date-time), or null |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `GET /api/v1/scoring/fit/config/get/`
+
+**Get a fit config**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The rules of the fit score: weights per criterion, wanted employee bands and price positions, minimum known criteria and who approved it. Without `fit_config_id` the ACTIVE config is returned (404 when none is active). Wanted countries, categories and customer types come from Tanshu's profile and capabilities, not from here. Any signed-in user.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `fit_config_id` | integer | no |  |
+
+Response `data` (The config; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `fitConfigId` | integer |  |
+| `version` | integer |  |
+| `status` | string |  |
+| `weights` | object | One weight per criterion (MARKET, CATEGORY, CUSTOMER_TYPE, SIZE, PRICE), adding up to 100 |
+| `wantedBands` | array of string |  |
+| `wantedPricePositions` | array of string |  |
+| `minimumKnownCriteria` | integer |  |
+| `description` | string |  |
+| `approvedById` | integer, or null |  |
+| `approvedByName` | string, or null |  |
+| `approvedAt` | string (date-time), or null |  |
+| `createdAt` | string (date-time) |  |
+| `updatedAt` | string (date-time) |  |
+
+#### `POST /api/v1/scoring/fit/score/create/`
+
+**Fit-score a company**
+
+- Access: Any signed-in user
+- Success: 201. Other answers: 400, 401, 403, 404, 409.
+
+Computes the five fit criteria and the fit score for one company from its current profile, under the ACTIVE fit config, and stores the result as a new fit score (earlier ones stay). Only the company's creator, its sales owner, a MANAGER or an ADMIN (403 otherwise). 404 when the company does not exist; 409 when no fit config is ACTIVE. No model or network call is made. The fit score says how well the company matches what Tanshu wants (country, product category, customer type, employee band, price position). It is separate from the opportunity score and is never merged into it. A criterion with no data is not known (null), never zero; the score is null when too few criteria are known.
+
+Request body (JSON, snake_case):
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | yes | min 1 |
+
+Response `data` (The new fit score with its criteria; camelCase):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `fitScoreId` | integer |  |
+| `companyId` | integer |  |
+| `companyName` | string |  |
+| `fitConfigId` | integer |  |
+| `fitConfigVersion` | integer |  |
+| `overallScore` | integer, or null |  |
+| `explanation` | string |  |
+| `scoredById` | integer |  |
+| `scoredByName` | string |  |
+| `computedAt` | string (date-time) |  |
+| `createdAt` | string (date-time) |  |
+| `components` | array of object |  |
+| `components[].criterion` | string |  |
+| `components[].value` | integer, or null | 100 = matches what Tanshu wants, 0 = does not; null = not known (see insufficientDataReason) |
+| `components[].insufficientDataReason` | string |  |
+| `components[].rationale` | string |  |
+| `components[].weightUsed` | number (double), or null | Share of the fit score after the weights were renormalised, in percent |
+| `components[].evidenceClaimIds` | array of integer | Claims behind the value; claims from RESTRICTED sources are never listed |
+
+#### `GET /api/v1/scoring/fit/score/get_all/`
+
+**List fit scores**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+The fit history, newest first. The latest score of one company is `company_id` with `limit=1`. Scores of deactivated companies are hidden. Each row carries the criteria only on a single create; list rows are summaries. Sort with response field names (fitScoreId, overallScore, computedAt, companyName). The fit score says how well the company matches what Tanshu wants (country, product category, customer type, employee band, price position). It is separate from the opportunity score and is never merged into it. A criterion with no data is not known (null), never zero; the score is null when too few criteria are known.
+
+| Query parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `company_id` | integer | no |  |
+| `filter_key` | string enum | no | one of `company_id`, `fit_config_id`; Response field to filter by |
+| `filter_value` | string | no | Value the filter field must equal |
+| `fit_config_id` | integer | no |  |
+| `from_date` | string | no | Created on or after this date (format DD-MM-YY) |
+| `limit` | integer | no | default `10`; Rows per page, 1 to 100 |
+| `page_num` | integer | no | default `1`; Page number |
+| `search_key` | string | no | Text to search for |
+| `sort_by` | string | no | Response field to sort by |
+| `sort_order` | string enum | no | one of `asc`, `desc`; Sort direction |
+| `to_date` | string | no | Created on or before this date (format DD-MM-YY) |
+| `values` | string | no | Comma separated response fields to return |
+
+Response `data` (A page of fit scores; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `presentPage` | integer |  |
+| `totalPage` | integer |  |
+| `totalCount` | integer |  |
+| `nextPageUrl` | string |  |
+| `previousPageUrl` | string |  |
+| `data` | array of object |  |
+| `data[].fitScoreId` | integer |  |
+| `data[].companyId` | integer |  |
+| `data[].companyName` | string |  |
+| `data[].fitConfigId` | integer |  |
+| `data[].fitConfigVersion` | integer |  |
+| `data[].overallScore` | integer, or null |  |
+| `data[].explanation` | string |  |
+| `data[].scoredById` | integer |  |
+| `data[].scoredByName` | string |  |
+| `data[].computedAt` | string (date-time) |  |
+| `data[].createdAt` | string (date-time) |  |
 
 #### `GET /api/v1/scoring/queue/get_all/`
 

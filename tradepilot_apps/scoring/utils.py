@@ -49,3 +49,37 @@ class ScoreUtils(ColumnMapper):
         "computed_at": "computedAt",
         "created_at": "createdAt",
     }
+
+
+class FitConfigUtils(ColumnMapper):
+    mapped_columns_name = {
+        "fit_config_id": "fitConfigId",
+        "version": "version",
+        "status": "status",
+        "weights": "weights",
+        "wanted_bands": "wantedBands",
+        "wanted_price_positions": "wantedPricePositions",
+        "minimum_known_criteria": "minimumKnownCriteria",
+        "description": "description",
+        "approved_by_id": "approvedById",
+        "approved_by__name": "approvedByName",
+        "approved_at": "approvedAt",
+        "created_at": "createdAt",
+        "updated_at": "updatedAt",
+    }
+
+
+class FitScoreUtils(ColumnMapper):
+    mapped_columns_name = {
+        "fit_score_id": "fitScoreId",
+        "company_id": "companyId",
+        "company__display_name": "companyName",
+        "fit_config_id": "fitConfigId",
+        "fit_config__version": "fitConfigVersion",
+        "overall_score": "overallScore",
+        "explanation": "explanation",
+        "scored_by_id": "scoredById",
+        "scored_by__name": "scoredByName",
+        "computed_at": "computedAt",
+        "created_at": "createdAt",
+    }

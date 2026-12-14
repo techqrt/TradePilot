@@ -20,7 +20,7 @@ from tradepilot_apps.research.providers import gleif
 from tradepilot_apps.research.services.limits import LocalStore, ProviderGuard
 from tradepilot_apps.research.tests.helpers import ResearchSwitchedOn
 from tradepilot_apps.research.tests.test_gleif import BASE, LEI_A, item
-from tradepilot_apps.scoring.models import ScoringConfig
+from tradepilot_apps.scoring.models import FitConfig, ScoringConfig
 from tradepilot_apps.scoring.tests.base import even_weights
 
 # Everything a person types into a free-text box carries one of these. If a log line or an activity-log row ever holds
@@ -150,6 +150,9 @@ class PrivacySweepTests(ResearchSwitchedOn, IntakeTestCase):
         config = ScoringConfig.objects.create(version=1, weights=even_weights(), formula_description=MARKS["body"])
         self.put("scoring-config-activate", {"config_id": config.pk})
         self.post("scoring-score-create", {"company_id": self.company.pk})
+        fit = FitConfig.objects.create(version=1, weights={"MARKET": 30, "CATEGORY": 30, "CUSTOMER_TYPE": 15, "SIZE": 15, "PRICE": 10}, description=MARKS["body"])
+        self.put("scoring-fit-config-activate", {"fit_config_id": fit.pk})
+        self.post("scoring-fit-score-create", {"company_id": self.company.pk})
         self.post("scoring-score-create-manual", {
             "company_id": self.company.pk, "recommended_product": MARKS["score"], "pitch_angle": MARKS["score"] + "-pitch",
             "components": [{"dimension": name, "value": 50, "rationale": MARKS["score"]} for name in ScoreDimension.values]})
