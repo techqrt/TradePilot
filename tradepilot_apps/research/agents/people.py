@@ -164,6 +164,8 @@ CONTACT_QUESTION = ProfileQuestion(
            Slot("support email", "people.email_3", max_words=2, transform=_email), Slot("phone", "people.phone_1", max_words=6, transform=_phone),
            Slot("sales phone", "people.phone_2", max_words=6, transform=_phone), Slot("support phone", "people.phone_3", max_words=6, transform=_phone),
            Slot("contact person", "people.contact_person", max_words=5, transform=_person)),
+    one_person_each=("people.email_1", "people.email_2", "people.email_3", "people.phone_1", "people.phone_2", "people.phone_3"),
+    repeat_gap="The search gave the same address or number as another contact slot; no separate one was found.",
 )
 
 F_EXEC_LINKEDIN = "people.executive_linkedin"

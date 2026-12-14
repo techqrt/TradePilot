@@ -223,6 +223,13 @@ class ThrottleTests(PasswordResetTestCase):
         self.assertIn("Retry-After", response)
         self.assertEqual(self.forgot(email="person9@example.com", REMOTE_ADDR="10.0.0.9").status_code, 202)
 
+    def test_a_wrong_verb_is_not_counted(self) -> None:
+        self.limits(password_forgot_ip="2/hour")
+        url = reverse("auth-password-forgot")
+        for _ in range(4):
+            self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.forgot(email="a@example.com").status_code, 202)
+
     def test_one_email_may_be_asked_for_three_times_an_hour_from_anywhere(self) -> None:
         self.limits(password_forgot_email="3/hour")
         for number in range(3):

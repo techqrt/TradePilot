@@ -90,8 +90,8 @@ class LinkFinderTests(SimpleTestCase):
         domain = "parklifedesigns.com"
         self.assertEqual(find_online_store(self.pages(("https://parklifedesigns.com/shop/", "x"), ("https://shop.parklifedesigns.com/en", "x")), domain)[0],
                          "https://shop.parklifedesigns.com/en")  # a shop sub-domain beats a shop page
-        self.assertEqual(find_online_store(self.pages(("https://parklifedesigns.com/collections/bowls", "Bowls")), domain)[0],
-                         "https://parklifedesigns.com/collections/bowls")
+        self.assertEqual(find_online_store(self.pages(("https://parklifedesigns.com/buy/bowls", "Bowls")), domain)[0],
+                         "https://parklifedesigns.com/buy/bowls")
         self.assertEqual(find_online_store(self.pages(("https://park-life.myshopify.com/", "x")), domain)[0], "https://park-life.myshopify.com")
         self.assertEqual(find_online_store(self.pages(("https://www.parklifedesigns.com/order", "Shop now")), domain)[0], "https://www.parklifedesigns.com/order")
 
@@ -99,7 +99,8 @@ class LinkFinderTests(SimpleTestCase):
         domain = "parklifedesigns.com"
         for link, label in ((RETAILER, "Shop now"), ("https://shop.other.example/", "Shop"), ("https://evilparklifedesigns.com/shop", "Shop"),
                             ("https://parklifedesigns.com.evil.example/shop", "Shop"), ("https://parklifedesigns.com/about", "About"),
-                            ("https://parklifedesigns.com/shopping-guide", "Guide"), ("https://parklifedesigns.com/products", "Products")):
+                            ("https://parklifedesigns.com/shopping-guide", "Guide"), ("https://parklifedesigns.com/products", "Products"),
+                            ("https://parklifedesigns.com/collections/summer-sale", "Summer sale")):  # a promotional collection is not the store
             with self.subTest(link=link):
                 self.assertIsNone(find_online_store(self.pages((link, label)), domain))
 

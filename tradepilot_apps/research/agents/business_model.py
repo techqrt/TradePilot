@@ -36,7 +36,7 @@ CHANNELS_QUESTION = ProfileQuestion(
     prompt=lambda facts: (
         f"Where does {facts.as_subject()} sell and which countries does it ship to? Answer as a bulleted list; start each bullet with "
         "`E-commerce:` (whether it sells online, one short sentence), `Sales channel:` (one channel per bullet: own website, retail stores, "
-        "wholesale, marketplaces) or `Ships to:` (one country per bullet)."
+        "wholesale, marketplaces) or `Ships to:` (every country or region it ships to, one per bullet; write `Worldwide` if it says so)."
     ),
     slots=(Slot("e-commerce", "channels.e_commerce_presence", max_words=15),
            Slot("sales channel", "channels.major_sales_channels", max_words=5, many=True), Slot("ships to", "geo.countries_served", max_words=4, many=True)),

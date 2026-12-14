@@ -28,6 +28,7 @@ F_ADDRESS = "company.corporate_office_address"
 F_COUNTRY = "company.country"
 F_LINKEDIN = "digital.company_linkedin_page"
 KEYS = {"city": F_CITY, "state": F_STATE, "province": F_STATE, "address": F_ADDRESS, "country": F_COUNTRY, "linkedin": F_LINKEDIN}
+US_STATE_ZIP = re.compile(r",\s*[A-Z]{2}\s+\d{5}")  # a US address carries its own city, state and ZIP
 FIELD_KEYS = (F_CITY, F_STATE, F_ADDRESS, F_COUNTRY, F_LINKEDIN)
 LINKEDIN_COMPANY = re.compile(r"https?://(?:[a-z]{2,3}\.)?linkedin\.com/company/([A-Za-z0-9_%.\-]+)", re.I)
 NOT_ANSWERS = {"unknown", "n/a", "na", "none", "not available", "not known", "not specified", "unavailable", "-"}
@@ -113,6 +114,9 @@ def parse_headquarters(answer: GroundedAnswer, company_name: str) -> dict[str, H
             if value is None or citation is None:
                 continue
             found[key] = HqItem(key, value, line, citation)
+    city, address = found.get(F_CITY), found.get(F_ADDRESS)
+    if city and address and US_STATE_ZIP.search(address.value) and city.value.casefold() not in address.value.casefold():
+        del found[F_ADDRESS]  # an address that names another place than the city found beside it: keep neither guess
     return found
 
 

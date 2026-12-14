@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from tradepilot_apps.common.normalizers import normalize_domain
 from tradepilot_apps.research.providers.website import FetchedPage
 
-STORE_PATH = re.compile(r"^/(shop|store|collections|buy|cart)(/|$)", re.I)
+STORE_PATH = re.compile(r"^/(shop|store|buy|cart)(/|$)", re.I)
 STORE_LABEL = re.compile(r"\b(shop now|shop online|online store|buy online|buy now|webshop)\b", re.I)
 STORE_PLATFORM = re.compile(r"(^|\.)myshopify\.com$", re.I)
 

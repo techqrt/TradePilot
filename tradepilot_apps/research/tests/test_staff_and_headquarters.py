@@ -318,6 +318,12 @@ class HeadquartersParseTests(SimpleTestCase):
             F_LINKEDIN: "https://www.linkedin.com/company/park-life-designs"})
         self.assertEqual(found[F_ADDRESS].citation.domain, "skrapp.io")
 
+    def test_an_address_in_another_place_than_the_city_found_beside_it_is_dropped(self) -> None:
+        found = self.parse(("City: San Francisco", 0), ("Address: 9 Rodeo Drive, Beverly Hills, CA 90210", 3), ("Country: United States", 0))
+        self.assertEqual(set(found), {F_CITY, F_COUNTRY})
+        found = self.parse(("City: Ventura", 0), ("Address: 259 W Santa Clara St", 3))  # no state and ZIP to compare: kept
+        self.assertEqual(found[F_ADDRESS].value, "259 W Santa Clara St")
+
     def test_bullets_markdown_and_a_province_label_are_cleaned(self) -> None:
         found = self.parse(("* **City:** Austin.", 0), ("- Province: Ontario", 0))
         self.assertEqual((found[F_CITY].value, found[F_STATE].value), ("Austin", "Ontario"))

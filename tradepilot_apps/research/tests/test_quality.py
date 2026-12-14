@@ -102,6 +102,26 @@ class CitedSearchTests(ResearchTestCase):
         self.assertEqual(ResearchGap.objects.filter(description__contains="same person").count(), 2)
 
 
+    def test_one_address_or_number_fills_only_one_contact_slot(self) -> None:
+        from tradepilot_apps.research.agents.people import CONTACT_QUESTION
+
+        for slot in CONTACT_QUESTION.slots:
+            make_definition(slot.key, owner_type="RESEARCH")
+        lines = ("Email: help@example.com", "Support email: HELP@example.com", "Sales email: sales@example.com",
+                 "Phone: 1-888-963-8944", "Support phone: 1 (888) 963-8944")
+        run = ResearchRun.objects.create(company=self.company, objective="o", max_source_queries=5, requested_by=self.user)
+        context = mock.Mock(run=run, model="m")
+        context.ask.return_value = answer(*((line, "example.com") for line in lines))
+        find_profile(context, self.company, ClaimWriter(self.company, run, "x"), CONTACT_QUESTION, "example.com")
+        stored = dict(EvidenceClaim.objects.values_list("field_definition__field_key", "value"))
+        self.assertEqual((stored.get("people.email_1"), stored.get("people.email_2"), stored.get("people.phone_1")),
+                         ("help@example.com", "sales@example.com", "1-888-963-8944"))
+        self.assertNotIn("people.email_3", stored)
+        self.assertNotIn("people.phone_3", stored)
+        gaps = ResearchGap.objects.filter(description__contains="same address or number")
+        self.assertEqual(sorted(gaps.values_list("field_definition__field_key", flat=True)), ["people.email_3", "people.phone_3"])
+
+
 class WebsiteTests(ResearchTestCase):
     def reply(self, key, value, quote):
         return json.dumps({key: {"value": value, "page": 1, "quote": quote}})

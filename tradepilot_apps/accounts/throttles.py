@@ -5,7 +5,16 @@ from rest_framework.request import Request
 from rest_framework.throttling import SimpleRateThrottle
 
 
-class LoginIpThrottle(SimpleRateThrottle):
+class MethodAwareThrottle(SimpleRateThrottle):
+    """A call with a verb the route does not accept is answered 405 and is not counted, so a wrong verb cannot use up the allowance."""
+
+    def allow_request(self, request: Request, view) -> bool:
+        if request.method not in getattr(view, "allowed_methods", [request.method]):
+            return True
+        return super().allow_request(request, view)
+
+
+class LoginIpThrottle(MethodAwareThrottle):
     """Limits login attempts from one address."""
 
     scope = "login_ip"
@@ -14,7 +23,7 @@ class LoginIpThrottle(SimpleRateThrottle):
         return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
 
 
-class LoginEmailThrottle(SimpleRateThrottle):
+class LoginEmailThrottle(MethodAwareThrottle):
     """Limits login attempts against one account, whichever address they come from.
     The email is hashed so it is not kept in the cache in the clear."""
 
@@ -29,7 +38,7 @@ class LoginEmailThrottle(SimpleRateThrottle):
         return self.cache_format % {"scope": self.scope, "ident": digest}
 
 
-class PasswordChangeThrottle(SimpleRateThrottle):
+class PasswordChangeThrottle(MethodAwareThrottle):
     """Limits password change attempts per signed-in user, so a stolen access token cannot be used
     to guess the current password."""
 
@@ -41,7 +50,7 @@ class PasswordChangeThrottle(SimpleRateThrottle):
         return self.cache_format % {"scope": self.scope, "ident": request.user.pk}
 
 
-class RegisterThrottle(SimpleRateThrottle):
+class RegisterThrottle(MethodAwareThrottle):
     """Limits registrations from one address, so the pending-approval list cannot be flooded."""
 
     scope = "register_ip"
@@ -56,7 +65,7 @@ class AdminLoginIpThrottle(LoginIpThrottle):
     scope = "admin_login_ip"
 
 
-class AdminLoginAccountThrottle(SimpleRateThrottle):
+class AdminLoginAccountThrottle(MethodAwareThrottle):
     """Limits sign-in attempts at the admin site against one account (the form field is called `username` but holds
     the email). Hashed, like the API's per-account throttle."""
 

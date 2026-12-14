@@ -312,6 +312,11 @@ class CancelRunTests(RunApiTestCase):
         self.sign_in_as("manager@example.com")
         self.assertEqual(self.put("research-run-cancel", {"run_id": run_id}).status_code, 200)
 
+    def test_the_creator_of_the_company_can_cancel_a_run_someone_else_asked_for(self) -> None:
+        run_id = self.run_of(self.start_run())["runId"]
+        ResearchRun.objects.filter(pk=run_id).update(requested_by=self.other_sales)  # asked by another person
+        self.assertEqual(self.put("research-run-cancel", {"run_id": run_id}).status_code, 200)
+
     def test_the_sales_owner_of_the_company_can_cancel(self) -> None:
         owned = Company.create("Owned Co", self.user.pk, owner_id=self.other_sales.pk)
         run_id = self.run_of(self.start_run(owned))["runId"]

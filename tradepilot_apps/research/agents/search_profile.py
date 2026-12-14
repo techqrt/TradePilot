@@ -46,7 +46,8 @@ class ProfileQuestion:
     label: str  # the prompt's name in the cost report
     prompt: Callable[[PublicCompanyFacts], str]
     slots: tuple[Slot, ...]
-    one_person_each: tuple[str, ...] = ()  # fields one name may fill only once between them
+    one_person_each: tuple[str, ...] = ()  # fields one name (or one address or number) may fill only once between them
+    repeat_gap: str = "The search named the same person as for another buying role; no separate person was found."  # said when that happens
 
 
 @dataclass(frozen=True)
@@ -140,7 +141,7 @@ def find_profile(context: StepContext, company, writer: ClaimWriter, question: P
         if item.key in question.one_person_each:
             if _same(item.value) in names:
                 open_gap(company, FieldDefinition.get_live(item.key), GapReason.NEEDS_VERIFICATION,
-                         "The search named the same person as for another buying role; no separate person was found.", context.run)
+                         question.repeat_gap, context.run)
                 continue
             names.add(_same(item.value))
         source_type = source_type_for(item.citation.domain, own_domain or "")

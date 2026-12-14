@@ -84,10 +84,11 @@ class RunView:
 
     @Common(response_handler=RunResponseSerializer).exception_handler
     def cancel_extract(self, params: CancelRun) -> Response:
-        row = ResearchRun.get(params.run_id, ["requested_by_id", "company__owner_id", "status"])
+        row = ResearchRun.get(params.run_id, ["requested_by_id", "company__owner_id", "company__created_by_id", "status"])
         if row is None:
             raise NotFoundError(NOT_FOUND)
-        assert_can_edit(params.user_id, row["requested_by_id"], row["company__owner_id"])
+        # the person who asked for the run, or else the company's creator, as when starting one
+        assert_can_edit(params.user_id, row["requested_by_id"] if params.user_id == row["requested_by_id"] else row["company__created_by_id"], row["company__owner_id"])
         if not ResearchRuns.cancel(params.run_id):
             raise ConflictError("This research run has already ended")
         record_update(ResearchRun, params.run_id, ["status", "stop_reason", "finished_at"])  # the change was a bulk update: no signal

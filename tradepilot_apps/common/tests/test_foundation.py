@@ -144,3 +144,10 @@ class WiringTests(SimpleTestCase):
 
     def test_unknown_api_v1_route_is_404(self) -> None:
         self.assertEqual(self.client.get("/api/v1/nothing-here/").status_code, 404)
+
+
+class DisallowedHostLoggingTests(SimpleTestCase):
+    def test_a_bad_host_header_adds_no_traceback_logger(self) -> None:
+        from django.conf import settings
+        config = settings.LOGGING["loggers"]["django.security.DisallowedHost"]
+        self.assertEqual((config["handlers"], config["propagate"]), ([], False))

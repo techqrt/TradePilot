@@ -83,7 +83,7 @@ class ResearchSuggestionSource(SuggestionSource):
         gaps.sort(key=lambda gap: (rank[gap.reason], gap.gap_id))
         drafts = []
         for gap in gaps[:MAX_GAPS]:
-            subject = gap.field_definition.label if gap.field_definition_id else "the company"
+            subject = gap.field_definition.label if gap.field_definition_id else "the company's identity"
             missing = gap.description.strip()
             if gap.recommended_research.strip():
                 missing += f" Suggested: {gap.recommended_research.strip()}"

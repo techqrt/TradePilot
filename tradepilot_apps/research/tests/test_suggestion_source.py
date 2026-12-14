@@ -46,7 +46,7 @@ class GapRuleTests(SourceTestCase):
     def test_a_company_wide_gap_names_the_company(self) -> None:
         ResearchGap.objects.create(company=self.company, description="Identity is unclear", reason=GapReason.AMBIGUOUS)
         [draft] = self.drafts()
-        self.assertEqual((draft.title, draft.dedupe_key), ("Research: the company", "rules:gap:0:AMBIGUOUS"))
+        self.assertEqual((draft.title, draft.dedupe_key), ("Research: the company's identity", "rules:gap:0:AMBIGUOUS"))
 
     def test_resolved_restricted_and_conflicting_gaps_are_left_out(self) -> None:
         self.gap("A", status=GapStatus.RESOLVED)

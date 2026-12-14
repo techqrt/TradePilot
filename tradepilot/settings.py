@@ -250,6 +250,8 @@ LOGGING = {
     "root": {"handlers": ["console"], "level": configurations.log_level},
     "loggers": {
         "django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        # A bad Host header is answered 400 (django.request logs that line); its own traceback adds nothing.
+        "django.security.DisallowedHost": {"handlers": [], "propagate": False},
         # These log the full address of every request they make (a company's pages, the provider's endpoint): keep them quiet.
         "httpx": {"level": "WARNING"},
         "httpcore": {"level": "WARNING"},
