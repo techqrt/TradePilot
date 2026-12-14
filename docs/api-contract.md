@@ -158,9 +158,10 @@ The mapping is by the purpose of each screen in `tanshu-react-conversion/`. That
 | Sources (`sources`, `source-enrichment`) | `research/source/get_all/` | Read-only, with real status. Ticking sources for a run is part of the saved criteria (`research/criteria/`) |
 | Research criteria (`research-criteria`, `research-workspace` choices) | `research/criteria/options/get/`, `create/`, `update/`, `delete/`, `get/`, `get_all/`, `research/run/create/` with `criteria_id` | Shared sets; when a run ends, the evidence threshold opens a `NEEDS_VERIFICATION` gap for each field resting on one kind of independent source (Prefer corroborated: fields whose dictionary minimum is 2 or more; Two independent: every field the run found) |
 | Dashboard (`dashboard`) | `companies/dashboard/get/` | Worked out when asked, nothing stored: prospects and the change since the first of the month, high-intent count (null without an active configuration with a HIGH threshold), open pipeline value (every stage except Won and Lost) and the stage totals, priority accounts, recent prospects, contacts, follow-ups, waiting suggestions, companies created in the last 30 days by lead source (`internal.lead_source`; imports set `IMPORT`). No trade figures (no data) |
+| Workflow (`workflow`) | `companies/workflow/summary/get/` | Counts for the eight stage cards, worked out when asked and across all active companies: Tanshu setup, import, entity resolution, research criteria, source enrichment, evidence, scoring, sales action. Counts only: no stage done flag or percentage. The header figures on the page (8 stages, 11 factors, 10+ layers) are fixed text |
 | Header search box | `companies/search/get/` | Companies (name, domain, aliases) and contacts (name, email, job title), up to `limit` rows each in alphabetical order with the full `totalCount`; at least 2 characters; the term is not logged. No HS codes, phone, notes or follow-ups |
 | Company page: identity and group | `companies/company/identity/get/` | Confirmed legal entity with parents and subsidiaries (candidates are only counted), other names, corporate links, merges, possible duplicates (same website, or same name and country: a hint, not a decision) |
-| Not served yet | none | Discover, trade search, saved searches, workflow, settings: later phases (provider connectors, OCR) |
+| Not served yet | none | Discover, trade search, saved searches, settings: later phases (provider connectors, OCR) |
 
 ## 5. Not available in this version
 
@@ -1788,6 +1789,55 @@ Response `data` (Matching companies and contacts; camelCase; `values=` can trim 
 | `contacts.items[].email` | string, or null |  |
 | `contacts.items[].companyId` | integer |  |
 | `contacts.items[].companyName` | string |  |
+
+#### `GET /api/v1/companies/workflow/summary/get/`
+
+**Workflow stage counts**
+
+- Access: Any signed-in user
+- Success: 200. Other answers: 400, 401, 403, 404, 409.
+
+Counts for the eight stages of the lead intelligence workflow page, worked out from the records when asked, nothing stored. Any signed-in user; every count is across all active companies. Each count is the one the stage's own screen shows: Tanshu setup (capabilities, profile saved), user import (batches, rows imported), entity resolution (resolved, needs review, no candidates), research criteria (saved), source enrichment (active runs, companies researched or never researched, runs finished in the last 30 days), evidence (open conflicts and gaps), opportunity scoring (scored, pending, average) and sales action (open and overdue follow-ups, waiting suggestions, open pipeline). Counts only: there is no stage 'done' flag or percentage.
+
+Response `data` (Workflow stage counts; camelCase; `values=` can trim fields):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `tanshuSetup` | object |  |
+| `tanshuSetup.capabilities` | integer | Active Tanshu capabilities |
+| `tanshuSetup.profileSaved` | boolean | True once the Tanshu profile record exists; completeness is not judged |
+| `userImport` | object |  |
+| `userImport.batches` | integer | Uploaded files |
+| `userImport.processed` | integer | Batches whose import finished |
+| `userImport.failed` | integer | Batches that failed |
+| `userImport.rowsImported` | integer | Rows turned into companies, all batches |
+| `userImport.lastImportAt` | string (date-time), or null | When the newest file was uploaded; null without any |
+| `entityResolution` | object |  |
+| `entityResolution.resolved` | integer | Active companies with a confirmed legal entity or identity confidence at the threshold |
+| `entityResolution.needsReview` | integer | Not resolved, with at least one candidate to decide on |
+| `entityResolution.noCandidates` | integer | Not resolved and no candidate found |
+| `researchCriteria` | object |  |
+| `researchCriteria.saved` | integer | Saved research criteria |
+| `sourceEnrichment` | object |  |
+| `sourceEnrichment.activeRuns` | integer | Runs planned or running now |
+| `sourceEnrichment.companiesResearched` | integer | Active companies with at least one run that ended other than by cancel |
+| `sourceEnrichment.companiesNeverResearched` | integer | The other active companies |
+| `sourceEnrichment.runsFinished` | object |  |
+| `sourceEnrichment.runsFinished.days` | integer | Always 30 |
+| `sourceEnrichment.runsFinished.count` | integer | Runs that ended (any way, cancelled included) in the last 30 days |
+| `evidence` | object |  |
+| `evidence.openConflicts` | integer | Conflicts on active companies still waiting for a decision |
+| `evidence.openGaps` | integer | Open research gaps on active companies |
+| `scoring` | object |  |
+| `scoring.records` | integer | Active companies |
+| `scoring.scored` | integer | With a current score |
+| `scoring.pending` | integer | Without one |
+| `scoring.averageScore` | number (double), or null | Average current score; null when nothing is scored |
+| `salesAction` | object |  |
+| `salesAction.openFollowUps` | integer | Open and in-progress follow-ups |
+| `salesAction.overdueFollowUps` | integer |  |
+| `salesAction.waitingSuggestions` | integer | Suggestions nobody has accepted or dismissed yet |
+| `salesAction.openPipeline` | integer | Companies in a stage other than Won and Lost |
 
 ### Group: dictionary
 
