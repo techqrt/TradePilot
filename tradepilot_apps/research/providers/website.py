@@ -81,6 +81,7 @@ class FetchedPage:
     fetched_at: object
     bytes_read: int
     status: int = 200
+    origin: str = ""  # empty = the company's own website; a provider code = text we already hold from that provider
 
 
 def resolve_addresses(host: str, port: int) -> list[str]:

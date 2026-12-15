@@ -1,6 +1,8 @@
-"""The Apollo enrichment step. It runs last, so it fills what the company's own site and search left empty, and it never turns a good
-value into a conflict: a one-value field is written only when it has no value. Apollo is a commercial database, not proof of anything:
-claims are UNVERIFIED, identity confidence is not changed, and nothing from Apollo is ever sent to a model.
+"""The Apollo enrichment. Company data and job postings are fetched early (by the identity step, once the run goes on) so the paid questions
+ask only for what is still empty; the step itself runs last, retries what failed, and buys people. A one-value field is written only
+when it has no value. Apollo is a commercial database, not proof of anything:
+claims are UNVERIFIED and identity confidence is not changed. Owner decision 2026-12-15: Apollo's company text MAY go to the model, but only through the free
+extraction of the company, business model, product and sourcing steps (`extraction_page`): every value must still come with a quote found in that text.
 
 What runs: company enrichment (1 credit) and job postings (1 credit), kept as received and not bought again for 30 days. People
 (1 credit each, at most APOLLO_MAX_PEOPLE_PER_COMPANY, default 5, in 30 days) ONLY for what web research did not find: a buyer, an
@@ -9,6 +11,7 @@ search supplies candidates. It stops as soon as nothing is missing. With the lim
 lists. Only a verified work email is stored, never a phone or a personal address, nobody marked 'do not contact', and Apollo's own
 record of a person is not kept. Names are never logged."""
 
+import hashlib
 import logging
 import re
 from datetime import timedelta
@@ -29,7 +32,8 @@ from tradepilot_apps.research.agents.size_band import F_EMPLOYEE_BAND, employee_
 from tradepilot_apps.research.agents.people import F_BUYER, F_BUYER_ROLE, F_EXEC, F_EXEC_ROLE, looks_like_person_name, rank_of
 from tradepilot_apps.research.models import GapReason
 from tradepilot_apps.research.providers import apollo
-from tradepilot_apps.research.services.handlers import StepContext, StepHandler, StepResult, register
+from tradepilot_apps.research.providers.website import FetchedPage
+from tradepilot_apps.research.services.handlers import StepContext, StepHandler, StepResult, register, source_allowed
 
 logger = logging.getLogger(__name__)
 
@@ -69,19 +73,20 @@ def _phone(value) -> str:
     return _text(value.get("number"), 40) if isinstance(value, dict) else ""
 
 
-def enrich(company: Company, run=None, step=None, client=None) -> bool:
-    """Returns True when evidence was stored. Never raises: Apollo is an extra source and must not fail a research run."""
+def enrich(company: Company, run=None, step=None, client=None, people: bool = True) -> bool:
+    """Returns True when evidence was stored. Never raises: Apollo is an extra source and must not fail a research run.
+    With `people` False only the company data and the job postings are fetched (the early call; people come at the end)."""
     try:
         client = client or apollo.build_apollo_client()
         if client is None:
             return False
-        return _enrich(company, run, step, client, apollo.default_apollo_guard())
+        return _enrich(company, run, step, client, apollo.default_apollo_guard(), people)
     except Exception:  # noqa: BLE001
         logger.exception("Apollo enrichment failed: company_id=%s", company.pk)
         return False
 
 
-def _enrich(company, run, step, client, guard) -> bool:
+def _enrich(company, run, step, client, guard, people: bool = True) -> bool:
     definitions = {key: FieldDefinition.get_live(key) for key in (*ORGANIZATION_KEYS, F_JOBS, *PEOPLE_KEYS)}
     domain = known_domain(company)
     if not domain:
@@ -103,9 +108,42 @@ def _enrich(company, run, step, client, guard) -> bool:
         jobs = _fetch(company, JOBS, lambda: client.job_postings(organization_id), "apollo.job_postings", run, step, guard)
         if jobs is not None:
             _store_jobs(writer, company, definitions, domain, jobs.payload or {})
-    _people(writer, company, definitions, domain, client, run, step, guard)
+    if people:
+        _people(writer, company, definitions, domain, client, run, step, guard)
     logger.info("Apollo enrichment done: company_id=%s claims=%s", company.pk, writer.stored)
     return writer.stored > 0
+
+
+def enrich_company_data(context, company: Company) -> bool:
+    """The early call, made by the identity step once the run goes on: company data and job postings, so the paid questions that
+    follow ask only for what is still empty. Left out when the person's criteria leave Apollo out. People are still bought last."""
+    if not source_allowed(getattr(context, "run", None), ProviderCode.APOLLO):
+        return False
+    return enrich(company, context.run, context.step, people=False)
+
+
+def extraction_page(company: Company, run=None) -> FetchedPage | None:
+    """Apollo's stored company data as text, so the free extraction of the company, business model, product and sourcing steps can read
+    it like a page of the website. Owner decision 2026-12-15: this text may go to the model (it overrides the earlier rule that nothing
+    from Apollo is sent to one). None when Apollo is left out of the run, holds nothing, or lists another company at the domain."""
+    domain = known_domain(company)
+    record = CompanyProviderRecord.objects.filter(company=company, provider_code=ProviderCode.APOLLO, dataset=ORGANIZATION).first() if domain else None
+    organization = (record.payload or {}).get("organization") if record is not None else None
+    if not source_allowed(run, ProviderCode.APOLLO) or not isinstance(organization, dict) or not _is_this_company(company, domain, organization):
+        return None
+    funding = " ".join(part for part in (_text(organization.get("total_funding_printed"), 40), _text(organization.get("latest_funding_stage"), 60)) if part)
+    symbol = ":".join(part for part in (_text(organization.get("publicly_traded_exchange"), 40), _text(organization.get("publicly_traded_symbol"), 20)) if part)
+    place = ", ".join(part for part in (_text(organization.get("city")), _text(organization.get("state")), _text(organization.get("country"))) if part)
+    parts = (("Description", _text(organization.get("short_description"), 5000)), ("Industry", _text(organization.get("industry"))),
+             ("Keywords", ", ".join(_text(item) for item in _list(organization.get("keywords"))[:30] if _text(item))),
+             ("Founded", _text(organization.get("founded_year"), 4)), ("Funding", funding), ("Stock symbol", symbol), ("Location", place))
+    text = "\n".join(f"{label}: {value}" for label, value in parts if value)
+    if not text:
+        return None
+    source = _source(domain, "organizations/enrich", f"Apollo company data for {domain}")
+    return FetchedPage(url=source.url, host="api.apollo.io", title=f"Apollo company data for {domain}", headings=(), text=text, links=(),
+                       content_hash=hashlib.sha256(text.encode()).hexdigest(), fetched_at=record.updated_at, bytes_read=len(text),
+                       origin=ProviderCode.APOLLO)
 
 
 def _fetch(company, dataset: str, call, label: str, run, step, guard) -> CompanyProviderRecord | None:
@@ -151,6 +189,10 @@ def _put(writer, definitions, key, value, source, quote) -> None:
     definition = definitions[key]
     if definition is not None and definition.cardinality == "ONE" and not _is_empty(writer.company, definition):
         return
+    if definition is not None and definition.cardinality != "ONE" and EvidenceClaim.objects.filter(
+            company=writer.company, field_definition=definition, source_type=SourceType.ENRICHMENT_APOLLO,
+            superseded_by__isnull=True, value=value).exists():
+        return  # the early call already stored this item; the last step must not store it a second time
     writer.claim_from_registry(definition, key, value, source, SourceType.ENRICHMENT_APOLLO, quote[:500])
 
 

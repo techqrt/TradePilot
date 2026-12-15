@@ -171,6 +171,10 @@ class IdentityHandler(StepHandler):
                 logger.info("Identity below the threshold; the run continues on a person's override: run_id=%s", context.run.run_id)
             else:
                 stop = f"identity not confirmed ({final} of {threshold})"
+        if stop is None:  # Apollo's company data comes before the paid questions, which then ask only for what is still empty
+            from tradepilot_apps.research.agents.apollo import enrich_company_data  # here: apollo.py imports this module
+
+            added = enrich_company_data(context, company) or added
         open_gap(company, None, GapReason.AMBIGUOUS, "Whether this is a company, a brand or both is for a person to confirm.", context.run)
         logger.info("Identity step done: company_id=%s confidence=%s pages=%s", company.pk, final, len(pages))
         return StepResult(added_evidence=added, stop_reason=stop)

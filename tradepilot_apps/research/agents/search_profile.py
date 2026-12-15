@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from tradepilot_apps.common.normalizers import normalize_domain, normalize_name
 from tradepilot_apps.dictionary.models import FieldDefinition
 from tradepilot_apps.evidence.models import EvidenceClaim
-from tradepilot_apps.research.agents.common import ClaimWriter, open_gap
+from tradepilot_apps.research.agents.common import ClaimWriter, filled_keys, open_gap
 from tradepilot_apps.research.agents.headquarters import NOT_ANSWERS, source_type_for
 from tradepilot_apps.research.agents.quality import is_bare_answer, is_call_to_action, is_user_generated, split_items
 from tradepilot_apps.research.models import GapReason
@@ -119,7 +119,8 @@ def _same(name: str) -> str:
 def find_profile(context: StepContext, company, writer: ClaimWriter, question: ProfileQuestion, own_domain: str | None) -> int:
     """Asks the step's question once when any of its fields is still empty, and stores what Google cites for the empty ones.
     Returns the number of claims stored."""
-    needed = {slot.key for slot in question.slots} - writer.keys_stored
+    keys = {slot.key for slot in question.slots}
+    needed = keys - writer.keys_stored - filled_keys(company, context.run, keys)  # Apollo, GLEIF or an earlier step may have answered
     if not needed:
         return 0
     facts = public_facts(company)

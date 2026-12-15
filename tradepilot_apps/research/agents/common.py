@@ -6,6 +6,7 @@ import logging
 import re
 from dataclasses import dataclass
 
+from django.db.models import Q
 from django.utils import timezone
 
 from tradepilot_apps.common.exceptions import ValidationErrors
@@ -17,7 +18,7 @@ from tradepilot_apps.dictionary.value_validation import validate_field_value
 from tradepilot_apps.evidence.models import ErasedPerson, EvidenceClaim, Source
 from tradepilot_apps.evidence.services.evidence_intake import EvidenceIntake
 from tradepilot_apps.research.agents.quality import is_user_generated
-from tradepilot_apps.research.models import GapStatus, ResearchGap
+from tradepilot_apps.research.models import GapReason, GapStatus, ResearchGap
 from tradepilot_apps.research.providers.website import FetchedPage, pick_pages  # noqa: F401 (FetchedPage is re-exported)
 
 logger = logging.getLogger(__name__)
@@ -103,9 +104,22 @@ def checked_fact(item, pages: list[FetchedPage], *, words_from_quote: bool = Fal
     return Fact(value.strip(), page, quote.strip())
 
 
+def filled_keys(company: Company, run, keys) -> set[str]:
+    """Which of these fields already hold a current value from this run (any step, any source) or from Apollo or GLEIF (kept 30 days,
+    so a value bought in an earlier run counts). Used so a paid question asks only for what is still empty."""
+    own = Q(source_type__in=(SourceType.ENRICHMENT_APOLLO, SourceType.REGISTRY_GLEIF))
+    if run is not None:
+        own |= Q(research_run=run)
+    return set(EvidenceClaim.objects.filter(own, company=company, field_definition__field_key__in=keys,
+                                            superseded_by__isnull=True, value__isnull=False)
+               .values_list("field_definition__field_key", flat=True))
+
+
 def open_gap(company: Company, definition: FieldDefinition | None, reason: str, description: str, run) -> None:
     """One open gap per company, field and reason: asking again refreshes the text instead of piling up rows.
     A gap a person marked "will not resolve" is not raised again."""
+    if reason == GapReason.UNKNOWN and definition is not None and filled_keys(company, run, {definition.field_key}):
+        return  # another source already answered it: nothing is unknown
     same_field = {"field_definition__isnull": True} if definition is None else {"field_definition__field_key": definition.field_key}
     if ResearchGap.objects.filter(company=company, reason=reason, status=GapStatus.WONT_RESOLVE, **same_field).exists():
         return
@@ -167,6 +181,8 @@ class ClaimWriter:
         self._sources: dict[str, Source] = {}
 
     def source_for(self, page: FetchedPage) -> Source:
+        if page.origin == ProviderCode.APOLLO:  # Apollo's stored company text: its own source row, made when the data was stored
+            return Source.objects.filter(url=page.url, provider=ProviderCode.APOLLO).first()
         if page.url not in self._sources:
             existing = Source.objects.filter(url=page.url, content_hash=page.content_hash, provider=ProviderCode.WEBSITE_FETCH).first()
             self._sources[page.url] = existing or Source.objects.create(
@@ -180,8 +196,9 @@ class ClaimWriter:
         """Stores one claim from a page we read. Returns it, or None when the dictionary row is missing (a gap is opened) or the
         value is not valid. `by_model` is False for a fact our own code read straight off a page (a link): it is then not
         flagged as AI-generated."""
+        source_type = SourceType.ENRICHMENT_APOLLO if page.origin == ProviderCode.APOLLO else SourceType.OFFICIAL_COMPANY
         return self._write(
-            definition, key, value, self.source_for(page), SourceType.OFFICIAL_COMPANY, quote, page.fetched_at,
+            definition, key, value, self.source_for(page), source_type, quote, page.fetched_at,
             by_model=by_model, scope=None,
         )
 
