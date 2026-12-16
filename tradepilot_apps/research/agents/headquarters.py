@@ -1,4 +1,4 @@
-"""Head office details from ONE grounded search: city, state, street address, country and the company's LinkedIn page.
+"""Head office details from ONE grounded search: city, state and country.
 
 A company's own pages often do not give them, and Google can answer from LinkedIn, Wikipedia, registries and directories. Each line
 is kept only when Google ties it to a cited page (the claim's source is that page; it stays UNVERIFIED) and the value looks like
@@ -36,7 +36,7 @@ US_STATES = {"alabama", "alaska", "arizona", "arkansas", "california", "colorado
              "mississippi", "missouri", "montana", "nebraska", "nevada", "new hampshire", "new jersey", "new mexico", "new york",
              "north carolina", "north dakota", "ohio", "oklahoma", "oregon", "pennsylvania", "rhode island", "south carolina", "south dakota",
              "tennessee", "texas", "utah", "vermont", "virginia", "washington", "west virginia", "wisconsin", "wyoming"}
-FIELD_KEYS = (F_CITY, F_STATE, F_ADDRESS, F_COUNTRY, F_LINKEDIN)
+FIELD_KEYS = (F_CITY, F_STATE, F_COUNTRY)  # the address and the LinkedIn page each have their own question
 LINKEDIN_COMPANY = re.compile(r"https?://(?:[a-z]{2,3}\.)?linkedin\.com/company/([A-Za-z0-9_%.\-]+)", re.I)
 NOT_ANSWERS = {"unknown", "n/a", "na", "none", "not available", "not known", "not specified", "unavailable", "-"}
 DIRECTORIES = {"zoominfo.com", "dnb.com", "crunchbase.com", "opencorporates.com", "bizapedia.com", "rocketreach.co", "apollo.io", "bloomberg.com",
@@ -55,16 +55,14 @@ def build_headquarters_prompt(facts: PublicCompanyFacts) -> str:
     """A plain question first, the format after (a command-style prompt made the model answer without searching)."""
     return (
         f"Where is {facts.as_subject()} headquartered? Answer as a bulleted list, one bullet per item, each starting with "
-        "`City:`, `State:` (or province), `Address:` (the street address of the head office), `Country:` or `LinkedIn:` (the address "
-        "of the company's LinkedIn page), followed by the value. Only the head office. Leave out anything you do not know."
+        "`City:`, `State:` (or province) or `Country:`, followed by the value. Only the head office. Leave out anything you do not know."
     )
 
 
 def build_headquarters_retry_prompt(facts: PublicCompanyFacts) -> str:
     """The shorter question used once more when the first one ran no search."""
     return (
-        f"Where is {facts.as_subject()} headquartered? Answer as a bulleted list; start each bullet with `City:`, `State:`, `Address:`, "
-        "`Country:` or `LinkedIn:`."
+        f"Where is {facts.as_subject()} headquartered? Answer as a bulleted list; start each bullet with `City:`, `State:` or `Country:`."
     )
 
 

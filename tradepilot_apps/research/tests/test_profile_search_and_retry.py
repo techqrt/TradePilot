@@ -127,7 +127,7 @@ class RetryWordingTests(SimpleTestCase):
         (build_trade_fair_prompt, build_trade_fair_retry_prompt, ("`Trade fair:`", "the year")),
         (build_retail_prompt, build_retail_retry_prompt, ("`online and in stores`", "seller's name")),
         (build_competition_prompt, build_competition_retry_prompt, ("brand name per bullet", "Do not list Park Life Designs itself")),
-        (build_headquarters_prompt, build_headquarters_retry_prompt, ("`City:`", "`LinkedIn:`")),
+        (build_headquarters_prompt, build_headquarters_retry_prompt, ("`City:`", "`Country:`")),
         (build_staff_search_prompt, build_staff_search_retry_prompt, ("one bullet per page or document",)),
     )
 

@@ -4,7 +4,7 @@ from tradepilot_apps.common.models import AgentType
 from tradepilot_apps.dictionary.models import FieldDefinition
 from tradepilot_apps.research.agents.common import filled_keys
 from tradepilot_apps.research.agents.extraction import FieldSpec, SiteExtractionHandler
-from tradepilot_apps.research.agents.headquarters import find_headquarters
+from tradepilot_apps.research.agents.headquarters import US_ZIP_END, find_headquarters
 from tradepilot_apps.research.agents.links import (find_checkout, find_facebook_page, find_linkedin_company, find_online_store,
                                                    find_twitter_page)
 from tradepilot_apps.research.agents.public_records import LINKEDIN_QUESTION, TWITTER_QUESTION, find_registry, find_social
@@ -52,7 +52,9 @@ ADDRESS_QUESTION = ProfileQuestion(
     ),
     # a street address has a number in it: "New York City, NY" is a city, not an address
     slots=(Slot("address", "company.corporate_office_address", max_words=25,
-                transform=lambda value: value if any(character.isdigit() for character in value) else None),),
+                transform=lambda value: value if any(character.isdigit() for character in value) else None,
+                also=("company.country", lambda value: "US" if US_ZIP_END.search(value) else None),
+                official_only=True),),  # directories and import records gave a different address on every try
 )
 
 
@@ -82,7 +84,7 @@ class CompanyHandler(SiteExtractionHandler):
             self.social_and_shop_links(context, company, domain, pages, writer)
         # What the company's own pages did not say (head office city, state, address, country, LinkedIn): one cited search.
         find_headquarters(context, company, writer, domain)
-        find_profile(context, company, writer, ADDRESS_QUESTION, domain)  # asked on its own when the address is still empty
+        find_profile(context, company, writer, ADDRESS_QUESTION, domain)  # asked when the address is still empty
         find_profile(context, company, writer, COMPANY_QUESTION, domain)  # business type and online store, when the site did not say
         find_social(context, company, writer, LINKEDIN_QUESTION, domain)  # searched as "<name> LinkedIn"
         find_social(context, company, writer, TWITTER_QUESTION, domain)  # searched as "<name> Twitter"

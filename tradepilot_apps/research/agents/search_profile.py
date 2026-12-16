@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from tradepilot_apps.common.models import SourceType
 from tradepilot_apps.common.normalizers import normalize_domain, normalize_name
 from tradepilot_apps.dictionary.models import DataType, FieldDefinition
 from tradepilot_apps.evidence.models import EvidenceClaim
@@ -42,6 +43,7 @@ class Slot:
     transform: Callable[[str], str | None] | None = None  # applied last; None drops the item
     also: tuple[str, Callable[[str], str | None]] | None = None  # (field, derive): a second field from the same cited line
     split: Callable[[str], list[str]] = split_items  # with `many`: how one line is cut into items
+    official_only: bool = False  # kept only when the cited page is the company's own site or a government site
 
 
 @dataclass(frozen=True)
@@ -101,6 +103,8 @@ def parse_profile(answer: GroundedAnswer, slots: tuple[Slot, ...], own_domain: s
             slot = by_label.get(label.strip(" *").casefold())
             citations = [answer.citations[i] for i in support.citations if i < len(answer.citations)]
             citations = [citation for citation in citations if not is_user_generated(citation.domain)]
+            if slot is not None and slot.official_only:
+                citations = [c for c in citations if source_type_for(c.domain, own_domain) in (SourceType.OFFICIAL_COMPANY, SourceType.GOVERNMENT_REGISTRY)]
             if not separator or slot is None or not citations or slot.key in taken:
                 continue
             for part in (slot.split(rest) if slot.many else [rest]):

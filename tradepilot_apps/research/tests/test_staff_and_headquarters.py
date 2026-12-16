@@ -359,8 +359,10 @@ class HeadquartersParseTests(SimpleTestCase):
     def test_the_prompt_is_a_question_about_the_head_office_only(self) -> None:
         prompt = build_headquarters_prompt(PublicCompanyFacts("Park Life Designs", (), OWN_DOMAIN, "US"))
         self.assertTrue(prompt.startswith("Where is Park Life Designs (parklifedesigns.com) headquartered?"))
-        for expected in ("`City:`", "`LinkedIn:`", "Only the head office", "Leave out anything you do not know"):
+        for expected in ("`City:`", "Only the head office", "Leave out anything you do not know"):
             self.assertIn(expected, prompt)
+        self.assertNotIn("LinkedIn", prompt)  # has its own search
+        self.assertNotIn("Address", prompt)  # has its own question
         self.assertNotIn("Reply with ONE", prompt)
 
 
@@ -373,9 +375,21 @@ class HeadquartersStepTests(ProfileStepsTestCase):
         self.reader.pages[HOME_URL] = site_home(links=())  # no LinkedIn link and no shop link on the page
         nothing = {key: None for key in ("company.corporate_office_address", "company.city", "company.state_province", "company.business_type")}
         self.replies["company"] = json.dumps(nothing)
-        self.hq = answer(("City: Austin", 0), ("State: Texas", 0), ("Address: 123 Main Street, Austin, TX 78701", 2),
-                         ("LinkedIn: https://www.linkedin.com/company/park-life-designs", 1), pages=HQ_PAGES)
-        self.provider._respond = lambda prompt: self.hq if "headquartered" in prompt else GroundedAnswer(outcome=QueryOutcome.NO_MATCH, model="fake-model")
+        self.hq = answer(("City: Austin", 0), ("State: Texas", 0), pages=HQ_PAGES)
+        address_pages = HQ_PAGES + (("parklifedesigns.com", "https://r.example/own"),)
+        self.address = answer(("Address: 123 Main Street, Austin, TX 78701", 3), pages=address_pages)
+        linkedin = answer(("LinkedIn: https://www.linkedin.com/company/park-life-designs", 1), pages=HQ_PAGES)
+
+        def respond(prompt):
+            if "headquartered" in prompt:
+                return self.hq
+            if "street address" in prompt:
+                return self.address
+            if "LinkedIn company page address" in prompt:
+                return linkedin
+            return GroundedAnswer(outcome=QueryOutcome.NO_MATCH, model="fake-model")
+
+        self.provider._respond = respond
 
     def run_company(self, **options):
         return self.go(identity_override_reason="Testing", **options)
@@ -387,10 +401,15 @@ class HeadquartersStepTests(ProfileStepsTestCase):
                          ("Austin", "https://r.example/wiki", SourceType.NEWS_PRESS, "UNVERIFIED", True))
         self.assertEqual(city.supporting_evidence, "City: Austin")
         self.assertEqual(self.claims("company.state_province")[0].value, "Texas")
-        self.assertEqual(self.claims("company.corporate_office_address")[0].source_type, SourceType.B2B_DIRECTORY)
+        self.assertEqual(self.claims("company.corporate_office_address")[0].source_type, SourceType.OFFICIAL_COMPANY)
         linkedin = self.claims("digital.company_linkedin_page")[0]
         self.assertEqual((linkedin.value, linkedin.source_type), ("https://www.linkedin.com/company/park-life-designs", SourceType.PROFESSIONAL_NETWORK))
         self.assertEqual(self.gaps("company.city").count(), 0)
+
+    def test_an_address_from_a_directory_is_not_kept(self) -> None:
+        self.address = answer(("Address: 123 Main Street, Austin, TX 78701", 2), pages=HQ_PAGES)
+        self.run_company()
+        self.assertEqual(self.claims("company.corporate_office_address"), [])
 
     def test_one_search_is_made_and_labelled_for_the_cost_report(self) -> None:
         self.run_company()
