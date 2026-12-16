@@ -98,7 +98,7 @@ class CompanyHandler(SiteExtractionHandler):
         checkout = find_checkout(pages, domain)
         if checkout:
             found[FIELD_ECOMMERCE] = (f"Sells online through its own website ({domain}).", checkout[1])
-        held = filled_keys(company, context.run, set(found))
+        held = filled_keys(company, set(found))
         for key, item in found.items():
             definition = FieldDefinition.get_live(key)
             if item is None or key in held or definition is None:

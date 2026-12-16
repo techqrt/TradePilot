@@ -97,11 +97,11 @@ class QuestionsAskOnlyForWhatIsEmptyTests(ApolloTestCase):
 
     def test_a_value_bought_in_an_earlier_run_still_counts(self) -> None:
         self.apollo_claim(CITY)  # no run: stored earlier
-        self.assertEqual(filled_keys(self.company, None, {CITY, STATE}), {CITY})
+        self.assertEqual(filled_keys(self.company, {CITY, STATE}), {CITY})
 
-    def test_a_website_value_from_an_earlier_run_does_not_count(self) -> None:
+    def test_a_website_value_from_an_earlier_run_counts_too(self) -> None:
         EvidenceIntake.add_claim(company=self.company, definition=self.fields[CITY], value="Dallas", source_type=SourceType.OFFICIAL_COMPANY)
-        self.assertEqual(self.ask(), [2])
+        self.assertEqual(self.ask(), [1])
 
     def test_a_value_any_step_stored_in_this_run_counts(self) -> None:
         self.register()  # a run needs at least one step
@@ -110,12 +110,11 @@ class QuestionsAskOnlyForWhatIsEmptyTests(ApolloTestCase):
         EvidenceIntake.add_claim(company=self.company, definition=self.fields[CITY], value="Dallas", source_type=SourceType.OFFICIAL_COMPANY,
                                  research_run=run)
         self.assertEqual(self.ask(run), [1])
-        self.assertEqual(filled_keys(self.company, None, {CITY}), set())  # without the run it is a plain earlier website value
 
     def test_a_replaced_apollo_value_does_not_count(self) -> None:
         first = self.apollo_claim(CITY)
         EvidenceClaim.objects.filter(pk=first.pk).update(superseded_by=self.apollo_claim(STATE))
-        self.assertEqual(filled_keys(self.company, None, {CITY, STATE}), {STATE})
+        self.assertEqual(filled_keys(self.company, {CITY, STATE}), {STATE})
 
 
 class GapsForFilledFieldsTests(ApolloTestCase):

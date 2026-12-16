@@ -1,5 +1,7 @@
 """Answers the research found but did not save (real run, Park Life Designs, 2026-12-16), and the free facts read from site links."""
 
+from unittest import mock
+
 from django.test import SimpleTestCase
 
 from tradepilot_apps.research.agents.company import ADDRESS_QUESTION
@@ -11,7 +13,7 @@ from tradepilot_apps.research.agents.headquarters import parse_headquarters
 from tradepilot_apps.research.agents.links import find_checkout, find_facebook_page, find_online_store, find_twitter_page
 from tradepilot_apps.research.agents.public_records import iso_date, name_core, profile_url
 from tradepilot_apps.research.agents.retail_channel import STORE_QUESTION
-from tradepilot_apps.research.agents.search_profile import parse_profile
+from tradepilot_apps.research.agents.search_profile import parse_profile, value_on_page
 from tradepilot_apps.research.agents.sourcing import SOURCING_QUESTION
 from tradepilot_apps.research.providers.website import FetchedPage
 from tradepilot_apps.research.tests.test_keyword_questions import OWN, answer, values
@@ -111,3 +113,27 @@ class PublicRecordTests(SimpleTestCase):
     def test_registry_dates(self):
         self.assertEqual(iso_date("August 13, 2018 (Articles of Organization)"), "2018-08-13")
         self.assertIsNone(iso_date("2018"))
+
+
+class ValueOnPageTests(SimpleTestCase):
+    def on_page(self, value, text="", links=()):
+        context = mock.Mock()
+        context.resolve_citation.return_value = None
+        context.read_page.return_value.page = FetchedPage(url=f"https://{DOMAIN}/pages/contact", host=DOMAIN, title="", headings=(), text=text,
+                                                          links=tuple((link, "") for link in links), content_hash="h", fetched_at=None, bytes_read=0)
+        return value_on_page(context, f"https://{DOMAIN}/pages/contact", value)
+
+    def test_an_email_in_the_text_or_a_mail_link(self):
+        self.assertTrue(self.on_page("care@brand.com", text="Write to Care@brand.com today"))
+        self.assertTrue(self.on_page("care@brand.com", links=("mailto:care@brand.com",)))
+        self.assertFalse(self.on_page("sales@brand.com", text="Write to care@brand.com"))
+
+    def test_a_phone_in_any_layout_or_a_tel_link(self):
+        self.assertTrue(self.on_page("(844) 305-0276", text="Call 844.305.0276 now"))
+        self.assertTrue(self.on_page("+1 844 305 0276", links=("tel:+18443050276",)))
+        self.assertFalse(self.on_page("(844) 305-0276", text="Call 844.305.9999. Order 8443 050 items"))
+
+    def test_an_unread_page_proves_nothing(self):
+        context = mock.Mock()
+        context.read_page.return_value.page = None
+        self.assertFalse(value_on_page(context, "https://x.example", "care@brand.com"))

@@ -13,8 +13,7 @@ from tradepilot_apps.common.countries import country_code
 from tradepilot_apps.common.models import SourceType
 from tradepilot_apps.common.normalizers import normalize_domain
 from tradepilot_apps.dictionary.models import FieldDefinition
-from tradepilot_apps.evidence.models import EvidenceClaim
-from tradepilot_apps.research.agents.common import ClaimWriter
+from tradepilot_apps.research.agents.common import ClaimWriter, filled_keys
 from tradepilot_apps.research.agents.identity import spaceless
 from tradepilot_apps.research.providers.base import Citation, GroundedAnswer
 from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts, public_facts
@@ -133,8 +132,7 @@ def parse_headquarters(answer: GroundedAnswer, company_name: str) -> dict[str, H
 def find_headquarters(context: StepContext, company, writer: ClaimWriter, own_domain: str | None) -> int:
     """Asks once for whatever head-office details are still missing in this run, and stores what Google cites. Returns the number of
     claims stored. Never raises for a provider that found nothing; the caller opens the gaps."""
-    answered = set(EvidenceClaim.objects.filter(company=company, research_run=context.run, field_definition__field_key__in=FIELD_KEYS)
-                   .values_list("field_definition__field_key", flat=True))
+    answered = filled_keys(company, FIELD_KEYS)
     needed = [key for key in FIELD_KEYS if key not in answered and key not in writer.keys_stored]
     if not needed:
         return 0

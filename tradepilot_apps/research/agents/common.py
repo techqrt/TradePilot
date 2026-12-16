@@ -6,7 +6,6 @@ import logging
 import re
 from dataclasses import dataclass
 
-from django.db.models import Q
 from django.utils import timezone
 
 from tradepilot_apps.common.exceptions import ValidationErrors
@@ -104,21 +103,17 @@ def checked_fact(item, pages: list[FetchedPage], *, words_from_quote: bool = Fal
     return Fact(value.strip(), page, quote.strip())
 
 
-def filled_keys(company: Company, run, keys) -> set[str]:
-    """Which of these fields already hold a current value from this run (any step, any source) or from Apollo or GLEIF (kept 30 days,
-    so a value bought in an earlier run counts). Used so a paid question asks only for what is still empty."""
-    own = Q(source_type__in=(SourceType.ENRICHMENT_APOLLO, SourceType.REGISTRY_GLEIF))
-    if run is not None:
-        own |= Q(research_run=run)
-    return set(EvidenceClaim.objects.filter(own, company=company, field_definition__field_key__in=keys,
-                                            superseded_by__isnull=True, value__isnull=False)
-               .values_list("field_definition__field_key", flat=True))
+def filled_keys(company: Company, keys) -> set[str]:
+    """Which of these fields already hold a current value, from any run or source (owner decision 2026-12-16: a later run does not
+    ask again for what is known, so values stay put and only empty fields cost a search)."""
+    return set(EvidenceClaim.objects.filter(company=company, field_definition__field_key__in=keys, superseded_by__isnull=True,
+                                            value__isnull=False).values_list("field_definition__field_key", flat=True))
 
 
 def open_gap(company: Company, definition: FieldDefinition | None, reason: str, description: str, run) -> None:
     """One open gap per company, field and reason: asking again refreshes the text instead of piling up rows.
     A gap a person marked "will not resolve" is not raised again."""
-    if reason == GapReason.UNKNOWN and definition is not None and filled_keys(company, run, {definition.field_key}):
+    if reason == GapReason.UNKNOWN and definition is not None and filled_keys(company, {definition.field_key}):
         return  # another source already answered it: nothing is unknown
     same_field = {"field_definition__isnull": True} if definition is None else {"field_definition__field_key": definition.field_key}
     if ResearchGap.objects.filter(company=company, reason=reason, status=GapStatus.WONT_RESOLVE, **same_field).exists():

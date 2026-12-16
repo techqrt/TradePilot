@@ -160,9 +160,9 @@ CONTACT_QUESTION = ProfileQuestion(
         "with `Email:` (a general contact address), `Sales email:`, `Support email:`, `Phone:` (its main phone number), `Sales phone:`, "
         "`Support phone:` or `Contact person:` (the full name of a named public contact). Leave out what is not public."
     ),
-    slots=(Slot("email", "people.email_1", max_words=2, transform=_email), Slot("sales email", "people.email_2", max_words=2, transform=_email),
-           Slot("support email", "people.email_3", max_words=2, transform=_email), Slot("phone", "people.phone_1", max_words=6, transform=_phone),
-           Slot("sales phone", "people.phone_2", max_words=6, transform=_phone), Slot("support phone", "people.phone_3", max_words=6, transform=_phone),
+    slots=(Slot("email", "people.email_1", max_words=2, transform=_email, on_page=True), Slot("sales email", "people.email_2", max_words=2, transform=_email, on_page=True),
+           Slot("support email", "people.email_3", max_words=2, transform=_email, on_page=True), Slot("phone", "people.phone_1", max_words=6, transform=_phone, on_page=True),
+           Slot("sales phone", "people.phone_2", max_words=6, transform=_phone, on_page=True), Slot("support phone", "people.phone_3", max_words=6, transform=_phone, on_page=True),
            Slot("contact person", "people.contact_person", max_words=5, transform=_person)),
     one_person_each=("people.email_1", "people.email_2", "people.email_3", "people.phone_1", "people.phone_2", "people.phone_3"),
     repeat_gap="The search gave the same address or number as another contact slot; no separate one was found.",

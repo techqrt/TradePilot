@@ -68,7 +68,7 @@ TWITTER_QUESTION = social_question("company.find_twitter", "X (Twitter) account 
 
 def find_social(context: StepContext, company, writer: ClaimWriter, question: ProfileQuestion, domain: str | None) -> None:
     slot = question.slots[0]
-    if slot.key in writer.keys_stored or filled_keys(company, context.run, {slot.key}):
+    if slot.key in writer.keys_stored or filled_keys(company, {slot.key}):
         return
     try:
         answer = context.ask(question.prompt(public_facts(company)), label=question.label, fields_asked=1)
@@ -123,7 +123,7 @@ REGISTRY_QUESTION = ProfileQuestion(
 
 def find_registry(context: StepContext, company, writer: ClaimWriter, domain: str | None) -> int:
     keys = {slot.key for slot in REGISTRY_QUESTION.slots}
-    needed = keys - writer.keys_stored - filled_keys(company, context.run, keys)  # GLEIF's record comes first
+    needed = keys - writer.keys_stored - filled_keys(company, keys)  # GLEIF's record comes first
     if "identity.legal_name" not in needed:
         return 0
     try:

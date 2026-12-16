@@ -44,7 +44,7 @@ class Slot:
     also: tuple[str, Callable[[str], str | None]] | None = None  # (field, derive): a second field from the same cited line
     split: Callable[[str], list[str]] = split_items  # with `many`: how one line is cut into items
     official_only: bool = False  # kept only when the cited page is the company's own site or a government site
-    on_page: bool = False  # an address: kept only when the cited page, read by us, really has it
+    on_page: bool = False  # an address, email or phone: kept only when the cited page, read by us, really has it
 
 
 @dataclass(frozen=True)
@@ -125,17 +125,25 @@ def _same(name: str) -> str:
 
 
 RETURNS_PAGE = re.compile(r"return|refund|shipping", re.I)
+PHONE_LIKE = re.compile(r"\+?\(?\d[\d ()\-.]{5,}\d")
 
 
-def address_on_page(context: StepContext, url: str, value: str) -> bool:
-    """Is the address written on the cited page? Google's tie between an answer line and a page has proved wrong for addresses, so
-    the page is read: the street number with the word after it, and the postal code, must both be there."""
+def value_on_page(context: StepContext, url: str, value: str) -> bool:
+    """Is the address, email or phone number written on the cited page? Google's tie between an answer line and a page has proved
+    wrong, so the page is read. An address needs its street number with the word after it, and its postal code."""
+    page = context.read_page(context.resolve_citation(url) or url, allow_pdf=True).page
+    if page is None:
+        return False
+    links = [link for link, _ in page.links]
+    if "@" in value:
+        return any(value.casefold() in text.casefold() for text in [page.text, *links])
+    if PHONE_LIKE.fullmatch(value):
+        wanted = re.sub(r"\D", "", value)[-10:]
+        written = PHONE_LIKE.findall(page.text) + [link[4:] for link in links if link.lower().startswith("tel:")]
+        return any(re.sub(r"\D", "", number).endswith(wanted) for number in written)
     words = re.findall(r"[a-z0-9]+", value.casefold())
     numbered = [i for i, word in enumerate(words) if any(ch.isdigit() for ch in word)]
-    if not numbered:
-        return False
-    page = context.read_page(context.resolve_citation(url) or url, allow_pdf=True).page
-    if page is None or RETURNS_PAGE.search(urlsplit(page.url).path):  # where to send goods back is not the office
+    if not numbered or RETURNS_PAGE.search(urlsplit(page.url).path):  # where to send goods back is not the office
         return False
     text = f" {' '.join(re.findall(r'[a-z0-9]+', page.text.casefold()))} "
     street = " ".join(words[numbered[0]:numbered[0] + 2])
@@ -146,7 +154,7 @@ def find_profile(context: StepContext, company, writer: ClaimWriter, question: P
     """Asks the step's question once when any of its fields is still empty, and stores what Google cites for the empty ones.
     Returns the number of claims stored."""
     keys = {slot.key for slot in question.slots}
-    needed = keys - writer.keys_stored - filled_keys(company, context.run, keys)  # Apollo, GLEIF or an earlier step may have answered
+    needed = keys - writer.keys_stored - filled_keys(company, keys)  # an earlier step, run or source may have answered
     if not needed:
         return 0
     facts = public_facts(company)
@@ -171,8 +179,8 @@ def find_profile(context: StepContext, company, writer: ClaimWriter, question: P
                          question.repeat_gap, context.run)
                 continue
             names.add(_same(item.value))
-        if slots[item.key].on_page and not address_on_page(context, item.citation.url, item.value):
-            logger.info("An address not found on its cited page was not stored: field_key=%s company_id=%s", item.key, company.pk)
+        if slots[item.key].on_page and not value_on_page(context, item.citation.url, item.value):
+            logger.info("A value not found on its cited page was not stored: field_key=%s company_id=%s", item.key, company.pk)
             continue
         source_type = source_type_for(item.citation.domain, own_domain or "")
         definition = FieldDefinition.get_live(item.key)

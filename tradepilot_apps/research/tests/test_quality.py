@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from tradepilot_apps.evidence.models import EvidenceClaim
 from tradepilot_apps.evidence.tests.factories import make_definition
+from tradepilot_apps.research.tests.helpers import make_page
 from tradepilot_apps.research.agents import quality
 from tradepilot_apps.research.agents.common import ClaimWriter
 from tradepilot_apps.research.agents.extraction import FieldSpec, parse_extraction, parse_list_extraction
@@ -112,6 +113,8 @@ class CitedSearchTests(ResearchTestCase):
         run = ResearchRun.objects.create(company=self.company, objective="o", max_source_queries=5, requested_by=self.user)
         context = mock.Mock(run=run, model="m")
         context.ask.return_value = answer(*((line, "example.com") for line in lines))
+        context.resolve_citation.return_value = None
+        context.read_page.return_value.page = make_page("https://example.com/contact", text=" ".join(lines))
         find_profile(context, self.company, ClaimWriter(self.company, run, "x"), CONTACT_QUESTION, "example.com")
         stored = dict(EvidenceClaim.objects.values_list("field_definition__field_key", "value"))
         self.assertEqual((stored.get("people.email_1"), stored.get("people.email_2"), stored.get("people.phone_1")),
