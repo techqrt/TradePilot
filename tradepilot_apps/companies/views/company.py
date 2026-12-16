@@ -20,11 +20,13 @@ from tradepilot_apps.companies.dataclasses.request.update.company import UpdateC
 from tradepilot_apps.companies.dataclasses.request.update.company_restore import RestoreCompany
 from tradepilot_apps.companies.models import Company, Contact
 from tradepilot_apps.companies.serializers.response.get.company import CompanyResponseSerializer
+from tradepilot_apps.companies.services.create_inputs import save_create_inputs, website_from_inputs
 from tradepilot_apps.companies.serializers.response.get.company_deleted import CompanyDeletedResponseSerializer
 from tradepilot_apps.companies.serializers.response.get_all.company import CompanyListResponseSerializer
 from tradepilot_apps.companies.utils import CompanyListUtils, CompanyUtils
 from tradepilot_apps.notes_actions.models import Action
 from tradepilot_apps.scoring.models import OpportunityScore
+from tradepilot_apps.research.models import ResearchCriteria
 from tradepilot_apps.research.services.trigger import ResearchTrigger
 
 logger = logging.getLogger(__name__)
@@ -46,10 +48,18 @@ class CompanyView:
     def create_extract(self, params: CreateCompany) -> Response:
         fields = params.optional_fields
         self._check_owner(fields.get("owner_id"))
+        criteria = None
+        if params.criteria_id is not None:
+            criteria = ResearchCriteria.objects.filter(pk=params.criteria_id, is_active=True).first()
+            if criteria is None:
+                raise NotFoundError(Constants.criteria_not_found)
+        if not fields.get("primary_domain") and (domain := website_from_inputs(params)):
+            fields["primary_domain"] = domain
         with transaction.atomic():
             company = Company.create(params.display_name, params.user_id, **fields)
+            save_create_inputs(company, params)
         logger.info("Company created: company_id=%s by user_id=%s", company.company_id, params.user_id)
-        ResearchTrigger.company_created(company.company_id, params.user_id)  # never raises, never waits
+        ResearchTrigger.company_created(company.company_id, params.user_id, criteria=criteria)  # never raises, never waits
         return Response(
             status=status.HTTP_201_CREATED,
             data=Utils.success_response_data(message=self.data_create, data=self._row(company.company_id)),

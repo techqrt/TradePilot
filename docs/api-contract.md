@@ -197,6 +197,7 @@ An enum named after one endpoint lists only the values that endpoint accepts (fo
 | `EntityKind` | `COMPANY`, `BRAND`, `BOTH`, `UNRESOLVED` |
 | `EvidenceThreshold` | `ANY_SOURCE`, `PREFER_CORROBORATED`, `TWO_INDEPENDENT` |
 | `NoteType` | `CALL`, `MEETING`, `EMAIL`, `WHATSAPP`, `REQUIREMENT`, `OBJECTION`, `SAMPLE_FEEDBACK`, `GENERAL` |
+| `NotesType` | `SALES_NOTES`, `ENQUIRY`, `EMAIL_THREAD`, `WHATSAPP_THREAD`, `MEETING_NOTES` |
 | `Outcome` | `NO_RESPONSE`, `INTERESTED`, `REQUESTED_PRICING`, `REQUESTED_SAMPLE`, `REQUIREMENT_RECEIVED`, `MEETING_BOOKED`, `NOT_INTERESTED`, `OTHER`, `NOT_APPLICABLE` |
 | `Priority` | `LOW`, `MEDIUM`, `HIGH` |
 | `Reason` | `SAME_WEBSITE`, `SAME_NAME_AND_COUNTRY` |
@@ -570,7 +571,7 @@ Response `data` (A page of aliases; camelCase; `values=` can trim fields):
 - Access: Any signed-in user
 - Success: 201. Other answers: 400, 401, 403, 404, 409.
 
-Create a company (the master record; a prospect is a company in the funnel). Only the display name is required. The identity confidence, the merge target and the creator are set by the system, never by this request. The owner, when given, must be an active user.
+Create a company (the master record; a prospect is a company in the funnel). Only the display name is required. The identity confidence, the merge target and the creator are set by the system, never by this request. The owner, when given, must be an active user. Optional details are saved before research starts: `brand_name` (kept as a brand alias; research searches with it), `contact_name` with `contact_email` and `contact_phone` (a contact), `notes_text` with `notes_type` (a note), `research_objective` (recorded only) and `criteria_id` (which research steps run; 404 if unknown). Without a `primary_domain`, a domain in the contact email or the notes is used when it matches the company or brand name. Notes and contacts are never sent to a model.
 
 Request body (JSON, snake_case):
 
@@ -582,6 +583,14 @@ Request body (JSON, snake_case):
 | `country_code` | any, or null | no |  |
 | `owner_id` | integer, or null | no | min 1 |
 | `external_ref` | string, or null | no | max length 255 |
+| `brand_name` | string, or null | no | max length 255 |
+| `contact_name` | string, or null | no | max length 255 |
+| `contact_email` | any, or null | no |  |
+| `contact_phone` | string, or null | no | max length 50 |
+| `notes_type` | any, or null | no |  |
+| `notes_text` | string, or null | no | max length 5000 |
+| `research_objective` | string, or null | no | max length 1000 |
+| `criteria_id` | integer, or null | no | min 1 |
 
 Response `data` (The created company; camelCase):
 

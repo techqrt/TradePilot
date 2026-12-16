@@ -32,7 +32,7 @@ def not_ready_reason(automatic: bool = True) -> str | None:
 
 class ResearchTrigger:
     @staticmethod
-    def company_created(company_id: int, user_id: int) -> None:
+    def company_created(company_id: int, user_id: int, criteria=None) -> None:
         """Called by the company create endpoint. Starts research after the create has committed. It never raises and never
         waits: a company is created whether or not research can run."""
         try:
@@ -40,14 +40,14 @@ class ResearchTrigger:
             if reason:
                 logger.info("Research not started for company_id=%s: %s", company_id, reason)
                 return
-            transaction.on_commit(lambda: ResearchTrigger._start(company_id, user_id))
+            transaction.on_commit(lambda: ResearchTrigger._start(company_id, user_id, criteria))
         except Exception:  # noqa: BLE001 - research must never break the create
             logger.exception("Could not schedule research for company_id=%s", company_id)
 
     @staticmethod
-    def _start(company_id: int, user_id: int) -> None:
+    def _start(company_id: int, user_id: int, criteria=None) -> None:
         try:
             reason = AUTO_CONTINUE_REASON if configurations.research_auto_continue_unconfirmed else None
-            ResearchRuns.start(company_id, user_id, identity_override_reason=reason)
+            ResearchRuns.start(company_id, user_id, identity_override_reason=reason, criteria=criteria)
         except Exception:  # noqa: BLE001
             logger.exception("Could not start research for company_id=%s", company_id)

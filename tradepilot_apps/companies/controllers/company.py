@@ -38,7 +38,11 @@ class CompanyViewController:
         summary="Create a company",
         description="Create a company (the master record; a prospect is a company in the funnel). Only the display "
         "name is required. The identity confidence, the merge target and the creator are set by the system, never by "
-        "this request. The owner, when given, must be an active user.",
+        "this request. The owner, when given, must be an active user. Optional details are saved before research starts: "
+        "`brand_name` (kept as a brand alias; research searches with it), `contact_name` with `contact_email` and `contact_phone` (a contact), "
+        "`notes_text` with `notes_type` (a note), `research_objective` (recorded only) and `criteria_id` (which research steps run; 404 if "
+        "unknown). Without a `primary_domain`, a domain in the contact email or the notes is used when it matches the company or brand name. "
+        "Notes and contacts are never sent to a model.",
         request=CreateCompanySerializer,
         responses=SwaggerPage.response(description="The created company", success=201, response=CompanyResponseSerializer),
     )
