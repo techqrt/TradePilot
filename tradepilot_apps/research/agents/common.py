@@ -10,7 +10,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from tradepilot_apps.common.exceptions import ValidationErrors
-from tradepilot_apps.common.models import ComplianceStatus, ProviderCode, QueryOutcome, SourceType
+from tradepilot_apps.common.models import ComplianceStatus, ProviderCode, QueryOutcome, SourceType, VerificationStatus
 from tradepilot_apps.common.normalizers import normalize_domain
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.dictionary.models import FieldDefinition
@@ -216,13 +216,18 @@ class ClaimWriter:
         )
         return self._write(definition, key, value, source, source_type, quote, timezone.now(), by_model=True, scope=scope)
 
+    def claim_inferred(self, definition, key, value, source, source_type: str, quote: str):
+        """Stores one claim our own rule worked out from evidence already held (no model): INFERRED, citing that evidence's source."""
+        return self._write(definition, key, value, source, source_type, quote, timezone.now(), by_model=False, scope=None,
+                           reader="TradePilot rule", status=VerificationStatus.INFERRED)
+
     def claim_from_registry(self, definition, key, value, source, source_type: str, quote: str):
         """Stores one claim our own code copied from a registry's record (no model)."""
         return self._write(definition, key, value, source, source_type, quote, timezone.now(), by_model=False, scope=None,
                            reader=self.extracted_by)
 
     def _write(self, definition, key, value, source, source_type, quote, verified_at, *, by_model: bool, scope,
-               reader: str = "TradePilot website reader"):
+               reader: str = "TradePilot website reader", status: str | None = None):
         if definition is None:
             open_gap(self.company, None, "UNAVAILABLE", f"The dictionary field {key} is not loaded.", self.run)
             return None
@@ -237,7 +242,7 @@ class ClaimWriter:
         added = EvidenceIntake.add_claim(
             company=self.company, definition=definition, value=clean, source_type=source_type, source=source,
             research_run=self.run, supporting_evidence=quote, last_verified_at=verified_at, is_ai_generated=by_model,
-            extracted_by=self.extracted_by if by_model else reader, evidence_scope=scope,
+            extracted_by=self.extracted_by if by_model else reader, evidence_scope=scope, verification_status=status,
         )
         close_gaps(self.company, definition, added)
         self.stored += 1

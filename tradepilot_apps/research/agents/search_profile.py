@@ -44,6 +44,7 @@ class Slot:
     also: tuple[str, Callable[[str], str | None]] | None = None  # (field, derive): a second field from the same cited line
     split: Callable[[str], list[str]] = split_items  # with `many`: how one line is cut into items
     official_only: bool = False  # kept only when the cited page is the company's own site or a government site
+    on_page: bool = False  # an address: kept only when the cited page, read by us, really has it
 
 
 @dataclass(frozen=True)
@@ -123,6 +124,24 @@ def _same(name: str) -> str:
     return normalize_name(name).replace(" ", "")
 
 
+RETURNS_PAGE = re.compile(r"return|refund|shipping", re.I)
+
+
+def address_on_page(context: StepContext, url: str, value: str) -> bool:
+    """Is the address written on the cited page? Google's tie between an answer line and a page has proved wrong for addresses, so
+    the page is read: the street number with the word after it, and the postal code, must both be there."""
+    words = re.findall(r"[a-z0-9]+", value.casefold())
+    numbered = [i for i, word in enumerate(words) if any(ch.isdigit() for ch in word)]
+    if not numbered:
+        return False
+    page = context.read_page(context.resolve_citation(url) or url, allow_pdf=True).page
+    if page is None or RETURNS_PAGE.search(urlsplit(page.url).path):  # where to send goods back is not the office
+        return False
+    text = f" {' '.join(re.findall(r'[a-z0-9]+', page.text.casefold()))} "
+    street = " ".join(words[numbered[0]:numbered[0] + 2])
+    return f" {street} " in text and f" {words[numbered[-1]]} " in text
+
+
 def find_profile(context: StepContext, company, writer: ClaimWriter, question: ProfileQuestion, own_domain: str | None) -> int:
     """Asks the step's question once when any of its fields is still empty, and stores what Google cites for the empty ones.
     Returns the number of claims stored."""
@@ -152,6 +171,9 @@ def find_profile(context: StepContext, company, writer: ClaimWriter, question: P
                          question.repeat_gap, context.run)
                 continue
             names.add(_same(item.value))
+        if slots[item.key].on_page and not address_on_page(context, item.citation.url, item.value):
+            logger.info("An address not found on its cited page was not stored: field_key=%s company_id=%s", item.key, company.pk)
+            continue
         source_type = source_type_for(item.citation.domain, own_domain or "")
         definition = FieldDefinition.get_live(item.key)
         number = definition is not None and definition.data_type == DataType.NUMBER and item.value.isdigit()

@@ -110,6 +110,11 @@ class BuyingTriggerRuleTests(TimingTestCase):
         [draft] = self.of("rules:trigger")
         self.assertEqual((draft.suggested_window, draft.evidence_claim_ids), (None, (trigger.pk,)))
 
+    def test_a_trigger_our_rule_read_from_an_event_gets_no_second_suggestion(self) -> None:
+        claim = self.research(self.trigger_field, "Recent launch: a bowl")
+        type(claim).objects.filter(pk=claim.pk).update(verification_status="INFERRED")
+        self.assertEqual(self.of("rules:trigger"), [])
+
     def test_a_trigger_from_a_restricted_source_is_not_used(self) -> None:
         self.research(self.trigger_field, "Hidden", source=self.restricted_source())
         self.assertEqual(self.of("rules:trigger"), [])

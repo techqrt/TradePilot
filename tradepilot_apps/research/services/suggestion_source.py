@@ -15,6 +15,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
+from tradepilot_apps.common.models import VerificationStatus
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.events.models import BusinessEvent, EventType
 from tradepilot_apps.evidence.models import ConflictSet, ConflictStatus, EvidenceClaim
@@ -152,7 +153,8 @@ class ResearchSuggestionSource(SuggestionSource):
 
     def _buying_trigger(self, company_id: int) -> list[SuggestionDraft]:
         trigger = self._current_claim(company_id, F_BUYING_TRIGGER)
-        if trigger is None or not str(trigger.value).strip():
+        # an INFERRED trigger is a launch or expansion our rule read; the event already has its own suggestion
+        if trigger is None or not str(trigger.value).strip() or trigger.verification_status == VerificationStatus.INFERRED:
             return []
         urgency = self._current_claim(company_id, F_URGENCY)
         window = str(urgency.value).strip()[:255] if urgency is not None and str(urgency.value).strip() else None

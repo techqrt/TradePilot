@@ -390,6 +390,7 @@ class HeadquartersStepTests(ProfileStepsTestCase):
             return GroundedAnswer(outcome=QueryOutcome.NO_MATCH, model="fake-model")
 
         self.provider._respond = respond
+        self.reader.pages["https://r.example/own"] = make_page("https://r.example/own", text="Visit us: 123 Main Street, Austin, TX 78701.")
 
     def run_company(self, **options):
         return self.go(identity_override_reason="Testing", **options)
@@ -405,6 +406,17 @@ class HeadquartersStepTests(ProfileStepsTestCase):
         linkedin = self.claims("digital.company_linkedin_page")[0]
         self.assertEqual((linkedin.value, linkedin.source_type), ("https://www.linkedin.com/company/park-life-designs", SourceType.PROFESSIONAL_NETWORK))
         self.assertEqual(self.gaps("company.city").count(), 0)
+
+    def test_an_address_the_cited_page_does_not_have_is_not_kept(self) -> None:
+        self.reader.pages["https://r.example/own"] = make_page("https://r.example/own", text="About our bowls. 123 reviews.")
+        self.run_company()
+        self.assertEqual(self.claims("company.corporate_office_address"), [])
+
+    def test_an_address_on_a_returns_page_is_not_the_office(self) -> None:
+        self.reader.pages["https://r.example/own"] = make_page("https://parklifedesigns.com/pages/return-policy",
+                                                              text="Send the package to: 123 Main Street, Austin, TX 78701.")
+        self.run_company()
+        self.assertEqual(self.claims("company.corporate_office_address"), [])
 
     def test_an_address_from_a_directory_is_not_kept(self) -> None:
         self.address = answer(("Address: 123 Main Street, Austin, TX 78701", 2), pages=HQ_PAGES)

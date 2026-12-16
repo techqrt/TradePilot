@@ -154,12 +154,27 @@ class NewsStepTests(IntelligenceTestCase):
         self.assertEqual(claim.field_definition.field_key, "events.recent_product_launches")
         self.assertEqual({c.field_definition.field_key for c in events[EventType.NEW_STORES].evidence_claims.all()}, {"events.recent_expansion"})
 
-    def test_no_event_is_ever_marked_a_buying_trigger_and_the_trigger_fields_stay_gaps(self) -> None:
+    def test_a_recent_event_fills_the_buying_trigger_as_inferred_with_its_page(self) -> None:
+        self.news = news_answer((EXPAND, 1))
         self.full_run()
         self.assertFalse(BusinessEvent.objects.filter(is_buying_trigger=True).exists())
-        for key in ("events.buying_trigger", "events.evidence_of_buying_trigger"):
-            self.assertEqual(self.gaps(key).get().reason, GapReason.NEEDS_VERIFICATION)
-            self.assertEqual(self.claims(key), [])
+        [claim] = self.claims("events.buying_trigger")
+        self.assertEqual((claim.value, claim.verification_status, claim.source.url, claim.is_ai_generated),
+                         ("Recent expansion: Park Life Designs opens a warehouse in Ohio", "INFERRED", BLOG, False))
+        self.assertEqual(self.gaps("events.evidence_of_buying_trigger").get().reason, GapReason.NEEDS_VERIFICATION)
+        self.assertEqual(self.claims("events.evidence_of_buying_trigger"), [])
+
+    def test_running_again_keeps_one_trigger(self) -> None:
+        self.news = news_answer((EXPAND, 1))
+        self.full_run()
+        self.full_run()
+        self.assertEqual(len(self.claims("events.buying_trigger")), 1)
+
+    def test_with_no_recent_event_the_trigger_stays_a_gap(self) -> None:
+        self.news = news_answer(("Launch: Park Life Designs launches an old bowl 2024-01-05", 0))
+        self.full_run()
+        self.assertEqual(self.claims("events.buying_trigger"), [])
+        self.assertEqual(self.gaps("events.buying_trigger").get().reason, GapReason.NEEDS_VERIFICATION)
 
     def test_a_page_of_the_companys_own_site_is_an_official_source(self) -> None:
         self.news = news_answer((LAUNCH, 2))

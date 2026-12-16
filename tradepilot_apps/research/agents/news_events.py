@@ -14,12 +14,14 @@ from tradepilot_apps.common.normalizers import normalize_domain
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.dictionary.models import FieldDefinition
 from tradepilot_apps.events.models import BusinessEvent, EventType
+from tradepilot_apps.evidence.models import EvidenceClaim
 from tradepilot_apps.research.agents.common import ClaimWriter, known_domain, open_gap
 from tradepilot_apps.research.agents.identity import spaceless
 from tradepilot_apps.research.agents.search_profile import ProfileQuestion, Slot, find_profile
 from tradepilot_apps.research.models import GapReason
 from tradepilot_apps.research.providers.base import Citation, GroundedAnswer
 from tradepilot_apps.research.providers.public_facts import PublicCompanyFacts, public_facts
+from tradepilot_apps.research.services.suggestion_source import EVENT_DAYS, UNDATED_DAYS
 from tradepilot_apps.research.services.handlers import GroundedBudgetExhausted, StepContext, StepHandler, StepResult, register
 
 logger = logging.getLogger(__name__)
@@ -136,6 +138,30 @@ BUYING_QUESTION = ProfileQuestion(
 )
 
 
+def trigger_from_events(company, definition, writer: ClaimWriter) -> None:
+    """A recent launch or expansion as the buying trigger, when nothing else has filled it (owner request): INFERRED, with the event's
+    own cited page as evidence. A searched statement or a person's entry is never replaced; a later run's statement replaces this."""
+    if definition is None or F_TRIGGER in writer.keys_stored:
+        return
+    held = EvidenceClaim.objects.filter(company=company, field_definition__field_key=F_TRIGGER, superseded_by__isnull=True, value__isnull=False)
+    if held.exists():
+        return
+    today = timezone.localdate()
+    found_since = timezone.now() - timedelta(days=UNDATED_DAYS)
+    recent = [event for event in BusinessEvent.objects.filter(company=company, event_type__in=set(FIELD_OF)) if (
+        today - timedelta(days=EVENT_DAYS) <= event.event_date <= today if event.event_date else event.created_at >= found_since)]
+    recent.sort(key=lambda event: (event.event_date or event.created_at.date(), event.pk), reverse=True)
+    for event in recent:
+        proof = (EvidenceClaim.visible(include_restricted=False).filter(company=company, pk__in=event.evidence_claims.values("pk"),
+                                                                        source__isnull=False).order_by("claim_id").first())
+        if proof is None:
+            continue
+        kind = "launch" if FIELD_OF[event.event_type] == F_LAUNCHES else "expansion"
+        writer.claim_inferred(definition, F_TRIGGER, f"Recent {kind}: {event.title}"[:255], proof.source, proof.source_type,
+                              proof.supporting_evidence)
+        return
+
+
 class NewsEventsHandler(StepHandler):
     """One grounded search for events. `TradeFairHandler` is the same step with other words, fields and prompt."""
 
@@ -190,6 +216,8 @@ class NewsEventsHandler(StepHandler):
             created += 1
         for question in self.extra_questions:
             find_profile(context, company, writer, question, known_domain(company))
+        if F_TRIGGER in self.judgement_fields:  # the news step only, not the trade fair step
+            trigger_from_events(company, definitions[F_TRIGGER], writer)
         for key in self.event_fields:
             if key not in writer.keys_stored:
                 open_gap(company, definitions[key], GapReason.UNKNOWN, why, context.run)

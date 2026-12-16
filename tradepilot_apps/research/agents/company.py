@@ -54,7 +54,7 @@ ADDRESS_QUESTION = ProfileQuestion(
     slots=(Slot("address", "company.corporate_office_address", max_words=25,
                 transform=lambda value: value if any(character.isdigit() for character in value) else None,
                 also=("company.country", lambda value: "US" if US_ZIP_END.search(value) else None),
-                official_only=True),),  # directories and import records gave a different address on every try
+                official_only=True, on_page=True),),  # directories and import records gave a different address on every try
 )
 
 
