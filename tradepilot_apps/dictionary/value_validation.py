@@ -12,7 +12,7 @@ from tradepilot_apps.dictionary.models import DataType, FieldDefinition
 
 SHORT_TEXT_LIMIT = 255
 LONG_TEXT_LIMIT = 20000
-_PHONE = re.compile(r"^\+?[0-9][0-9 ()\-.]{4,29}$")
+_PHONE = re.compile(r"^\+?\(?[0-9][0-9 ()\-.]{4,29}$")
 _COUNTRY = re.compile(r"^[A-Za-z]{2}$")
 _CURRENCY = re.compile(r"^[A-Za-z]{3}$")
 

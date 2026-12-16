@@ -15,7 +15,7 @@ MODEL_QUESTION = ProfileQuestion(
         "sentence), `Distribution:` (how it sells: directly, through retailers, on marketplaces, by export) or `Own brand:` (whether it "
         "sells under its own brand or makes products for other brands)."
     ),
-    slots=(Slot("business model", "company.business_model", max_words=25), Slot("distribution", "channels.distribution_model", max_words=25),
+    slots=(Slot("business model", "company.business_model", max_words=25), Slot("distribution", "channels.distribution_model", max_words=40),
            Slot("own brand", "brand.private_label_own_brand", max_words=20)),
 )
 
@@ -27,7 +27,7 @@ BRAND_QUESTION = ProfileQuestion(
         "`Price:` (budget, mid-range, premium or luxury), `Positioning:` (what sets its products apart, one short sentence) or "
         "`Sustainability:` (its environmental or ethical claims, one short sentence)."
     ),
-    slots=(Slot("customers", "brand.target_customer_segment", max_words=15), Slot("price", "brand.price_positioning", max_words=8),
+    slots=(Slot("customers", "brand.target_customer_segment", max_words=30), Slot("price", "brand.price_positioning", max_words=8),
            Slot("positioning", "brand.product_positioning", max_words=25), Slot("sustainability", "brand.sustainability_positioning", max_words=25)),
 )
 
@@ -38,7 +38,7 @@ CHANNELS_QUESTION = ProfileQuestion(
         "`E-commerce:` (whether it sells online, one short sentence), `Sales channel:` (one channel per bullet: own website, retail stores, "
         "wholesale, marketplaces) or `Ships to:` (every country or region it ships to, one per bullet; write `Worldwide` if it says so)."
     ),
-    slots=(Slot("e-commerce", "channels.e_commerce_presence", max_words=15),
+    slots=(Slot("e-commerce", "channels.e_commerce_presence", max_words=30),
            Slot("sales channel", "channels.major_sales_channels", max_words=5, many=True), Slot("ships to", "geo.countries_served", max_words=4, many=True)),
 )
 

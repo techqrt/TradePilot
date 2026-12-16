@@ -29,6 +29,13 @@ F_COUNTRY = "company.country"
 F_LINKEDIN = "digital.company_linkedin_page"
 KEYS = {"city": F_CITY, "state": F_STATE, "province": F_STATE, "address": F_ADDRESS, "country": F_COUNTRY, "linkedin": F_LINKEDIN}
 US_STATE_ZIP = re.compile(r",\s*[A-Z]{2}\s+\d{5}")  # a US address carries its own city, state and ZIP
+US_ZIP_END = re.compile(r",\s*(?:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\s+\d{5}(?:-\d{4})?(?:,\s*(?:USA|US|United States))?$")
+# full names only; "Georgia" is also a country, so it proves nothing
+US_STATES = {"alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut", "delaware", "florida", "hawaii", "idaho",
+             "illinois", "indiana", "iowa", "kansas", "kentucky", "louisiana", "maine", "maryland", "massachusetts", "michigan", "minnesota",
+             "mississippi", "missouri", "montana", "nebraska", "nevada", "new hampshire", "new jersey", "new mexico", "new york",
+             "north carolina", "north dakota", "ohio", "oklahoma", "oregon", "pennsylvania", "rhode island", "south carolina", "south dakota",
+             "tennessee", "texas", "utah", "vermont", "virginia", "washington", "west virginia", "wisconsin", "wyoming"}
 FIELD_KEYS = (F_CITY, F_STATE, F_ADDRESS, F_COUNTRY, F_LINKEDIN)
 LINKEDIN_COMPANY = re.compile(r"https?://(?:[a-z]{2,3}\.)?linkedin\.com/company/([A-Za-z0-9_%.\-]+)", re.I)
 NOT_ANSWERS = {"unknown", "n/a", "na", "none", "not available", "not known", "not specified", "unavailable", "-"}
@@ -117,6 +124,11 @@ def parse_headquarters(answer: GroundedAnswer, company_name: str) -> dict[str, H
     city, address = found.get(F_CITY), found.get(F_ADDRESS)
     if city and address and US_STATE_ZIP.search(address.value) and city.value.casefold() not in address.value.casefold():
         del found[F_ADDRESS]  # an address that names another place than the city found beside it: keep neither guess
+    if F_COUNTRY not in found:  # a cited US state or US address says the country, even when Google tied no page to a Country line
+        state, address = found.get(F_STATE), found.get(F_ADDRESS)
+        proof = state if state and state.value.casefold() in US_STATES else address if address and US_ZIP_END.search(address.value) else None
+        if proof is not None:
+            found[F_COUNTRY] = HqItem(F_COUNTRY, "US", proof.line, proof.citation)
     return found
 
 

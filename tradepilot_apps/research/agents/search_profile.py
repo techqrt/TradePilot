@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from tradepilot_apps.common.normalizers import normalize_domain, normalize_name
-from tradepilot_apps.dictionary.models import FieldDefinition
+from tradepilot_apps.dictionary.models import DataType, FieldDefinition
 from tradepilot_apps.evidence.models import EvidenceClaim
 from tradepilot_apps.research.agents.common import ClaimWriter, filled_keys, open_gap
 from tradepilot_apps.research.agents.headquarters import NOT_ANSWERS, source_type_for
@@ -26,6 +26,8 @@ from tradepilot_apps.research.services.handlers import GroundedBudgetExhausted, 
 logger = logging.getLogger(__name__)
 
 MAX_MANY = 10
+# "Not publicly disclosed (small maker)" says nothing about the company: never a value.
+NO_INFORMATION = re.compile(r"^not (disclosed|specified|available|listed|known|applicable)\b|\bnot publicly\b", re.I)
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,7 @@ class Slot:
     path_part: str = ""  # with `hosts`: the path must contain this (for example '/company/')
     transform: Callable[[str], str | None] | None = None  # applied last; None drops the item
     also: tuple[str, Callable[[str], str | None]] | None = None  # (field, derive): a second field from the same cited line
+    split: Callable[[str], list[str]] = split_items  # with `many`: how one line is cut into items
 
 
 @dataclass(frozen=True)
@@ -64,7 +67,7 @@ def _clean(value: str) -> str:
 
 def _value(slot: Slot, text: str, own_domain: str) -> str | None:
     value = _clean(text)
-    if not value or value.casefold() in NOT_ANSWERS or len(value.split()) > slot.max_words or len(value) > 250:
+    if not value or value.casefold() in NOT_ANSWERS or NO_INFORMATION.search(value) or len(value.split()) > slot.max_words or len(value) > 250:
         return None
     if slot.url and slot.hosts:
         parts = urlsplit(value if "://" in value else f"https://{value}")
@@ -100,7 +103,7 @@ def parse_profile(answer: GroundedAnswer, slots: tuple[Slot, ...], own_domain: s
             citations = [citation for citation in citations if not is_user_generated(citation.domain)]
             if not separator or slot is None or not citations or slot.key in taken:
                 continue
-            for part in (split_items(rest) if slot.many else [rest]):
+            for part in (slot.split(rest) if slot.many else [rest]):
                 value = _value(slot, part, own_domain)
                 items = seen.setdefault(slot.key, set())
                 if value is None or value.casefold() in items or len(items) >= (MAX_MANY if slot.many else 1):
@@ -146,7 +149,10 @@ def find_profile(context: StepContext, company, writer: ClaimWriter, question: P
                 continue
             names.add(_same(item.value))
         source_type = source_type_for(item.citation.domain, own_domain or "")
-        claim = writer.claim_from_citation(FieldDefinition.get_live(item.key), item.key, item.value, item.citation, item.line, source_type)
+        definition = FieldDefinition.get_live(item.key)
+        number = definition is not None and definition.data_type == DataType.NUMBER and item.value.isdigit()
+        value = int(item.value) if number else item.value
+        claim = writer.claim_from_citation(definition, item.key, value, item.citation, item.line, source_type)
         stored += 1 if claim is not None else 0
         also = slots[item.key].also
         derived = also[1](item.value) if claim is not None and also is not None else None

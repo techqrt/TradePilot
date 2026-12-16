@@ -100,7 +100,7 @@ STORE_QUESTION = ProfileQuestion(
         "bulleted list; start each bullet with `Stores:` (the number of its own stores, as a number) or `Store presence:` (where its stores "
         "are, one short sentence). Leave a bullet out when it has no public store information."
     ),
-    slots=(Slot("stores", FIELD_STORE_COUNT, max_words=6, transform=_count), Slot("store presence", FIELD_STORES, max_words=20)),
+    slots=(Slot("stores", FIELD_STORE_COUNT, max_words=6, transform=_count), Slot("store presence", FIELD_STORES, max_words=40)),
 )
 
 
