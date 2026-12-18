@@ -90,11 +90,12 @@ class ProductCategoryTests(SimpleTestCase):
     """Real run, 2026-11-24 (Patagonia home page): customer groups and menu pages were stored as product categories."""
 
     def test_customer_groups_and_menu_pages_are_not_product_categories(self) -> None:
-        for label in ("Women's", "Men's", "Kids'", "Gift Guide", "Activism", "Sports", "New Arrivals", "Sale", "Shop All", "Boys & Girls", "Baby", "Gifts"):
+        for label in ("Women's", "Men's", "Kids'", "Gift Guide", "Activism", "Sports", "New Arrivals", "Sale", "Shop All", "Boys & Girls", "Baby", "Gifts",
+                      "Cats Only", "Dogs", "Pets", "For Dogs"):
             self.assertIsNone(product_category(label), label)
 
     def test_a_label_with_a_word_that_names_a_product_is_kept_as_written(self) -> None:
-        for label in ("Packs & Gear", "Food & Beer", "Used Clothing", "Men's Jackets", "Pet Bowls", "Kids' Shoes", "Gift Cards", "Toy Baskets"):
+        for label in ("Packs & Gear", "Food & Beer", "Used Clothing", "Men's Jackets", "Pet Bowls", "Kids' Shoes", "Gift Cards", "Toy Baskets", "Dog Beds", "Pet Products", "Cat Trees"):
             self.assertEqual(product_category(label), label)
 
     def test_the_possessive_mark_and_case_do_not_matter(self) -> None:

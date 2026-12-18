@@ -138,9 +138,23 @@ BUYING_QUESTION = ProfileQuestion(
 )
 
 
+F_TIMING = "opportunity.urgency_buying_timing"
+F_PAIN = "opportunity.key_customer_pain_point"
+STATED = (("Buying window", F_TIMING), ("Challenge", F_PAIN))  # what the company's own public statements already hold, in this order
+YEARS = re.compile(r"\b(?:19|20)\d{2}\b")
+
+
+def _event_proof(company, event: BusinessEvent):
+    return (EvidenceClaim.visible(include_restricted=False).filter(company=company, pk__in=event.evidence_claims.values("pk"),
+                                                                   source__isnull=False).order_by("claim_id").first())
+
+
 def trigger_from_events(company, definition, writer: ClaimWriter) -> None:
-    """A recent launch or expansion as the buying trigger, when nothing else has filled it (owner request): INFERRED, with the event's
-    own cited page as evidence. A searched statement or a person's entry is never replaced; a later run's statement replaces this."""
+    """A buying trigger worked out from what is already stored, when nothing else has filled the field (owner request, 2026-12-18):
+    INFERRED, citing the page the evidence came from. Looked at in order: (1) a recent launch or expansion, (2) a trade fair that is not
+    over (a title that names only earlier years does not count), (3) the buying window the company stated, (4) the challenge it stated.
+    No search and no model, so the same stored data gives the same answer. A searched statement or a person's entry is never replaced;
+    a later run's searched statement replaces this."""
     if definition is None or F_TRIGGER in writer.keys_stored:
         return
     held = EvidenceClaim.objects.filter(company=company, field_definition__field_key=F_TRIGGER, superseded_by__isnull=True, value__isnull=False)
@@ -152,14 +166,31 @@ def trigger_from_events(company, definition, writer: ClaimWriter) -> None:
         today - timedelta(days=EVENT_DAYS) <= event.event_date <= today if event.event_date else event.created_at >= found_since)]
     recent.sort(key=lambda event: (event.event_date or event.created_at.date(), event.pk), reverse=True)
     for event in recent:
-        proof = (EvidenceClaim.visible(include_restricted=False).filter(company=company, pk__in=event.evidence_claims.values("pk"),
-                                                                        source__isnull=False).order_by("claim_id").first())
+        proof = _event_proof(company, event)
         if proof is None:
             continue
         kind = "launch" if FIELD_OF[event.event_type] == F_LAUNCHES else "expansion"
         writer.claim_inferred(definition, F_TRIGGER, f"Recent {kind}: {event.title}"[:255], proof.source, proof.source_type,
                               proof.supporting_evidence)
         return
+    fairs = [event for event in BusinessEvent.objects.filter(company=company, event_type=EventType.TRADE_FAIR) if (
+        event.event_date >= today if event.event_date else (
+            event.created_at >= found_since and max((int(year) for year in YEARS.findall(event.title)), default=today.year) >= today.year))]
+    fairs.sort(key=lambda event: (event.created_at, event.pk), reverse=True)
+    for event in fairs:
+        proof = _event_proof(company, event)
+        if proof is not None:
+            writer.claim_inferred(definition, F_TRIGGER, f"Trade fair: {event.title}"[:255], proof.source, proof.source_type,
+                                  proof.supporting_evidence)
+            return
+    for label, key in STATED:
+        stated = (EvidenceClaim.visible(include_restricted=False).filter(
+            company=company, field_definition__field_key=key, superseded_by__isnull=True, value__isnull=False, source__isnull=False)
+            .order_by("-claim_id").first())
+        if stated is not None and isinstance(stated.value, str) and stated.value.strip():
+            writer.claim_inferred(definition, F_TRIGGER, f"{label}: {stated.value.strip()}"[:255], stated.source, stated.source_type,
+                                  stated.supporting_evidence)
+            return
 
 
 class NewsEventsHandler(StepHandler):

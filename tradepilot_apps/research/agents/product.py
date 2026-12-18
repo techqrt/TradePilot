@@ -14,7 +14,8 @@ from tradepilot_apps.research.services.handlers import register
 # "Food & Beer", "Packs & Gear" and "Used Clothing" are kept: each holds a word that names a product.
 MENU_WORDS = {"women", "womens", "woman", "men", "mens", "man", "kids", "kid", "boys", "boy", "girls", "girl", "baby", "babies", "toddler",
               "toddlers", "youth", "unisex", "gift", "gifts", "guide", "guides", "sale", "sales", "shop", "new", "arrivals", "activism",
-              "sport", "sports", "collection", "collections", "all", "featured", "home", "stories", "story", "about", "the", "and", "for"}
+              "sport", "sports", "collection", "collections", "all", "featured", "home", "stories", "story", "about", "the", "and", "for",
+              "only", "cat", "cats", "dog", "dogs", "pet", "pets"}  # who it is for (real run, 2026-12-18: "Cats Only")
 
 
 def product_category(raw: str) -> str | None:
