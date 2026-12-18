@@ -100,8 +100,20 @@ class OpportunityRuleTests(SourceTestCase):
         row = self.opportunity("Insulated jacket", 1, [claim])
         [draft] = self.drafts()
         self.assertEqual((draft.suggestion_type, draft.title, draft.evidence_claim_ids), ("NEXT_ACTION", "Prepare a pitch: Insulated jacket", (claim.pk,)))
-        self.assertEqual(draft.dedupe_key, f"rules:opportunity:{row.pk}")
+        self.assertEqual(draft.dedupe_key, "rules:opportunity:insulated jacket")
         self.assertEqual(draft.rationale, "Matches Insulated jacket")
+
+    def test_the_same_product_in_a_later_run_has_the_same_key(self) -> None:
+        from tradepilot_apps.research.models import ResearchRun
+
+        first = ResearchRun.objects.create(company=self.company, objective="x", max_source_queries=5, requested_by=self.admin)
+        ResearchRun.objects.filter(pk=first.pk).update(status="CANCELLED", finished_at=first.created_at)
+        second = ResearchRun.objects.create(company=self.company, objective="y", max_source_queries=5, requested_by=self.admin)
+        self.opportunity("Pet  Beds", 1, run=first)
+        [before] = self.drafts()
+        self.opportunity("pet beds", 1, run=second)
+        [after] = self.drafts()
+        self.assertEqual(before.dedupe_key, after.dedupe_key)
 
     def test_only_the_newest_runs_rows_are_used_best_rank_first_and_never_white_space(self) -> None:
         from tradepilot_apps.research.models import ResearchRun

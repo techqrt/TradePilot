@@ -16,6 +16,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from tradepilot_apps.common.models import VerificationStatus
+from tradepilot_apps.common.normalizers import normalize_name
 from tradepilot_apps.companies.models import Company
 from tradepilot_apps.events.models import BusinessEvent, EventType
 from tradepilot_apps.evidence.models import ConflictSet, ConflictStatus, EvidenceClaim
@@ -109,7 +110,7 @@ class ResearchSuggestionSource(SuggestionSource):
             drafts.append(SuggestionDraft(
                 company_id=company_id, suggestion_type=SuggestionType.NEXT_ACTION, title=f"Prepare a pitch: {row.title}"[:255],
                 rationale=row.rationale, body=f"Tanshu opportunity ranked {row.rank}: {row.title}.", evidence_claim_ids=claim_ids,
-                dedupe_key=f"rules:opportunity:{row.product_opportunity_id}", generated_by=SOURCE_NAME, priority_hint="MEDIUM",
+                dedupe_key=f"rules:opportunity:{normalize_name(row.title)}"[:255], generated_by=SOURCE_NAME, priority_hint="MEDIUM",
                 research_run_id=row.research_run_id,
             ))
         return drafts
